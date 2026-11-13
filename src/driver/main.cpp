@@ -1,11 +1,33 @@
+#include "langc/analysis/ownership.h"
 #include "langc/frontend/diagnostic.h"
 #include "langc/frontend/frontend.h"
+#include "langc/llvm/llvm_ir.h"
+#include "langc/mir/mir.h"
 #include "langc/sema/analyzer.h"
+#include "langc/ssa/ssa.h"
 
+#include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <csignal>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <memory>
+#include <sstream>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <utility>
 #include <vector>
+
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #ifndef LANGC_VERSION
 #define LANGC_VERSION "0.0.0"
@@ -19,8 +41,41 @@
 #ifndef LANGC_LLVM_STATUS
 #define LANGC_LLVM_STATUS "unavailable (LLVM support not built)"
 #endif
+#ifndef LANGC_CLANGXX
+#define LANGC_CLANGXX "clang++"
+#endif
+#ifndef LANGC_CXX
+#define LANGC_CXX "c++"
+#endif
+#ifndef LANGC_RUNTIME_LIB
+#define LANGC_RUNTIME_LIB ""
+#endif
+#ifndef LANGC_RUNTIME_SANITIZERS
+#define LANGC_RUNTIME_SANITIZERS ""
+#endif
 
 namespace {
+
+namespace fs = std::filesystem;
+namespace sema = langc::sema;
+
+struct Compilation {
+    langc::frontend::FrontendResult frontend;
+    langc::sema::SemaResult sema;
+    std::unique_ptr<langc::mir::MirProgram> mir;
+    std::unique_ptr<langc::ssa::SsaProgram> ssa;
+    std::string internal_error;
+};
+
+struct Options {
+    std::string command;
+    std::string path;
+    std::string output;
+    std::string emit = "exe";
+    bool has_output = false;
+    bool json = false;
+    long timeout_seconds = 0;
+};
 
 void print_version() {
     std::cout << "langc " << LANGC_VERSION << '\n'
@@ -33,53 +88,502 @@ void print_help() {
     std::cout << "Usage: langc <command> [options] [inputs...]\n"
               << "Commands:\n"
               << "  check <file> [--diagnostic-format=human|json]\n"
+              << "  build <file> [-o PATH] [--emit=exe|llvm-ir] [--backend=llvm]\n"
+              << "  run <file> [--timeout=SECONDS] [--diagnostic-format=human|json]\n"
               << "  version, --version\n"
               << "  --help, -h\n";
 }
 
-int run_check(const std::string& path, const bool json) {
-    const langc::frontend::FrontendResult result = langc::frontend::analyzeFile(path);
-    if (!result.io_error.empty()) {
-        std::cerr << "langc: " << result.io_error << '\n';
-        return 2;
-    }
-    std::vector<langc::frontend::Diagnostic> diagnostics = result.diagnostics;
-    bool has_errors = result.hasErrors();
-    if (!has_errors && result.source && result.program) {
-        langc::sema::SemaResult semantic = langc::sema::analyze(*result.program, *result.source);
-        has_errors = semantic.hasErrors();
-        diagnostics.insert(diagnostics.end(), semantic.diagnostics.begin(),
-                           semantic.diagnostics.end());
-    }
-    if (json) {
-        std::cerr << langc::frontend::formatJson(diagnostics, result.source.get()) << '\n';
-    } else {
-        for (const langc::frontend::Diagnostic& diagnostic : diagnostics) {
-            std::cerr << langc::frontend::formatHuman(diagnostic, result.source.get());
-        }
-    }
-    return has_errors ? 1 : 0;
+std::vector<langc::frontend::Diagnostic> collect_diagnostics(const Compilation& compilation) {
+    std::vector<langc::frontend::Diagnostic> diagnostics = compilation.frontend.diagnostics;
+    diagnostics.insert(diagnostics.end(), compilation.sema.diagnostics.begin(),
+                       compilation.sema.diagnostics.end());
+    return diagnostics;
 }
 
-int check_command(const int argc, char* argv[]) {
-    std::string path;
-    bool saw_file = false;
-    bool json = false;
+void print_diagnostics(const Compilation& compilation,
+                       const std::vector<langc::frontend::Diagnostic>& diagnostics,
+                       const bool json) {
+    if (json) {
+        std::cerr << langc::frontend::formatJson(diagnostics, compilation.frontend.source.get())
+                  << '\n';
+        return;
+    }
+    for (const langc::frontend::Diagnostic& diagnostic : diagnostics) {
+        std::cerr << langc::frontend::formatHuman(diagnostic, compilation.frontend.source.get());
+    }
+}
+
+Compilation compile_file(const std::string& path) {
+    Compilation compilation;
+    compilation.frontend = langc::frontend::analyzeFile(path);
+    if (!compilation.frontend.io_error.empty() || compilation.frontend.hasErrors()) {
+        return compilation;
+    }
+    compilation.sema =
+        langc::sema::analyze(*compilation.frontend.program, *compilation.frontend.source);
+    if (compilation.sema.hasErrors()) {
+        return compilation;
+    }
+    try {
+        compilation.mir =
+            std::make_unique<langc::mir::MirProgram>(langc::mir::lower(*compilation.sema.program));
+        langc::mir::verifyInitialization(*compilation.mir);
+        langc::analysis::checkBorrowing(*compilation.mir);
+        langc::analysis::checkDrops(*compilation.mir);
+        compilation.ssa =
+            std::make_unique<langc::ssa::SsaProgram>(langc::ssa::build(*compilation.mir));
+        langc::ssa::verify(*compilation.ssa);
+    } catch (const std::exception& exception) {
+        compilation.internal_error = exception.what();
+    }
+    return compilation;
+}
+
+const langc::sema::HirFunction* find_main(const Compilation& compilation) {
+    if (!compilation.sema.program) {
+        return nullptr;
+    }
+    for (const langc::sema::HirFunction& function : compilation.sema.program->functions) {
+        if (function.name == "main") {
+            return &function;
+        }
+    }
+    return nullptr;
+}
+
+bool has_eligible_main(const Compilation& compilation, langc::frontend::Diagnostic& diagnostic,
+                       const std::string& command) {
+    const langc::sema::HirFunction* main = find_main(compilation);
+    diagnostic.severity = langc::frontend::Severity::error;
+    diagnostic.code = "E0604";
+    diagnostic.file = compilation.frontend.source ? compilation.frontend.source->path() : "";
+    if (main == nullptr) {
+        diagnostic.primary = langc::frontend::Span{0, 0};
+        diagnostic.message = "`" + command + "` requires a root `fn main`";
+        return false;
+    }
+    if (!main->parameters.empty()) {
+        diagnostic.primary = main->span;
+        diagnostic.message = "root `main` must not take parameters";
+        return false;
+    }
+    if (main->result != langc::sema::TypeKind::Unit && main->result != langc::sema::TypeKind::I32) {
+        diagnostic.primary = main->span;
+        diagnostic.message = "root `main` must return `unit` or `i32`";
+        return false;
+    }
+    return true;
+}
+
+int run_process(const std::vector<std::string>& arguments, std::string& output) {
+    int pipe_fds[2];
+    if (pipe(pipe_fds) != 0) {
+        output = "could not create a pipe";
+        return 3;
+    }
+    const pid_t child = fork();
+    if (child < 0) {
+        output = "could not fork";
+        close(pipe_fds[0]);
+        close(pipe_fds[1]);
+        return 3;
+    }
+    if (child == 0) {
+        dup2(pipe_fds[1], STDOUT_FILENO);
+        dup2(pipe_fds[1], STDERR_FILENO);
+        close(pipe_fds[0]);
+        close(pipe_fds[1]);
+        std::vector<char*> argv;
+        argv.reserve(arguments.size() + 1);
+        for (const std::string& argument : arguments) {
+            argv.push_back(const_cast<char*>(argument.c_str()));
+        }
+        argv.push_back(nullptr);
+        execvp(argv[0], argv.data());
+        _exit(127);
+    }
+    close(pipe_fds[1]);
+    char buffer[4096];
+    ssize_t count = 0;
+    while ((count = read(pipe_fds[0], buffer, sizeof(buffer))) > 0) {
+        output.append(buffer, static_cast<std::size_t>(count));
+    }
+    close(pipe_fds[0]);
+    int status = 0;
+    while (waitpid(child, &status, 0) < 0) {
+        if (errno != EINTR) {
+            output += "could not wait for child";
+            return 3;
+        }
+    }
+    if (WIFSIGNALED(status)) {
+        return 128 + WTERMSIG(status);
+    }
+    return WEXITSTATUS(status);
+}
+
+std::vector<std::string> split_flags(const std::string_view flags) {
+    std::vector<std::string> result;
+    std::string current;
+    for (const char character : flags) {
+        if (character == '|') {
+            if (!current.empty()) {
+                result.push_back(current);
+                current.clear();
+            }
+        } else {
+            current.push_back(character);
+        }
+    }
+    if (!current.empty()) {
+        result.push_back(current);
+    }
+    return result;
+}
+
+bool write_file(const fs::path& path, const std::string& contents) {
+    std::ofstream stream(path);
+    if (!stream) {
+        return false;
+    }
+    stream << contents;
+    return static_cast<bool>(stream);
+}
+
+fs::path make_temp_directory() {
+    const fs::path base = fs::current_path() / ".tmp";
+    std::error_code error;
+    fs::create_directories(base, error);
+    for (unsigned attempt = 0; attempt < 100; ++attempt) {
+        const fs::path candidate =
+            base / ("langc-" + std::to_string(static_cast<long long>(getpid())) + "-" +
+                    std::to_string(attempt));
+        if (fs::create_directory(candidate, error)) {
+            return candidate;
+        }
+    }
+    return {};
+}
+
+std::string main_wrapper(const sema::TypeKind result) {
+    if (result == sema::TypeKind::I32) {
+        return "extern \"C\" int langc_fn_main();\n"
+               "int main(int argc, char** argv) { (void)argc; (void)argv; return langc_fn_main(); "
+               "}\n";
+    }
+    return "extern \"C\" void langc_fn_main();\n"
+           "int main(int argc, char** argv) { (void)argc; (void)argv; langc_fn_main(); return 0; "
+           "}\n";
+}
+
+int build_executable(const Compilation& compilation, const std::string& output,
+                     const fs::path& directory) {
+    const std::string ir = langc::llvm_ir::emit(*compilation.ssa);
+    const fs::path ir_path = directory / "program.ll";
+    const fs::path object_path = directory / "program.o";
+    const fs::path wrapper_path = directory / "wrapper.cpp";
+    const fs::path wrapper_object = directory / "wrapper.o";
+    if (!write_file(ir_path, ir) ||
+        !write_file(wrapper_path, main_wrapper(find_main(compilation)->result))) {
+        std::cerr << "langc: could not write temporary build files\n";
+        return 3;
+    }
+    std::string process_output;
+    int status = run_process({LANGC_CLANGXX, "-O0", "-Wno-override-module", "-x", "ir", "-c",
+                              ir_path.string(), "-o", object_path.string()},
+                             process_output);
+    if (status != 0) {
+        std::cerr << process_output;
+        return 4;
+    }
+    status = run_process(
+        {LANGC_CXX, "-std=c++20", "-c", wrapper_path.string(), "-o", wrapper_object.string()},
+        process_output);
+    if (status != 0) {
+        std::cerr << process_output;
+        return 4;
+    }
+    std::vector<std::string> link = {
+        LANGC_CXX, "-pie", wrapper_object.string(), object_path.string(), LANGC_RUNTIME_LIB,
+        "-o",      output};
+    for (const std::string& flag : split_flags(LANGC_RUNTIME_SANITIZERS)) {
+        link.push_back(flag);
+    }
+    status = run_process(link, process_output);
+    if (status != 0) {
+        std::cerr << process_output;
+        return 4;
+    }
+    return 0;
+}
+
+void print_run_error(const std::string_view code, const std::string& message, const bool json) {
+    if (!json) {
+        std::cerr << "error[" << code << "]: " << message << '\n';
+        return;
+    }
+    std::cerr << "{\"schema_version\":1,\"diagnostics\":[{\"severity\":\"error\",\"code\":\""
+              << code << "\",\"message\":\"" << message
+              << "\",\"primary_span\":null,\"labels\":[],\"notes\":[],\"help\":null}]}\n";
+}
+
+int run_child(const fs::path& executable, const long timeout_seconds, const bool json) {
+    const pid_t child = fork();
+    if (child < 0) {
+        std::cerr << "langc: could not fork for execution\n";
+        return 3;
+    }
+    if (child == 0) {
+        std::string name = executable.string();
+        char* argv[] = {name.data(), nullptr};
+        execv(argv[0], argv);
+        _exit(127);
+    }
+    int status = 0;
+    if (timeout_seconds <= 0) {
+        while (waitpid(child, &status, 0) < 0) {
+            if (errno != EINTR) {
+                return 3;
+            }
+        }
+    } else {
+        const auto now = std::chrono::steady_clock::now();
+        const auto max_seconds = std::chrono::duration_cast<std::chrono::seconds>(
+                                     std::chrono::steady_clock::time_point::max() - now)
+                                     .count();
+        const auto deadline = timeout_seconds >= max_seconds
+                                  ? std::chrono::steady_clock::time_point::max()
+                                  : now + std::chrono::seconds(timeout_seconds);
+        while (true) {
+            const pid_t result = waitpid(child, &status, WNOHANG);
+            if (result == child) {
+                break;
+            }
+            if (result < 0 && errno != EINTR) {
+                return 3;
+            }
+            if (std::chrono::steady_clock::now() >= deadline) {
+                kill(child, SIGKILL);
+                while (waitpid(child, &status, 0) < 0 && errno == EINTR) {
+                }
+                print_run_error("E0801",
+                                "execution timed out after " + std::to_string(timeout_seconds) +
+                                    " seconds",
+                                json);
+                return 124;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
+    if (WIFSIGNALED(status)) {
+        const int signal = WTERMSIG(status);
+        print_run_error("E0801", "process terminated by signal " + std::to_string(signal), json);
+        return std::min(255, 128 + signal);
+    }
+    return WEXITSTATUS(status);
+}
+
+int check_command(const Options& options) {
+    const Compilation compilation = compile_file(options.path);
+    if (!compilation.frontend.io_error.empty()) {
+        std::cerr << "langc: " << compilation.frontend.io_error << '\n';
+        return 2;
+    }
+    const std::vector<langc::frontend::Diagnostic> diagnostics = collect_diagnostics(compilation);
+    if (compilation.frontend.hasErrors() || compilation.sema.hasErrors()) {
+        print_diagnostics(compilation, diagnostics, options.json);
+        return 1;
+    }
+    if (!diagnostics.empty()) {
+        print_diagnostics(compilation, diagnostics, options.json);
+    } else if (options.json) {
+        std::cerr << "{\"schema_version\":1,\"diagnostics\":[]}\n";
+    }
+    if (!compilation.internal_error.empty()) {
+        std::cerr << "langc: internal error: " << compilation.internal_error << '\n';
+        return 3;
+    }
+    return 0;
+}
+
+int build_command(const Options& options) {
+    const Compilation compilation = compile_file(options.path);
+    if (!compilation.frontend.io_error.empty()) {
+        std::cerr << "langc: " << compilation.frontend.io_error << '\n';
+        return 2;
+    }
+    std::vector<langc::frontend::Diagnostic> diagnostics = collect_diagnostics(compilation);
+    if (compilation.frontend.hasErrors() || compilation.sema.hasErrors()) {
+        print_diagnostics(compilation, diagnostics, options.json);
+        return 1;
+    }
+    if (!compilation.internal_error.empty()) {
+        std::cerr << "langc: internal error: " << compilation.internal_error << '\n';
+        return 3;
+    }
+    const bool emit_ir = options.emit == "llvm-ir";
+    if (!emit_ir) {
+        langc::frontend::Diagnostic entry;
+        if (!has_eligible_main(compilation, entry, options.command)) {
+            diagnostics.push_back(std::move(entry));
+            print_diagnostics(compilation, diagnostics, options.json);
+            return 1;
+        }
+    }
+    if (!diagnostics.empty()) {
+        print_diagnostics(compilation, diagnostics, options.json);
+    }
+    const fs::path output =
+        options.has_output ? fs::path(options.output) : fs::path(emit_ir ? "a.ll" : "a.out");
+    if (emit_ir) {
+        if (!write_file(output, langc::llvm_ir::emit(*compilation.ssa))) {
+            std::cerr << "langc: could not write `" << output.string() << "`\n";
+            return 4;
+        }
+        return 0;
+    }
+    const fs::path directory = make_temp_directory();
+    if (directory.empty()) {
+        std::cerr << "langc: could not create a temporary build directory\n";
+        return 3;
+    }
+    const int status = build_executable(compilation, output.string(), directory);
+    std::error_code error;
+    fs::remove_all(directory, error);
+    return status;
+}
+
+int run_command(const Options& options) {
+    const Compilation compilation = compile_file(options.path);
+    if (!compilation.frontend.io_error.empty()) {
+        std::cerr << "langc: " << compilation.frontend.io_error << '\n';
+        return 2;
+    }
+    std::vector<langc::frontend::Diagnostic> diagnostics = collect_diagnostics(compilation);
+    if (compilation.frontend.hasErrors() || compilation.sema.hasErrors()) {
+        print_diagnostics(compilation, diagnostics, options.json);
+        return 1;
+    }
+    if (!compilation.internal_error.empty()) {
+        std::cerr << "langc: internal error: " << compilation.internal_error << '\n';
+        return 3;
+    }
+    langc::frontend::Diagnostic entry;
+    if (!has_eligible_main(compilation, entry, options.command)) {
+        diagnostics.push_back(std::move(entry));
+        print_diagnostics(compilation, diagnostics, options.json);
+        return 1;
+    }
+    if (!diagnostics.empty()) {
+        print_diagnostics(compilation, diagnostics, options.json);
+    }
+    const fs::path directory = make_temp_directory();
+    if (directory.empty()) {
+        std::cerr << "langc: could not create a temporary build directory\n";
+        return 3;
+    }
+    const fs::path executable = directory / "program";
+    const int build_status = build_executable(compilation, executable.string(), directory);
+    if (build_status != 0) {
+        std::error_code error;
+        fs::remove_all(directory, error);
+        return build_status;
+    }
+    const int status = run_child(executable, options.timeout_seconds, options.json);
+    std::error_code error;
+    fs::remove_all(directory, error);
+    return status;
+}
+
+bool parse_positive_seconds(const std::string_view text, long& value) {
+    if (text.empty()) {
+        return false;
+    }
+    long result = 0;
+    for (const char character : text) {
+        if (character < '0' || character > '9') {
+            return false;
+        }
+        const int digit = character - '0';
+        if (result > (std::numeric_limits<long>::max() - digit) / 10) {
+            return false;
+        }
+        result = result * 10 + digit;
+    }
+    if (result <= 0) {
+        return false;
+    }
+    value = result;
+    return true;
+}
+
+int parse_options(const int argc, char* argv[], Options& options) {
+    options.command = argv[1];
     for (int index = 2; index < argc; ++index) {
         const std::string_view argument{argv[index]};
         if (argument == "--help" || argument == "-h") {
             print_help();
             return 0;
         }
-        constexpr std::string_view format_prefix = "--diagnostic-format=";
-        if (argument.substr(0, format_prefix.size()) == format_prefix) {
-            const std::string_view format = argument.substr(format_prefix.size());
+        if (argument == "-o") {
+            if (options.command != "build") {
+                std::cerr << "langc: `-o` is only valid for build\n";
+                return 2;
+            }
+            if (index + 1 >= argc) {
+                std::cerr << "langc: `-o` requires a path\n";
+                return 2;
+            }
+            options.output = argv[++index];
+            options.has_output = true;
+            continue;
+        }
+        constexpr std::string_view diagnostic_prefix = "--diagnostic-format=";
+        if (argument.substr(0, diagnostic_prefix.size()) == diagnostic_prefix) {
+            const std::string_view format = argument.substr(diagnostic_prefix.size());
             if (format == "human") {
-                json = false;
+                options.json = false;
             } else if (format == "json") {
-                json = true;
+                options.json = true;
             } else {
                 std::cerr << "langc: unsupported diagnostic format `" << format << "`\n";
+                return 2;
+            }
+            continue;
+        }
+        constexpr std::string_view emit_prefix = "--emit=";
+        if (argument.substr(0, emit_prefix.size()) == emit_prefix) {
+            const std::string_view emit = argument.substr(emit_prefix.size());
+            if (options.command != "build") {
+                std::cerr << "langc: `--emit` is only valid for build\n";
+                return 2;
+            }
+            if (emit != "exe" && emit != "llvm-ir") {
+                std::cerr << "langc: unsupported emit kind `" << emit << "`\n";
+                return 2;
+            }
+            options.emit = std::string(emit);
+            continue;
+        }
+        constexpr std::string_view backend_prefix = "--backend=";
+        if (argument.substr(0, backend_prefix.size()) == backend_prefix) {
+            const std::string_view backend = argument.substr(backend_prefix.size());
+            if (options.command == "check" || backend != "llvm") {
+                std::cerr << "langc: unsupported backend `" << backend << "`\n";
+                return 2;
+            }
+            continue;
+        }
+        constexpr std::string_view timeout_prefix = "--timeout=";
+        if (argument.substr(0, timeout_prefix.size()) == timeout_prefix) {
+            if (options.command != "run") {
+                std::cerr << "langc: `--timeout` is only valid for run\n";
+                return 2;
+            }
+            if (!parse_positive_seconds(argument.substr(timeout_prefix.size()),
+                                        options.timeout_seconds)) {
+                std::cerr << "langc: timeout must be a positive integer number of seconds\n";
                 return 2;
             }
             continue;
@@ -88,18 +592,17 @@ int check_command(const int argc, char* argv[]) {
             std::cerr << "langc: unknown option `" << argument << "`\n";
             return 2;
         }
-        if (saw_file) {
-            std::cerr << "langc: check accepts exactly one input file\n";
+        if (!options.path.empty()) {
+            std::cerr << "langc: " << options.command << " accepts exactly one input file\n";
             return 2;
         }
-        path = std::string(argument);
-        saw_file = true;
+        options.path = std::string(argument);
     }
-    if (!saw_file) {
-        std::cerr << "langc: check requires an input file\n";
+    if (options.path.empty()) {
+        std::cerr << "langc: " << options.command << " requires an input file\n";
         return 2;
     }
-    return run_check(path, json);
+    return -1;
 }
 
 } // namespace
@@ -116,20 +619,27 @@ int main(const int argc, char* argv[]) {
             return 0;
         }
     }
-
-    if (argc >= 2) {
-        const std::string_view command{argv[1]};
-        if (command == "check") {
-            return check_command(argc, argv);
-        }
-        if (command == "build" || command == "run") {
-            std::cerr << "langc: `" << command
-                      << "` is not available until the M4 execution milestone\n";
-            return 2;
-        }
+    if (argc < 2) {
+        print_help();
+        std::cerr << "langc: unknown or incomplete command\n";
+        return 2;
     }
-
-    print_help();
-    std::cerr << "langc: unknown or incomplete command\n";
-    return 2;
+    const std::string_view command{argv[1]};
+    if (command != "check" && command != "build" && command != "run") {
+        print_help();
+        std::cerr << "langc: unknown or incomplete command\n";
+        return 2;
+    }
+    Options options;
+    const int parse_status = parse_options(argc, argv, options);
+    if (parse_status >= 0) {
+        return parse_status;
+    }
+    if (options.command == "check") {
+        return check_command(options);
+    }
+    if (options.command == "build") {
+        return build_command(options);
+    }
+    return run_command(options);
 }

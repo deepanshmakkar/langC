@@ -1,0 +1,61 @@
+check	expected	actual	status	command
+configure-gcc-debug	0	0	PASS	env CXX=g++ cmake --preset debug
+build-gcc-debug	0	0	PASS	cmake --build --preset debug
+ctest-gcc-debug	0	0	PASS	ctest --preset debug
+configure-gcc-release	0	0	PASS	env CXX=g++ cmake --preset release
+build-gcc-release	0	0	PASS	cmake --build --preset release
+ctest-gcc-release	0	0	PASS	ctest --preset release
+configure-gcc-asan	0	0	PASS	env CXX=g++ cmake --preset asan
+build-gcc-asan	0	0	PASS	cmake --build --preset asan
+ctest-gcc-asan	0	0	PASS	ctest --preset asan
+configure-gcc-ubsan	0	0	PASS	env CXX=g++ cmake --preset ubsan
+build-gcc-ubsan	0	0	PASS	cmake --build --preset ubsan
+ctest-gcc-ubsan	0	0	PASS	ctest --preset ubsan
+configure-clang-debug	0	0	PASS	env CXX=clang++ cmake --preset debug
+build-clang-debug	0	0	PASS	cmake --build --preset debug
+ctest-clang-debug	0	0	PASS	ctest --preset debug
+configure-clang-release	0	0	PASS	env CXX=clang++ cmake --preset release
+build-clang-release	0	0	PASS	cmake --build --preset release
+ctest-clang-release	0	0	PASS	ctest --preset release
+configure-clang-asan	0	0	PASS	env CXX=clang++ cmake --preset asan
+build-clang-asan	0	0	PASS	cmake --build --preset asan
+ctest-clang-asan	0	0	PASS	ctest --preset asan
+configure-clang-ubsan	0	0	PASS	env CXX=clang++ cmake --preset ubsan
+build-clang-ubsan	0	0	PASS	cmake --build --preset ubsan
+ctest-clang-ubsan	0	0	PASS	ctest --preset ubsan
+configure-clang-asan-ubsan	0	0	PASS	env CXX=clang++ cmake --preset asan-ubsan
+build-clang-asan-ubsan	0	0	PASS	cmake --build --preset asan-ubsan
+ctest-clang-asan-ubsan	0	0	PASS	ctest --preset asan-ubsan
+format-check	0	0	PASS	clang-format --dry-run --Werror include/langc/analysis/ownership.h include/langc/frontend/ast.h include/langc/frontend/diagnostic.h include/langc/frontend/frontend.h include/langc/frontend/lexer.h include/langc/frontend/limits.h include/langc/frontend/parser.h include/langc/frontend/source.h include/langc/frontend/token.h include/langc/llvm/llvm_ir.h include/langc/mir/mir.h include/langc/sema/analyzer.h include/langc/sema/evaluator.h include/langc/sema/hir.h include/langc/ssa/ssa.h include/langc/support/error.h include/langc/support/id.h include/langc/support/result.h runtime/src/runtime_anchor.cpp runtime/src/runtime_math.cpp src/analysis/ownership.cpp src/driver/main.cpp src/frontend/ast.cpp src/frontend/diagnostic.cpp src/frontend/frontend.cpp src/frontend/lexer.cpp src/frontend/parser.cpp src/frontend/source.cpp src/frontend/token.cpp src/llvm/llvm_ir.cpp src/mir/mir.cpp src/sema/analyzer.cpp src/sema/evaluator.cpp src/sema/hir.cpp src/ssa/ssa.cpp src/support/error.cpp tests/fuzz/frontend_fuzz_smoke.cpp tests/m4/evaluator_driver.cpp tests/unit/frontend_test.cpp tests/unit/ownership_test.cpp tests/unit/runtime_link_test.cpp tests/unit/sema_test.cpp tests/unit/ssa_test.cpp tests/unit/support_test.cpp
+clang-tidy	0	0	PASS	clang-tidy -p build/debug runtime/src/runtime_anchor.cpp runtime/src/runtime_math.cpp src/analysis/ownership.cpp src/driver/main.cpp src/frontend/ast.cpp src/frontend/diagnostic.cpp src/frontend/frontend.cpp src/frontend/lexer.cpp src/frontend/parser.cpp src/frontend/source.cpp src/frontend/token.cpp src/llvm/llvm_ir.cpp src/mir/mir.cpp src/sema/analyzer.cpp src/sema/evaluator.cpp src/sema/hir.cpp src/ssa/ssa.cpp src/support/error.cpp tests/fuzz/frontend_fuzz_smoke.cpp tests/m4/evaluator_driver.cpp tests/unit/frontend_test.cpp tests/unit/ownership_test.cpp tests/unit/runtime_link_test.cpp tests/unit/sema_test.cpp tests/unit/ssa_test.cpp tests/unit/support_test.cpp
+version-output	0	0	PASS	build/debug/langc version
+version-contract	0	0	PASS	bash tests/version/version_contract_test.sh build/debug/langc
+help	0	0	PASS	build/debug/langc --help
+check-help	0	0	PASS	build/debug/langc check --help
+unknown-command	2	2	PASS	build/debug/langc bogus
+check-contract	0	0	PASS	bash tests/m2/frontend_contract_test.sh build/debug/langc
+m2-golden	0	0	PASS	bash tests/m2/golden_test.sh build/debug/langc
+sema-tests	0	0	PASS	build/debug/langc_sema_tests
+ssa-tests	0	0	PASS	build/debug/langc_ssa_tests
+ownership-tests	0	0	PASS	build/debug/langc_ownership_tests
+m4-differential	0	0	PASS	bash tests/m4/differential_test.sh build/debug/langc build/debug/langc_evaluator_driver
+sema-contract	0	0	PASS	bash tests/m3/semantic_contract_test.sh build/debug/langc
+m4-e2e	0	0	PASS	bash tests/m4/end_to_end_test.sh build/debug/langc
+m4-e2e-asan	0	0	PASS	bash tests/m4/end_to_end_test.sh build/asan/langc
+m4-e2e-ubsan	0	0	PASS	bash tests/m4/end_to_end_test.sh build/ubsan/langc
+m4-e2e-asan-ubsan	0	0	PASS	bash tests/m4/end_to_end_test.sh build/asan-ubsan/langc
+m2-fuzz	0	0	PASS	build/debug/langc_frontend_fuzz_smoke
+cmake-presets	0	0	PASS	cmake --list-presets
+ci-yaml	0	0	PASS	python3 -c import yaml; yaml.safe_load(open(".github/workflows/ci.yml"))
+elf-header	0	0	PASS	readelf -h build/debug/langc
+asan-instrumentation	0	0	PASS	bash -c nm -a build/asan/langc | grep -q __asan_report
+ubsan-instrumentation	0	0	PASS	bash -c nm -a build/ubsan/langc | grep -q __ubsan_handle
+asan-runtime-instrumentation	0	0	PASS	bash -c nm -a build/asan/langc_runtime_tests | grep -q __asan_report
+ubsan-runtime-instrumentation	0	0	PASS	bash -c nm -a build/ubsan/langc_runtime_tests | grep -q __ubsan_handle
+asan-frontend-instrumentation	0	0	PASS	bash -c nm -a build/asan/langc | grep -q __asan_report
+ubsan-frontend-instrumentation	0	0	PASS	bash -c nm -a build/ubsan/langc | grep -q __ubsan_handle
+asan-sema-instrumentation	0	0	PASS	bash -c nm -a build/asan/langc_sema_tests | grep -q __asan_report
+ubsan-sema-instrumentation	0	0	PASS	bash -c nm -a build/ubsan/langc_sema_tests | grep -q __ubsan_handle
+release-uninstrumented	0	0	PASS	bash -c ! nm -a build/release/langc | grep -q __asan_report
+ctest-debug-no-tmpdir	0	0	PASS	env -u TMPDIR ctest --preset debug
+diff-check	0	0	PASS	git diff --check

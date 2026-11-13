@@ -1,5 +1,6 @@
 add_library(langc_runtime STATIC
     src/runtime_anchor.cpp
+    src/runtime_math.cpp
 )
 add_library(langc::runtime ALIAS langc_runtime)
 

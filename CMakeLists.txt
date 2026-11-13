@@ -17,7 +17,22 @@ option(LANGC_ENABLE_UBSAN "Enable UndefinedBehaviorSanitizer" OFF)
 option(LANGC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 
 set(LANGC_TARGET_TRIPLE "x86_64-unknown-linux-gnu")
-set(LANGC_LLVM_STATUS "unavailable (LLVM support not built)")
+
+find_program(LANGC_CLANGXX NAMES clang++ clang++-19 clang++-18 clang++-17 REQUIRED)
+find_program(LANGC_CXX NAMES c++ g++ REQUIRED)
+execute_process(
+    COMMAND "${LANGC_CLANGXX}" --version
+    OUTPUT_VARIABLE LANGC_CLANGXX_VERSION
+    ERROR_QUIET
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+)
+string(REGEX MATCH "clang version ([0-9]+\\.[0-9]+\\.[0-9]+)" LANGC_CLANGXX_MATCH
+             "${LANGC_CLANGXX_VERSION}")
+if(CMAKE_MATCH_1)
+    set(LANGC_LLVM_STATUS "${CMAKE_MATCH_1} (clang++ driver)")
+else()
+    set(LANGC_LLVM_STATUS "unavailable (clang++ version unknown)")
+endif()
 
 # Build ID is the commit being built, plus -dirty when the worktree differs.
 # No timestamp, so a clean build of one commit is reproducible.
@@ -82,6 +97,7 @@ if(LANGC_SANITIZER_FLAGS)
     target_compile_options(langc_options INTERFACE ${LANGC_SANITIZER_FLAGS})
     target_link_options(langc_options INTERFACE ${LANGC_SANITIZER_FLAGS})
 endif()
+list(JOIN LANGC_SANITIZER_FLAGS "|" LANGC_RUNTIME_SANITIZERS)
 
 add_library(langc_core STATIC
     src/support/error.cpp
@@ -109,16 +125,46 @@ add_library(langc_sema STATIC
 add_library(langc::sema ALIAS langc_sema)
 target_link_libraries(langc_sema PUBLIC langc::frontend)
 
+add_library(langc_mir STATIC
+    src/mir/mir.cpp
+)
+add_library(langc::mir ALIAS langc_mir)
+target_link_libraries(langc_mir PUBLIC langc::sema)
+
+add_library(langc_ssa STATIC
+    src/ssa/ssa.cpp
+)
+add_library(langc::ssa ALIAS langc_ssa)
+target_link_libraries(langc_ssa PUBLIC langc::mir)
+
+add_library(langc_analysis STATIC
+    src/analysis/ownership.cpp
+)
+add_library(langc::analysis ALIAS langc_analysis)
+target_link_libraries(langc_analysis PUBLIC langc::mir)
+
+add_library(langc_llvm_ir STATIC
+    src/llvm/llvm_ir.cpp
+)
+add_library(langc::llvm_ir ALIAS langc_llvm_ir)
+target_link_libraries(langc_llvm_ir PUBLIC langc::ssa)
+
 add_executable(langc
     src/driver/main.cpp
 )
-target_link_libraries(langc PRIVATE langc::core langc::frontend langc::sema)
+target_link_libraries(langc PRIVATE langc::core langc::frontend langc::sema langc::mir
+                                   langc::analysis langc::ssa langc::llvm_ir)
 target_compile_definitions(langc PRIVATE
     LANGC_VERSION="${PROJECT_VERSION}"
     LANGC_BUILD_ID="${LANGC_BUILD_ID}"
     LANGC_TARGET_TRIPLE="${LANGC_TARGET_TRIPLE}"
     LANGC_LLVM_STATUS="${LANGC_LLVM_STATUS}"
+    LANGC_CLANGXX="${LANGC_CLANGXX}"
+    LANGC_CXX="${LANGC_CXX}"
+    LANGC_RUNTIME_LIB="$<TARGET_FILE:langc_runtime>"
+    LANGC_RUNTIME_SANITIZERS="${LANGC_RUNTIME_SANITIZERS}"
 )
+add_dependencies(langc langc_runtime)
 
 add_subdirectory(runtime)
 
@@ -170,6 +216,35 @@ if(BUILD_TESTING)
         NAME langc_sema_contract
         COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m3/semantic_contract_test.sh"
                 "$<TARGET_FILE:langc>"
+    )
+
+    add_executable(langc_ssa_tests
+        tests/unit/ssa_test.cpp
+    )
+    target_link_libraries(langc_ssa_tests PRIVATE langc::ssa)
+    target_compile_options(langc_ssa_tests PRIVATE -UNDEBUG)
+    add_test(NAME langc_ssa_tests COMMAND langc_ssa_tests)
+
+    add_executable(langc_ownership_tests
+        tests/unit/ownership_test.cpp
+    )
+    target_link_libraries(langc_ownership_tests PRIVATE langc::analysis)
+    target_compile_options(langc_ownership_tests PRIVATE -UNDEBUG)
+    add_test(NAME langc_ownership_tests COMMAND langc_ownership_tests)
+
+    add_executable(langc_evaluator_driver
+        tests/m4/evaluator_driver.cpp
+    )
+    target_link_libraries(langc_evaluator_driver PRIVATE langc::sema)
+
+    add_test(
+        NAME langc_m4_e2e
+        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m4/end_to_end_test.sh" "$<TARGET_FILE:langc>"
+    )
+    add_test(
+        NAME langc_m4_differential
+        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m4/differential_test.sh"
+                "$<TARGET_FILE:langc>" "$<TARGET_FILE:langc_evaluator_driver>"
     )
 
     add_test(NAME langc_help COMMAND langc --help)

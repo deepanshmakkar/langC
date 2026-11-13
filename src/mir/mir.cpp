@@ -1,0 +1,454 @@
+#include "langc/mir/mir.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace langc::mir {
+namespace {
+
+class Builder final {
+  public:
+    explicit Builder(const sema::HirFunction& function) : hir_(function) {
+        function_.name = function.name;
+        function_.result = function.result;
+        function_.span = function.span;
+        function_.locals.resize(function.local_count);
+        for (std::size_t index = 0; index < function.parameters.size(); ++index) {
+            const std::uint32_t id = static_cast<std::uint32_t>(index);
+            function_.parameters.push_back(id);
+            function_.locals[id] = MirLocal{id, function.parameters[index].type,
+                                            function.parameters[index].name, true};
+        }
+        function_.blocks.push_back(MirBlock{});
+        current_ = 0;
+    }
+
+    MirFunction run() {
+        const std::uint32_t value = lowerBlockValue(hir_.body);
+        if (function_.blocks[current_].terminator.kind == MirTerminator::Kind::None) {
+            MirTerminator terminator;
+            terminator.kind = MirTerminator::Kind::Return;
+            terminator.span = hir_.span;
+            if (function_.result != sema::TypeKind::Unit) {
+                if (value == kNoValue) {
+                    throw std::runtime_error("missing function result");
+                }
+                terminator.has_value = true;
+                terminator.value = value;
+            }
+            function_.blocks[current_].terminator = terminator;
+        }
+        return std::move(function_);
+    }
+
+  private:
+    std::uint32_t newBlock() {
+        const std::uint32_t id = static_cast<std::uint32_t>(function_.blocks.size());
+        function_.blocks.push_back(MirBlock{});
+        function_.blocks.back().id = id;
+        return id;
+    }
+
+    std::uint32_t temp(const sema::TypeKind type, const frontend::Span span) {
+        const std::uint32_t id = static_cast<std::uint32_t>(function_.locals.size());
+        function_.locals.push_back(MirLocal{id, type, {}, false});
+        (void)span;
+        return id;
+    }
+
+    void setLocalType(const std::uint32_t id, const sema::TypeKind type) {
+        if (id >= function_.locals.size()) {
+            throw std::runtime_error("local id out of range");
+        }
+        function_.locals[id].type = type;
+    }
+
+    void emit(MirInst inst) {
+        function_.blocks[current_].instructions.push_back(std::move(inst));
+    }
+
+    void terminate(MirTerminator terminator) {
+        if (function_.blocks[current_].terminator.kind != MirTerminator::Kind::None) {
+            return;
+        }
+        function_.blocks[current_].terminator = terminator;
+    }
+
+    std::uint32_t lowerBlockValue(const sema::HirBlock& block) {
+        for (const sema::HirStmt& statement : block.statements) {
+            if (function_.blocks[current_].terminator.kind != MirTerminator::Kind::None) {
+                return kNoValue;
+            }
+            lowerStatement(statement);
+        }
+        if (function_.blocks[current_].terminator.kind != MirTerminator::Kind::None) {
+            return kNoValue;
+        }
+        if (!block.tail) {
+            return kNoValue;
+        }
+        return lowerExpr(*block.tail);
+    }
+
+    void lowerStatement(const sema::HirStmt& statement) {
+        switch (statement.kind) {
+        case sema::HirStmt::Kind::Let: {
+            const std::uint32_t value = lowerExpr(*statement.expr);
+            setLocalType(static_cast<std::uint32_t>(statement.local), statement.type);
+            if (value != kNoValue) {
+                MirInst copy;
+                copy.kind = MirInst::Kind::Copy;
+                copy.dest = static_cast<std::uint32_t>(statement.local);
+                copy.type = statement.type;
+                copy.lhs = value;
+                copy.span = statement.span;
+                emit(std::move(copy));
+            }
+            return;
+        }
+        case sema::HirStmt::Kind::Return: {
+            MirTerminator terminator;
+            terminator.kind = MirTerminator::Kind::Return;
+            terminator.span = statement.span;
+            if (statement.expr) {
+                const std::uint32_t value = lowerExpr(*statement.expr);
+                if (value != kNoValue) {
+                    terminator.has_value = true;
+                    terminator.value = value;
+                }
+            }
+            terminate(terminator);
+            return;
+        }
+        case sema::HirStmt::Kind::ExprStmt:
+            (void)lowerExpr(*statement.expr);
+            return;
+        }
+        throw std::runtime_error("unknown HIR statement");
+    }
+
+    std::uint32_t lowerExpr(const sema::HirExpr& expression) {
+        switch (expression.kind) {
+        case sema::HirExpr::Kind::Integer: {
+            const std::uint32_t id = temp(expression.type, expression.span);
+            MirInst inst;
+            inst.kind = MirInst::Kind::ConstInt;
+            inst.dest = id;
+            inst.type = expression.type;
+            inst.integer = expression.integer;
+            inst.span = expression.span;
+            emit(std::move(inst));
+            return id;
+        }
+        case sema::HirExpr::Kind::Bool: {
+            const std::uint32_t id = temp(expression.type, expression.span);
+            MirInst inst;
+            inst.kind = MirInst::Kind::ConstBool;
+            inst.dest = id;
+            inst.type = expression.type;
+            inst.boolean = expression.bool_value;
+            inst.span = expression.span;
+            emit(std::move(inst));
+            return id;
+        }
+        case sema::HirExpr::Kind::Unit:
+            return kNoValue;
+        case sema::HirExpr::Kind::Local:
+            return static_cast<std::uint32_t>(expression.local);
+        case sema::HirExpr::Kind::Unary: {
+            std::vector<const sema::HirExpr*> chain;
+            const sema::HirExpr* operand = &expression;
+            while (operand->kind == sema::HirExpr::Kind::Unary) {
+                chain.push_back(operand);
+                operand = operand->operand.get();
+            }
+            std::uint32_t value = lowerExpr(*operand);
+            for (auto iterator = chain.rbegin(); iterator != chain.rend(); ++iterator) {
+                const sema::HirExpr& unary = **iterator;
+                const std::uint32_t id = temp(unary.type, unary.span);
+                MirInst inst;
+                inst.kind = MirInst::Kind::Unary;
+                inst.dest = id;
+                inst.type = unary.type;
+                inst.unary_op = unary.unary_op;
+                inst.lhs = value;
+                inst.span = unary.span;
+                emit(std::move(inst));
+                value = id;
+            }
+            return value;
+        }
+        case sema::HirExpr::Kind::Binary: {
+            std::vector<const sema::HirExpr*> chain;
+            const sema::HirExpr* left = &expression;
+            while (left->kind == sema::HirExpr::Kind::Binary) {
+                chain.push_back(left);
+                left = left->lhs.get();
+            }
+            std::uint32_t value = lowerExpr(*left);
+            for (auto iterator = chain.rbegin(); iterator != chain.rend(); ++iterator) {
+                const sema::HirExpr& binary = **iterator;
+                const std::uint32_t rhs = lowerExpr(*binary.rhs);
+                const std::uint32_t id = temp(binary.type, binary.span);
+                MirInst inst;
+                inst.kind = MirInst::Kind::Binary;
+                inst.dest = id;
+                inst.type = binary.type;
+                inst.binary_op = binary.binary_op;
+                inst.lhs = value;
+                inst.rhs = rhs;
+                inst.span = binary.span;
+                emit(std::move(inst));
+                value = id;
+            }
+            return value;
+        }
+        case sema::HirExpr::Kind::Call: {
+            std::vector<std::uint32_t> arguments;
+            arguments.reserve(expression.arguments.size());
+            for (const std::unique_ptr<sema::HirExpr>& argument : expression.arguments) {
+                arguments.push_back(lowerExpr(*argument));
+            }
+            MirInst inst;
+            inst.kind = MirInst::Kind::Call;
+            inst.type = expression.type;
+            inst.callee = expression.callee;
+            inst.function_index = expression.function_index;
+            inst.arguments = std::move(arguments);
+            inst.span = expression.span;
+            if (expression.type != sema::TypeKind::Unit) {
+                inst.dest = temp(expression.type, expression.span);
+            }
+            const std::uint32_t dest = inst.dest;
+            emit(std::move(inst));
+            return dest;
+        }
+        case sema::HirExpr::Kind::If:
+            return lowerIf(expression);
+        case sema::HirExpr::Kind::Block:
+            return lowerBlockValue(*expression.block);
+        }
+        throw std::runtime_error("unknown HIR expression");
+    }
+
+    std::uint32_t lowerIf(const sema::HirExpr& expression) {
+        const std::uint32_t condition = lowerExpr(*expression.condition);
+        const std::uint32_t result =
+            expression.type == sema::TypeKind::Unit || expression.type == sema::TypeKind::Never
+                ? kNoValue
+                : temp(expression.type, expression.span);
+        const std::uint32_t then_block = newBlock();
+        const std::uint32_t else_block = newBlock();
+        const std::uint32_t join_block = newBlock();
+
+        MirTerminator branch;
+        branch.kind = MirTerminator::Kind::Branch;
+        branch.condition = condition;
+        branch.true_target = then_block;
+        branch.false_target = else_block;
+        branch.span = expression.span;
+        terminate(branch);
+
+        current_ = then_block;
+        const std::uint32_t then_value = lowerBlockValue(*expression.then_block);
+        if (function_.blocks[current_].terminator.kind == MirTerminator::Kind::None) {
+            if (result != kNoValue && then_value != kNoValue) {
+                MirInst copy;
+                copy.kind = MirInst::Kind::Copy;
+                copy.dest = result;
+                copy.type = expression.type;
+                copy.lhs = then_value;
+                copy.span = expression.then_block->span;
+                emit(std::move(copy));
+            }
+            MirTerminator jump;
+            jump.kind = MirTerminator::Kind::Jump;
+            jump.target = join_block;
+            jump.span = expression.then_block->span;
+            terminate(jump);
+        }
+
+        current_ = else_block;
+        const std::uint32_t else_value = lowerBlockValue(*expression.else_block);
+        if (function_.blocks[current_].terminator.kind == MirTerminator::Kind::None) {
+            if (result != kNoValue && else_value != kNoValue) {
+                MirInst copy;
+                copy.kind = MirInst::Kind::Copy;
+                copy.dest = result;
+                copy.type = expression.type;
+                copy.lhs = else_value;
+                copy.span = expression.else_block->span;
+                emit(std::move(copy));
+            }
+            MirTerminator jump;
+            jump.kind = MirTerminator::Kind::Jump;
+            jump.target = join_block;
+            jump.span = expression.else_block->span;
+            terminate(jump);
+        }
+
+        current_ = join_block;
+        if (expression.type == sema::TypeKind::Never) {
+            MirTerminator unreachable;
+            unreachable.kind = MirTerminator::Kind::Unreachable;
+            unreachable.span = expression.span;
+            terminate(unreachable);
+        }
+        return result;
+    }
+
+    const sema::HirFunction& hir_;
+    MirFunction function_;
+    std::uint32_t current_ = 0;
+};
+
+std::vector<std::uint32_t> successors(const MirBlock& block) {
+    std::vector<std::uint32_t> result;
+    switch (block.terminator.kind) {
+    case MirTerminator::Kind::Jump:
+        result.push_back(block.terminator.target);
+        break;
+    case MirTerminator::Kind::Branch:
+        result.push_back(block.terminator.true_target);
+        result.push_back(block.terminator.false_target);
+        break;
+    default:
+        break;
+    }
+    return result;
+}
+
+void computePredecessors(MirFunction& function) {
+    for (MirBlock& block : function.blocks) {
+        block.predecessors.clear();
+    }
+    for (const MirBlock& block : function.blocks) {
+        for (const std::uint32_t successor : successors(block)) {
+            if (successor >= function.blocks.size()) {
+                throw std::runtime_error("MIR branch target out of range");
+            }
+            function.blocks[successor].predecessors.push_back(block.id);
+        }
+    }
+}
+
+void visitBlock(const MirFunction& function, const std::uint32_t id,
+                std::vector<std::uint8_t>& state, std::vector<std::uint32_t>& order) {
+    if (state[id] == 1) {
+        throw std::runtime_error("MIR loop is not supported by the MVP");
+    }
+    if (state[id] == 2) {
+        return;
+    }
+    state[id] = 1;
+    for (const std::uint32_t successor : successors(function.blocks[id])) {
+        visitBlock(function, successor, state, order);
+    }
+    state[id] = 2;
+    order.push_back(id);
+}
+
+std::vector<std::uint32_t> reversePostorder(const MirFunction& function) {
+    std::vector<std::uint8_t> state(function.blocks.size(), 0);
+    std::vector<std::uint32_t> order;
+    visitBlock(function, function.entry, state, order);
+    std::reverse(order.begin(), order.end());
+    return order;
+}
+
+} // namespace
+
+MirProgram lower(const sema::HirProgram& program) {
+    MirProgram result;
+    result.functions.reserve(program.functions.size());
+    for (const sema::HirFunction& function : program.functions) {
+        result.functions.push_back(Builder(function).run());
+    }
+    for (MirFunction& function : result.functions) {
+        computePredecessors(function);
+    }
+    return result;
+}
+
+void verifyInitialization(const MirProgram& program) {
+    for (const MirFunction& function : program.functions) {
+        const std::vector<std::uint32_t> order = reversePostorder(function);
+        std::vector<std::vector<bool>> in(function.blocks.size());
+        std::vector<std::vector<bool>> out(function.blocks.size());
+        std::vector<bool> reachable(function.blocks.size(), false);
+        for (const std::uint32_t id : order) {
+            reachable[id] = true;
+        }
+        for (const std::uint32_t id : order) {
+            std::vector<bool> state(function.locals.size(), false);
+            if (id != function.entry) {
+                bool first = true;
+                for (const std::uint32_t predecessor : function.blocks[id].predecessors) {
+                    if (!reachable[predecessor]) {
+                        continue;
+                    }
+                    if (first) {
+                        state = out[predecessor];
+                        first = false;
+                    } else {
+                        for (std::size_t index = 0; index < state.size(); ++index) {
+                            state[index] = state[index] && out[predecessor][index];
+                        }
+                    }
+                }
+            } else {
+                for (const std::uint32_t parameter : function.parameters) {
+                    state[parameter] = true;
+                }
+            }
+
+            const auto require = [&](const std::uint32_t value) {
+                if (value == kNoValue) {
+                    throw std::runtime_error("MIR missing operand");
+                }
+                if (value >= state.size() || !state[value]) {
+                    throw std::runtime_error("MIR use of uninitialized local");
+                }
+            };
+            for (const MirInst& inst : function.blocks[id].instructions) {
+                if (inst.kind == MirInst::Kind::ConstInt || inst.kind == MirInst::Kind::ConstBool) {
+                    // no operands
+                } else if (inst.kind == MirInst::Kind::Copy || inst.kind == MirInst::Kind::Unary) {
+                    require(inst.lhs);
+                } else if (inst.kind == MirInst::Kind::Binary) {
+                    require(inst.lhs);
+                    require(inst.rhs);
+                } else {
+                    for (const std::uint32_t argument : inst.arguments) {
+                        require(argument);
+                    }
+                }
+                if (inst.dest != kNoValue) {
+                    if (inst.dest >= state.size()) {
+                        throw std::runtime_error("MIR destination out of range");
+                    }
+                    state[inst.dest] = true;
+                }
+            }
+            const MirTerminator& terminator = function.blocks[id].terminator;
+            if (terminator.kind == MirTerminator::Kind::None) {
+                throw std::runtime_error("MIR block has no terminator");
+            }
+            if (terminator.has_value) {
+                require(terminator.value);
+            }
+            if (terminator.kind == MirTerminator::Kind::Branch) {
+                require(terminator.condition);
+            }
+            in[id] = state;
+            out[id] = std::move(state);
+        }
+    }
+}
+
+} // namespace langc::mir

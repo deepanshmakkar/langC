@@ -199,8 +199,8 @@ if ! grep -q '"code":"E0301"' "$tmpdir/err"; then
 fi
 
 check "check help" 0 "$langc" check --help
-check "build still M4" 2 "$langc" build "$tmpdir/valid.lang"
-check "run still M4" 2 "$langc" run "$tmpdir/valid.lang"
+check "build after sema" 0 "$langc" build "$tmpdir/valid.lang" -o "$tmpdir/valid"
+check "run after sema" 42 "$langc" run "$tmpdir/valid.lang"
 
 echo "M3 contract checks: $checks, failures: $failures"
 exit "$failures"

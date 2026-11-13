@@ -233,11 +233,11 @@ check test "$?" -eq 2
 
 "$langc" build >"$tmpdir/build.out" 2>"$tmpdir/build.err"
 check test "$?" -eq 2
-check grep -q 'M4' "$tmpdir/build.err"
+check grep -q 'requires an input file' "$tmpdir/build.err"
 
 "$langc" run >"$tmpdir/run.out" 2>"$tmpdir/run.err"
 check test "$?" -eq 2
-check grep -q 'M4' "$tmpdir/run.err"
+check grep -q 'requires an input file' "$tmpdir/run.err"
 
 python3 - "$langc" "$tmpdir" <<'PY'
 import json

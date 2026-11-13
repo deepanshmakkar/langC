@@ -1,0 +1,8 @@
+$ build/debug/langc check --help
+Usage: langc <command> [options] [inputs...]
+Commands:
+  check <file> [--diagnostic-format=human|json]
+  build <file> [-o PATH] [--emit=exe|llvm-ir] [--backend=llvm]
+  run <file> [--timeout=SECONDS] [--diagnostic-format=human|json]
+  version, --version
+  --help, -h

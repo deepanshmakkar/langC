@@ -1,0 +1,59 @@
+$ bash tests/m4/end_to_end_test.sh build/asan/langc
+PASS check valid
+PASS check JSON valid
+PASS check JSON empty
+PASS check no main
+PASS warning is not an error
+PASS warning code
+PASS build good
+PASS run good
+PASS ELF is PIE
+PASS run command
+PASS build negative
+PASS run negative
+PASS build unit
+PASS run unit
+PASS build factorial
+PASS run factorial
+PASS build phi
+PASS run phi
+PASS emit IR no main
+PASS IR has helper
+PASS IR has no C main
+PASS emit IR phi
+PASS IR has phi
+PASS build with backend
+PASS build no main
+PASS no main E0604
+PASS run no main
+PASS main params rejected
+PASS main params E0604
+PASS JSON E0604
+PASS JSON E0604 code
+PASS duplicate JSON is one object
+PASS duplicate JSON single object
+PASS duplicate human warning once
+PASS duplicate human warning once
+PASS large timeout accepted
+PASS missing -o path
+PASS missing -o message
+PASS divide by zero traps
+PASS overflow traps
+PASS trap signal report
+PASS default output
+PASS default a.out
+PASS unknown emit
+PASS native backend
+PASS run output option
+PASS check emit option
+PASS timeout on check
+PASS timeout invalid
+PASS run timeout
+PASS timeout E0801
+PASS JSON timeout
+PASS JSON timeout E0801
+PASS JSON timeout parses
+PASS max timeout accepted
+PASS JSON signal
+PASS JSON signal E0801
+M4 contract checks: 57, failures: 0
