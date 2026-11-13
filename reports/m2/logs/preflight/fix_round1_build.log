@@ -1,0 +1,5 @@
+[1/5] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/ast.cpp.o
+[2/5] Linking CXX static library liblangc_frontend.a
+[3/5] Linking CXX executable langc_frontend_tests
+[4/5] Linking CXX executable langc
+[5/5] Linking CXX executable langc_frontend_fuzz_smoke

@@ -89,10 +89,22 @@ add_library(langc_core STATIC
 add_library(langc::core ALIAS langc_core)
 target_link_libraries(langc_core PUBLIC langc_options)
 
+add_library(langc_frontend STATIC
+    src/frontend/source.cpp
+    src/frontend/ast.cpp
+    src/frontend/token.cpp
+    src/frontend/diagnostic.cpp
+    src/frontend/lexer.cpp
+    src/frontend/parser.cpp
+    src/frontend/frontend.cpp
+)
+add_library(langc::frontend ALIAS langc_frontend)
+target_link_libraries(langc_frontend PUBLIC langc_options)
+
 add_executable(langc
     src/driver/main.cpp
 )
-target_link_libraries(langc PRIVATE langc::core)
+target_link_libraries(langc PRIVATE langc::core langc::frontend)
 target_compile_definitions(langc PRIVATE
     LANGC_VERSION="${PROJECT_VERSION}"
     LANGC_BUILD_ID="${LANGC_BUILD_ID}"
@@ -114,6 +126,30 @@ if(BUILD_TESTING)
     )
     target_link_libraries(langc_runtime_tests PRIVATE langc::runtime langc_options)
     add_test(NAME langc_runtime_tests COMMAND langc_runtime_tests)
+
+    add_executable(langc_frontend_tests
+        tests/unit/frontend_test.cpp
+    )
+    target_link_libraries(langc_frontend_tests PRIVATE langc::frontend)
+    add_test(NAME langc_frontend_tests COMMAND langc_frontend_tests)
+
+    add_executable(langc_frontend_fuzz_smoke
+        tests/fuzz/frontend_fuzz_smoke.cpp
+    )
+    target_link_libraries(langc_frontend_fuzz_smoke PRIVATE langc::frontend)
+    add_test(NAME langc_frontend_fuzz_smoke COMMAND langc_frontend_fuzz_smoke)
+
+    add_test(
+        NAME langc_check_contract
+        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m2/frontend_contract_test.sh"
+                "$<TARGET_FILE:langc>"
+    )
+
+    add_test(
+        NAME langc_m2_golden
+        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m2/golden_test.sh"
+                "$<TARGET_FILE:langc>"
+    )
 
     add_test(NAME langc_help COMMAND langc --help)
     set_tests_properties(langc_help PROPERTIES

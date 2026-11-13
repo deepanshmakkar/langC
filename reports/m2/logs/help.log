@@ -1,0 +1,6 @@
+$ build/debug/langc --help
+Usage: langc <command> [options] [inputs...]
+Commands:
+  check <file> [--diagnostic-format=human|json]
+  version, --version
+  --help, -h

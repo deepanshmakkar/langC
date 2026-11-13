@@ -1,0 +1,22 @@
+$ ctest --preset release
+Test project /home/debianuser/projects/compiler/build/release
+    Start 1: langc_support_tests
+1/8 Test #1: langc_support_tests ..............   Passed    0.00 sec
+    Start 2: langc_runtime_tests
+2/8 Test #2: langc_runtime_tests ..............   Passed    0.00 sec
+    Start 3: langc_frontend_tests
+3/8 Test #3: langc_frontend_tests .............   Passed    0.00 sec
+    Start 4: langc_frontend_fuzz_smoke
+4/8 Test #4: langc_frontend_fuzz_smoke ........   Passed    0.01 sec
+    Start 5: langc_check_contract
+5/8 Test #5: langc_check_contract .............   Passed    0.56 sec
+    Start 6: langc_m2_golden
+6/8 Test #6: langc_m2_golden ..................   Passed    0.07 sec
+    Start 7: langc_help
+7/8 Test #7: langc_help .......................   Passed    0.00 sec
+    Start 8: langc_version_contract
+8/8 Test #8: langc_version_contract ...........   Passed    0.02 sec
+
+100% tests passed, 0 tests failed out of 8
+
+Total Test time (real) =   0.67 sec

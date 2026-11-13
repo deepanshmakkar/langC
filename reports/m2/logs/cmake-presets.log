@@ -1,0 +1,8 @@
+$ cmake --list-presets
+Available configure presets:
+
+  "debug"      - Debug (Ninja)
+  "release"    - Release (Ninja)
+  "asan"       - Debug + AddressSanitizer (Ninja)
+  "ubsan"      - Debug + UndefinedBehaviorSanitizer (Ninja)
+  "asan-ubsan" - Debug + ASan + UBSan (Ninja)

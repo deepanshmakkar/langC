@@ -1,0 +1,28 @@
+[1/13] Processing file /home/debianuser/projects/compiler/src/frontend/diagnostic.cpp.
+23583 warnings generated.
+[2/13] Processing file /home/debianuser/projects/compiler/src/frontend/frontend.cpp.
+45833 warnings generated.
+[3/13] Processing file /home/debianuser/projects/compiler/src/frontend/lexer.cpp.
+64552 warnings generated.
+[4/13] Processing file /home/debianuser/projects/compiler/src/frontend/parser.cpp.
+85813 warnings generated.
+[5/13] Processing file /home/debianuser/projects/compiler/src/frontend/source.cpp.
+104534 warnings generated.
+[6/13] Processing file /home/debianuser/projects/compiler/src/frontend/token.cpp.
+118540 warnings generated.
+[7/13] Processing file /home/debianuser/projects/compiler/tests/fuzz/frontend_fuzz_smoke.cpp.
+147269 warnings generated.
+[8/13] Processing file /home/debianuser/projects/compiler/tests/unit/frontend_test.cpp.
+168705 warnings generated.
+[9/13] Processing file /home/debianuser/projects/compiler/runtime/src/runtime_anchor.cpp.
+168705 warnings generated.
+[10/13] Processing file /home/debianuser/projects/compiler/src/driver/main.cpp.
+190148 warnings generated.
+[11/13] Processing file /home/debianuser/projects/compiler/src/support/error.cpp.
+202035 warnings generated.
+[12/13] Processing file /home/debianuser/projects/compiler/tests/unit/runtime_link_test.cpp.
+202035 warnings generated.
+[13/13] Processing file /home/debianuser/projects/compiler/tests/unit/support_test.cpp.
+218584 warnings generated.
+Suppressed 218584 warnings (218584 in non-user code).
+Use -header-filter=.* to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.

@@ -1,0 +1,86 @@
+#include "langc/frontend/ast.h"
+
+#include <memory>
+#include <utility>
+#include <vector>
+
+namespace langc::frontend {
+namespace {
+
+void pushExpr(std::unique_ptr<Expr>& expr, std::vector<std::unique_ptr<Expr>>& pending) {
+    if (expr != nullptr) {
+        pending.push_back(std::move(expr));
+    }
+}
+
+void pushBlock(std::unique_ptr<Block>& block, std::vector<std::unique_ptr<Block>>& pending) {
+    if (block != nullptr) {
+        pending.push_back(std::move(block));
+    }
+}
+
+void detachChildren(Expr& expr, std::vector<std::unique_ptr<Expr>>& pending,
+                    std::vector<std::unique_ptr<Block>>& blocks) {
+    switch (expr.kind) {
+    case Expr::Kind::Unary:
+        pushExpr(expr.operand, pending);
+        break;
+    case Expr::Kind::Binary:
+        pushExpr(expr.lhs, pending);
+        pushExpr(expr.rhs, pending);
+        break;
+    case Expr::Kind::Call:
+        for (std::unique_ptr<Expr>& argument : expr.arguments) {
+            pushExpr(argument, pending);
+        }
+        expr.arguments.clear();
+        break;
+    case Expr::Kind::If:
+        pushExpr(expr.condition, pending);
+        pushBlock(expr.then_block, blocks);
+        pushBlock(expr.else_block, blocks);
+        pushExpr(expr.else_if, pending);
+        break;
+    case Expr::Kind::Block:
+        pushBlock(expr.block, blocks);
+        break;
+    case Expr::Kind::Integer:
+    case Expr::Kind::Bool:
+    case Expr::Kind::Name:
+    case Expr::Kind::Unit:
+    case Expr::Kind::Error:
+        break;
+    }
+}
+
+void detachChildren(Block& block, std::vector<std::unique_ptr<Expr>>& pending) {
+    for (Stmt& statement : block.statements) {
+        pushExpr(statement.expr, pending);
+    }
+    block.statements.clear();
+    pushExpr(block.tail, pending);
+}
+
+} // namespace
+
+// Iterative teardown keeps long left-deep expression chains from overflowing the
+// C++ call stack (for example, 100k unary or additive operators).
+Expr::~Expr() {
+    std::vector<std::unique_ptr<Expr>> pending;
+    std::vector<std::unique_ptr<Block>> blocks;
+    detachChildren(*this, pending, blocks);
+    while (!pending.empty() || !blocks.empty()) {
+        while (!pending.empty()) {
+            std::unique_ptr<Expr> node = std::move(pending.back());
+            pending.pop_back();
+            detachChildren(*node, pending, blocks);
+        }
+        while (!blocks.empty()) {
+            std::unique_ptr<Block> node_block = std::move(blocks.back());
+            blocks.pop_back();
+            detachChildren(*node_block, pending);
+        }
+    }
+}
+
+} // namespace langc::frontend

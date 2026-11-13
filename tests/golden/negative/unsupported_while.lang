@@ -1,0 +1,4 @@
+fn f() -> i32 {
+    while true { }
+    return 0;
+}

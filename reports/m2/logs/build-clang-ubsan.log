@@ -1,0 +1,23 @@
+$ cmake --build --preset ubsan
+[1/22] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_anchor.cpp.o
+[2/22] Building CXX object CMakeFiles/langc_runtime_tests.dir/tests/unit/runtime_link_test.cpp.o
+[3/22] Linking CXX static library runtime/liblangc_runtime.a
+[4/22] Building CXX object CMakeFiles/langc_core.dir/src/support/error.cpp.o
+[5/22] Linking CXX static library liblangc_core.a
+[6/22] Linking CXX executable langc_runtime_tests
+[7/22] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/token.cpp.o
+[8/22] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/source.cpp.o
+[9/22] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/ast.cpp.o
+[10/22] Building CXX object CMakeFiles/langc_support_tests.dir/tests/unit/support_test.cpp.o
+[11/22] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/lexer.cpp.o
+[12/22] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
+[13/22] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/diagnostic.cpp.o
+[14/22] Building CXX object CMakeFiles/langc_frontend_tests.dir/tests/unit/frontend_test.cpp.o
+[15/22] Linking CXX executable langc_support_tests
+[16/22] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/frontend.cpp.o
+[17/22] Building CXX object CMakeFiles/langc_frontend_fuzz_smoke.dir/tests/fuzz/frontend_fuzz_smoke.cpp.o
+[18/22] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/parser.cpp.o
+[19/22] Linking CXX static library liblangc_frontend.a
+[20/22] Linking CXX executable langc_frontend_tests
+[21/22] Linking CXX executable langc_frontend_fuzz_smoke
+[22/22] Linking CXX executable langc

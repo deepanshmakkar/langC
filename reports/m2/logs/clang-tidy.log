@@ -1,0 +1,30 @@
+$ clang-tidy -p build/debug runtime/src/runtime_anchor.cpp src/driver/main.cpp src/frontend/ast.cpp src/frontend/diagnostic.cpp src/frontend/frontend.cpp src/frontend/lexer.cpp src/frontend/parser.cpp src/frontend/source.cpp src/frontend/token.cpp src/support/error.cpp tests/fuzz/frontend_fuzz_smoke.cpp tests/unit/frontend_test.cpp tests/unit/runtime_link_test.cpp tests/unit/support_test.cpp
+[1/14] Processing file /home/debianuser/projects/compiler/runtime/src/runtime_anchor.cpp.
+[2/14] Processing file /home/debianuser/projects/compiler/src/driver/main.cpp.
+21442 warnings generated.
+[3/14] Processing file /home/debianuser/projects/compiler/src/frontend/ast.cpp.
+42681 warnings generated.
+[4/14] Processing file /home/debianuser/projects/compiler/src/frontend/diagnostic.cpp.
+66264 warnings generated.
+[5/14] Processing file /home/debianuser/projects/compiler/src/frontend/frontend.cpp.
+88513 warnings generated.
+[6/14] Processing file /home/debianuser/projects/compiler/src/frontend/lexer.cpp.
+107232 warnings generated.
+[7/14] Processing file /home/debianuser/projects/compiler/src/frontend/parser.cpp.
+128493 warnings generated.
+[8/14] Processing file /home/debianuser/projects/compiler/src/frontend/source.cpp.
+147214 warnings generated.
+[9/14] Processing file /home/debianuser/projects/compiler/src/frontend/token.cpp.
+161220 warnings generated.
+[10/14] Processing file /home/debianuser/projects/compiler/src/support/error.cpp.
+173107 warnings generated.
+[11/14] Processing file /home/debianuser/projects/compiler/tests/fuzz/frontend_fuzz_smoke.cpp.
+201835 warnings generated.
+[12/14] Processing file /home/debianuser/projects/compiler/tests/unit/frontend_test.cpp.
+223270 warnings generated.
+[13/14] Processing file /home/debianuser/projects/compiler/tests/unit/runtime_link_test.cpp.
+223270 warnings generated.
+[14/14] Processing file /home/debianuser/projects/compiler/tests/unit/support_test.cpp.
+239819 warnings generated.
+Suppressed 239819 warnings (239819 in non-user code).
+Use -header-filter=.* to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
