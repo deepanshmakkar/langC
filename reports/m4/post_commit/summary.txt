@@ -1,0 +1,8 @@
+M4 post-commit verification
+commit: 5a71cfc85d58
+configure: 0
+build: 0
+ctest: 14/14 passed, rc 0
+version: langc 0.1.0 / build 5a71cfc85d58 / target x86_64-unknown-linux-gnu / LLVM 19.1.7 (clang++ driver)
+version contract: rc 0
+working tree before/after: clean
