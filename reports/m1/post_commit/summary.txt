@@ -1,0 +1,5 @@
+configure_rc=0
+build_rc=0
+ctest_rc=0
+version_rc=0
+version_contract_rc=0
