@@ -1,0 +1,4 @@
+langc 0.1.0
+build: 57c5cedd73de
+target: x86_64-unknown-linux-gnu
+LLVM: unavailable (LLVM support not built)
