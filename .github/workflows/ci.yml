@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    container: debian:bookworm
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+        preset: [debug, release]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends cmake ninja-build g++ clang
+      - name: Configure
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: cmake --preset "${{ matrix.preset }}"
+      - name: Build
+        run: cmake --build --preset "${{ matrix.preset }}"
+      - name: Test
+        run: ctest --preset "${{ matrix.preset }}"
+
+  sanitizers:
+    runs-on: ubuntu-24.04
+    container: debian:bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends cmake ninja-build clang
+      - name: Configure, build and test ASan
+        env:
+          CXX: clang++
+        run: |
+          cmake --preset asan
+          cmake --build --preset asan
+          ctest --preset asan
+      - name: Configure, build and test UBSan
+        env:
+          CXX: clang++
+        run: |
+          cmake --preset ubsan
+          cmake --build --preset ubsan
+          ctest --preset ubsan
+
+  quality:
+    runs-on: ubuntu-24.04
+    container: debian:bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install quality tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends cmake ninja-build clang clang-format clang-tidy
+      - name: Configure compile database
+        env:
+          CXX: clang++
+        run: cmake --preset debug
+      - name: Build compile database targets
+        run: cmake --build --preset debug
+      - name: Check formatting
+        run: |
+          mapfile -t files < <(git ls-files '*.cpp' '*.h' '*.hpp')
+          clang-format --dry-run --Werror "${files[@]}"
+      - name: Static analysis
+        run: clang-tidy -p build/debug src/support/error.cpp src/driver/main.cpp runtime/src/runtime_anchor.cpp tests/unit/support_test.cpp

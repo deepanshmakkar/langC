@@ -1,0 +1,106 @@
+cmake_minimum_required(VERSION 3.25)
+project(langc VERSION 0.1.0 LANGUAGES CXX)
+
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "langc targets Linux ELF; configure inside a Linux environment such as Debian WSL 2")
+endif()
+if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    message(FATAL_ERROR "langc currently targets x86_64 Linux; detected ${CMAKE_SYSTEM_PROCESSOR}")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(LANGC_ENABLE_ASAN "Enable AddressSanitizer" OFF)
+option(LANGC_ENABLE_UBSAN "Enable UndefinedBehaviorSanitizer" OFF)
+option(LANGC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
+
+set(LANGC_TARGET_TRIPLE "x86_64-unknown-linux-gnu")
+set(LANGC_BUILD_ID "unversioned")
+find_package(Git QUIET)
+if(GIT_FOUND)
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" rev-parse --short=12 HEAD
+        WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+        RESULT_VARIABLE LANGC_GIT_RESULT
+        OUTPUT_VARIABLE LANGC_GIT_COMMIT
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    if(LANGC_GIT_RESULT EQUAL 0 AND NOT LANGC_GIT_COMMIT STREQUAL "")
+        set(LANGC_BUILD_ID "${LANGC_GIT_COMMIT}")
+    endif()
+endif()
+
+include(CTest)
+
+add_library(langc_options INTERFACE)
+target_compile_features(langc_options INTERFACE cxx_std_20)
+target_include_directories(langc_options INTERFACE "${PROJECT_SOURCE_DIR}/include")
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(langc_options INTERFACE
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wconversion
+        -Wsign-conversion
+        -Wshadow
+    )
+    if(LANGC_WARNINGS_AS_ERRORS)
+        target_compile_options(langc_options INTERFACE -Werror)
+    endif()
+else()
+    message(FATAL_ERROR "Supported M1 compilers are GCC and Clang")
+endif()
+
+set(LANGC_SANITIZER_FLAGS "")
+if(LANGC_ENABLE_ASAN)
+    list(APPEND LANGC_SANITIZER_FLAGS -fsanitize=address -fno-omit-frame-pointer)
+endif()
+if(LANGC_ENABLE_UBSAN)
+    list(APPEND LANGC_SANITIZER_FLAGS -fsanitize=undefined -fno-omit-frame-pointer)
+endif()
+if(LANGC_SANITIZER_FLAGS)
+    target_compile_options(langc_options INTERFACE ${LANGC_SANITIZER_FLAGS})
+    target_link_options(langc_options INTERFACE ${LANGC_SANITIZER_FLAGS})
+endif()
+
+add_library(langc_core STATIC
+    src/support/error.cpp
+)
+add_library(langc::core ALIAS langc_core)
+target_link_libraries(langc_core PUBLIC langc_options)
+
+add_executable(langc
+    src/driver/main.cpp
+)
+target_link_libraries(langc PRIVATE langc::core)
+target_compile_definitions(langc PRIVATE
+    LANGC_VERSION="${PROJECT_VERSION}"
+    LANGC_BUILD_ID="${LANGC_BUILD_ID}"
+    LANGC_TARGET_TRIPLE="${LANGC_TARGET_TRIPLE}"
+)
+
+add_subdirectory(runtime)
+
+if(BUILD_TESTING)
+    add_executable(langc_support_tests
+        tests/unit/support_test.cpp
+    )
+    target_link_libraries(langc_support_tests PRIVATE langc::core)
+    add_test(NAME langc_support_tests COMMAND langc_support_tests)
+
+    add_test(NAME langc_version COMMAND langc version)
+    set_tests_properties(langc_version PROPERTIES
+        PASS_REGULAR_EXPRESSION "target: ${LANGC_TARGET_TRIPLE}"
+    )
+endif()
+
+message(STATUS "langc ${PROJECT_VERSION}")
+message(STATUS "C++ compiler: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
+message(STATUS "Target: ${LANGC_TARGET_TRIPLE}")
+message(STATUS "Build ID: ${LANGC_BUILD_ID}")
+message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
+message(STATUS "ASan: ${LANGC_ENABLE_ASAN}; UBSan: ${LANGC_ENABLE_UBSAN}")
