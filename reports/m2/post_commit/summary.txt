@@ -1,0 +1,9 @@
+M2 post-commit verification
+Commit: bbc0c664abec (feat(m2): add frontend lexer, parser and diagnostics)
+Tree before configure: clean (status_before.txt empty)
+configure rc: 0
+build rc: 0
+ctest rc: 0 (8/8 passed)
+version rc: 0
+version contract rc: 0
+Version: langc 0.1.0; build bbc0c664abec; target x86_64-unknown-linux-gnu; LLVM unavailable (LLVM support not built)
