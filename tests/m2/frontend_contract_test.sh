@@ -309,7 +309,7 @@ def paren_source(count):
 
 
 def call_source(count):
-    return "fn f() -> i32 { return " + "f(" * count + "1" + ")" * count + "; }\n"
+    return "fn f(_x: i32) -> i32 { return " + "f(" * count + "1" + ")" * count + "; }\n"
 
 
 def let_source(count):

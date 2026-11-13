@@ -101,10 +101,18 @@ add_library(langc_frontend STATIC
 add_library(langc::frontend ALIAS langc_frontend)
 target_link_libraries(langc_frontend PUBLIC langc_options)
 
+add_library(langc_sema STATIC
+    src/sema/hir.cpp
+    src/sema/analyzer.cpp
+    src/sema/evaluator.cpp
+)
+add_library(langc::sema ALIAS langc_sema)
+target_link_libraries(langc_sema PUBLIC langc::frontend)
+
 add_executable(langc
     src/driver/main.cpp
 )
-target_link_libraries(langc PRIVATE langc::core langc::frontend)
+target_link_libraries(langc PRIVATE langc::core langc::frontend langc::sema)
 target_compile_definitions(langc PRIVATE
     LANGC_VERSION="${PROJECT_VERSION}"
     LANGC_BUILD_ID="${LANGC_BUILD_ID}"
@@ -148,6 +156,19 @@ if(BUILD_TESTING)
     add_test(
         NAME langc_m2_golden
         COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m2/golden_test.sh"
+                "$<TARGET_FILE:langc>"
+    )
+
+    add_executable(langc_sema_tests
+        tests/unit/sema_test.cpp
+    )
+    target_link_libraries(langc_sema_tests PRIVATE langc::sema)
+    target_compile_options(langc_sema_tests PRIVATE -UNDEBUG)
+    add_test(NAME langc_sema_tests COMMAND langc_sema_tests)
+
+    add_test(
+        NAME langc_sema_contract
+        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m3/semantic_contract_test.sh"
                 "$<TARGET_FILE:langc>"
     )
 

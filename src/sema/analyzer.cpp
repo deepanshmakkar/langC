@@ -1,0 +1,682 @@
+#include "langc/sema/analyzer.h"
+
+#include "langc/frontend/ast.h"
+#include "langc/frontend/diagnostic.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace langc::sema {
+namespace {
+
+TypeKind convertType(const frontend::Type& type) {
+    switch (type.kind) {
+    case frontend::Type::Kind::I32:
+        return TypeKind::I32;
+    case frontend::Type::Kind::Bool:
+        return TypeKind::Bool;
+    case frontend::Type::Kind::Unit:
+        return TypeKind::Unit;
+    case frontend::Type::Kind::Error:
+        return TypeKind::Error;
+    }
+    return TypeKind::Error;
+}
+
+HirExpr::BinaryOp convertBinary(const frontend::Expr::BinaryOp op) {
+    switch (op) {
+    case frontend::Expr::BinaryOp::Add:
+        return HirExpr::BinaryOp::Add;
+    case frontend::Expr::BinaryOp::Subtract:
+        return HirExpr::BinaryOp::Subtract;
+    case frontend::Expr::BinaryOp::Multiply:
+        return HirExpr::BinaryOp::Multiply;
+    case frontend::Expr::BinaryOp::Divide:
+        return HirExpr::BinaryOp::Divide;
+    case frontend::Expr::BinaryOp::Remainder:
+        return HirExpr::BinaryOp::Remainder;
+    case frontend::Expr::BinaryOp::Equal:
+        return HirExpr::BinaryOp::Equal;
+    case frontend::Expr::BinaryOp::NotEqual:
+        return HirExpr::BinaryOp::NotEqual;
+    case frontend::Expr::BinaryOp::Less:
+        return HirExpr::BinaryOp::Less;
+    case frontend::Expr::BinaryOp::LessEqual:
+        return HirExpr::BinaryOp::LessEqual;
+    case frontend::Expr::BinaryOp::Greater:
+        return HirExpr::BinaryOp::Greater;
+    case frontend::Expr::BinaryOp::GreaterEqual:
+        return HirExpr::BinaryOp::GreaterEqual;
+    }
+    return HirExpr::BinaryOp::Add;
+}
+
+bool isArithmetic(const frontend::Expr::BinaryOp op) {
+    return op == frontend::Expr::BinaryOp::Add || op == frontend::Expr::BinaryOp::Subtract ||
+           op == frontend::Expr::BinaryOp::Multiply || op == frontend::Expr::BinaryOp::Divide ||
+           op == frontend::Expr::BinaryOp::Remainder;
+}
+
+bool isEquality(const frontend::Expr::BinaryOp op) {
+    return op == frontend::Expr::BinaryOp::Equal || op == frontend::Expr::BinaryOp::NotEqual;
+}
+
+struct Literal {
+    std::uint64_t magnitude = 0;
+    std::string suffix;
+};
+
+bool parseLiteral(const std::string_view text, Literal& literal) {
+    std::size_t position = 0;
+    unsigned base = 10;
+    if (text.size() >= 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) {
+        base = 16;
+        position = 2;
+    } else if (text.size() >= 2 && text[0] == '0' && (text[1] == 'b' || text[1] == 'B')) {
+        base = 2;
+        position = 2;
+    }
+
+    std::uint64_t value = 0;
+    bool saw_digit = false;
+    for (; position < text.size(); ++position) {
+        const char character = text[position];
+        if (character == '_') {
+            if (!saw_digit) {
+                return false;
+            }
+            continue;
+        }
+        unsigned digit = 0;
+        if (character >= '0' && character <= '9') {
+            digit = static_cast<unsigned>(character - '0');
+        } else if (character >= 'a' && character <= 'f') {
+            digit = static_cast<unsigned>(character - 'a') + 10U;
+        } else if (character >= 'A' && character <= 'F') {
+            digit = static_cast<unsigned>(character - 'A') + 10U;
+        } else {
+            break;
+        }
+        if (digit >= base) {
+            break;
+        }
+        saw_digit = true;
+        if (value > (std::numeric_limits<std::uint64_t>::max() - digit) / base) {
+            return false;
+        }
+        value = value * base + digit;
+    }
+    if (!saw_digit) {
+        return false;
+    }
+    literal.magnitude = value;
+    literal.suffix = std::string(text.substr(position));
+    return true;
+}
+
+class Analyzer final {
+  public:
+    Analyzer(const frontend::Program& program, const frontend::SourceFile& source)
+        : program_(program), source_(source) {}
+
+    [[nodiscard]] SemaResult run() {
+        indexFunctions();
+        for (const frontend::Function& function : program_.functions) {
+            if (duplicate_functions_.contains(function.name)) {
+                continue;
+            }
+            analyzeFunction(function);
+        }
+        diagnostics_.finalize();
+        SemaResult result;
+        result.diagnostics = diagnostics_.diagnostics();
+        if (!diagnostics_.hasErrors()) {
+            result.program = std::make_unique<HirProgram>();
+            result.program->functions = std::move(functions_);
+        }
+        return result;
+    }
+
+  private:
+    struct Local {
+        std::size_t id = 0;
+        TypeKind type = TypeKind::Error;
+        std::string name;
+        frontend::Span span;
+        bool used = false;
+    };
+
+    struct FunctionInfo {
+        std::string name;
+        std::vector<TypeKind> parameter_types;
+        TypeKind result = TypeKind::Unit;
+        frontend::Span span;
+    };
+
+    void indexFunctions() {
+        for (const frontend::Function& function : program_.functions) {
+            if (function_index_.contains(function.name)) {
+                duplicate_functions_.insert(function.name);
+                add("E0202", function.span, "duplicate function `" + function.name + "`");
+                continue;
+            }
+            FunctionInfo info;
+            info.name = function.name;
+            info.result = convertType(function.result);
+            info.span = function.span;
+            for (const frontend::Parameter& parameter : function.parameters) {
+                info.parameter_types.push_back(convertType(parameter.type));
+            }
+            function_index_.emplace(function.name, signatures_.size());
+            signatures_.push_back(std::move(info));
+        }
+    }
+
+    void add(const std::string_view code, const frontend::Span span, std::string message) {
+        frontend::Diagnostic diagnostic;
+        diagnostic.file = source_.path();
+        diagnostic.severity = frontend::Severity::error;
+        diagnostic.code = std::string(code);
+        diagnostic.message = std::move(message);
+        diagnostic.primary = span;
+        diagnostics_.add(std::move(diagnostic));
+    }
+
+    [[nodiscard]] bool isError(const TypeKind type) const noexcept {
+        return type == TypeKind::Error;
+    }
+
+    void checkAssignable(const TypeKind actual, const TypeKind expected, const frontend::Span span,
+                         const std::string_view context) {
+        if (isError(actual) || isError(expected)) {
+            return;
+        }
+        if (actual == expected || actual == TypeKind::Never) {
+            return;
+        }
+        add("E0301", span,
+            "type mismatch in " + std::string(context) + ": expected `" + typeName(expected) +
+                "`, found `" + typeName(actual) + "`");
+    }
+
+    void analyzeFunction(const frontend::Function& function) {
+        HirFunction hir;
+        hir.name = function.name;
+        hir.result = convertType(function.result);
+        hir.span = function.span;
+        local_count_ = 0;
+        scopes_.clear();
+        scopes_.emplace_back();
+        current_result_ = hir.result;
+
+        for (const frontend::Parameter& parameter : function.parameters) {
+            if (scopes_.back().contains(parameter.name)) {
+                add("E0202", parameter.span, "duplicate parameter `" + parameter.name + "`");
+                continue;
+            }
+            const std::size_t id = local_count_++;
+            const TypeKind type = convertType(parameter.type);
+            scopes_.back().emplace(parameter.name,
+                                   Local{id, type, parameter.name, parameter.span, false});
+            hir.parameters.push_back(HirParameter{parameter.name, type, parameter.span});
+        }
+
+        analyzeBlock(function.body, hir.body);
+        warnUnusedScope(scopes_.front());
+        checkAssignable(hir.body.type, hir.result, function.body.span,
+                        "function `" + function.name + "` body");
+        hir.local_count = local_count_;
+        functions_.push_back(std::move(hir));
+    }
+
+    void analyzeBlock(const frontend::Block& block, HirBlock& hir) {
+        hir.span = block.span;
+        scopes_.emplace_back();
+        bool last_return = false;
+        for (const frontend::Stmt& statement : block.statements) {
+            last_return = false;
+            switch (statement.kind) {
+            case frontend::Stmt::Kind::Let:
+                analyzeLet(statement, hir);
+                break;
+            case frontend::Stmt::Kind::Return:
+                analyzeReturn(statement, hir);
+                last_return = true;
+                break;
+            case frontend::Stmt::Kind::ExprStmt:
+                analyzeStatementExpression(statement, hir);
+                break;
+            case frontend::Stmt::Kind::Error:
+                break;
+            }
+        }
+        if (block.tail) {
+            HirStmt tail;
+            tail.kind = HirStmt::Kind::ExprStmt;
+            tail.span = block.tail->span;
+            tail.type = analyzeExpr(*block.tail, tail.expr);
+            hir.tail = std::move(tail.expr);
+            hir.type = tail.type;
+        } else {
+            hir.type = last_return ? TypeKind::Never : TypeKind::Unit;
+        }
+        warnUnusedScope(scopes_.back());
+        scopes_.pop_back();
+    }
+
+    void analyzeLet(const frontend::Stmt& statement, HirBlock& hir) {
+        HirStmt out;
+        out.kind = HirStmt::Kind::Let;
+        out.span = statement.span;
+        TypeKind type = TypeKind::Error;
+        if (statement.expr) {
+            type = analyzeExpr(*statement.expr, out.expr);
+        }
+        if (statement.has_type) {
+            const TypeKind declared = convertType(statement.type);
+            checkAssignable(type, declared, statement.span, "let initializer");
+            type = declared;
+        } else if (type == TypeKind::Never) {
+            add("E0302", statement.span,
+                "cannot infer a local type from an expression that never returns");
+            type = TypeKind::Error;
+        }
+        if (type != TypeKind::I32 && type != TypeKind::Bool && type != TypeKind::Error) {
+            add("E0701", statement.span, "local bindings must have type `i32` or `bool`");
+            type = TypeKind::Error;
+        }
+        out.local = local_count_++;
+        out.type = type;
+        if (scopes_.back().contains(statement.name)) {
+            add("E0202", statement.span, "duplicate local binding `" + statement.name + "`");
+        } else {
+            scopes_.back().emplace(statement.name,
+                                   Local{out.local, type, statement.name, statement.span, false});
+        }
+        hir.statements.push_back(std::move(out));
+    }
+
+    void analyzeReturn(const frontend::Stmt& statement, HirBlock& hir) {
+        HirStmt out;
+        out.kind = HirStmt::Kind::Return;
+        out.span = statement.span;
+        TypeKind type = TypeKind::Unit;
+        if (statement.expr) {
+            type = analyzeExpr(*statement.expr, out.expr);
+        }
+        out.type = type;
+        checkAssignable(type, current_result_, statement.span, "return statement");
+        hir.statements.push_back(std::move(out));
+    }
+
+    void analyzeStatementExpression(const frontend::Stmt& statement, HirBlock& hir) {
+        if (!statement.expr) {
+            return;
+        }
+        HirStmt out;
+        out.kind = HirStmt::Kind::ExprStmt;
+        out.span = statement.span;
+        out.type = analyzeExpr(*statement.expr, out.expr);
+        if (!isError(out.type) &&
+            (out.expr->kind != HirExpr::Kind::Call || out.type != TypeKind::Unit)) {
+            add("E0701", statement.span,
+                "expression statements must be direct calls returning `unit`");
+            out.type = TypeKind::Error;
+        }
+        hir.statements.push_back(std::move(out));
+    }
+
+    [[nodiscard]] TypeKind analyzeExpr(const frontend::Expr& expression,
+                                       std::unique_ptr<HirExpr>& out) {
+        switch (expression.kind) {
+        case frontend::Expr::Kind::Integer:
+            return analyzeInteger(expression, out);
+        case frontend::Expr::Kind::Bool: {
+            out = makeExpr(HirExpr::Kind::Bool, TypeKind::Bool, expression.span);
+            out->bool_value = expression.bool_value;
+            return TypeKind::Bool;
+        }
+        case frontend::Expr::Kind::Unit:
+            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Unit, expression.span);
+            return TypeKind::Unit;
+        case frontend::Expr::Kind::Name:
+            return analyzeName(expression, out);
+        case frontend::Expr::Kind::Unary:
+            return analyzeUnary(expression, out);
+        case frontend::Expr::Kind::Binary:
+            return analyzeBinary(expression, out);
+        case frontend::Expr::Kind::Call:
+            return analyzeCall(expression, out);
+        case frontend::Expr::Kind::If:
+            return analyzeIf(expression, out);
+        case frontend::Expr::Kind::Block:
+            return analyzeBlockExpression(expression, out);
+        case frontend::Expr::Kind::Error:
+            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+            return TypeKind::Error;
+        }
+        out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+        return TypeKind::Error;
+    }
+
+    [[nodiscard]] TypeKind analyzeInteger(const frontend::Expr& expression,
+                                          std::unique_ptr<HirExpr>& out) {
+        Literal literal;
+        if (!parseLiteral(expression.text, literal) ||
+            (!literal.suffix.empty() && literal.suffix != "i32") ||
+            literal.magnitude >
+                static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+            add("E0002", expression.span, "integer literal is out of range for `i32`");
+            out = makeExpr(HirExpr::Kind::Integer, TypeKind::Error, expression.span);
+            return TypeKind::Error;
+        }
+        out = makeExpr(HirExpr::Kind::Integer, TypeKind::I32, expression.span);
+        out->integer = static_cast<std::int32_t>(literal.magnitude);
+        return TypeKind::I32;
+    }
+
+    [[nodiscard]] TypeKind analyzeName(const frontend::Expr& expression,
+                                       std::unique_ptr<HirExpr>& out) {
+        Local* found = lookup(expression.text);
+        if (found == nullptr) {
+            if (function_index_.contains(expression.text)) {
+                add("E0701", expression.span, "function values are unsupported in this MVP");
+            } else {
+                add("E0201", expression.span, "unknown name `" + expression.text + "`");
+            }
+            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+            return TypeKind::Error;
+        }
+        found->used = true;
+        out = makeExpr(HirExpr::Kind::Local, found->type, expression.span);
+        out->local = found->id;
+        return found->type;
+    }
+
+    [[nodiscard]] TypeKind analyzeUnary(const frontend::Expr& expression,
+                                        std::unique_ptr<HirExpr>& out) {
+        std::vector<const frontend::Expr*> chain;
+        const frontend::Expr* base = &expression;
+        while (base->kind == frontend::Expr::Kind::Unary) {
+            chain.push_back(base);
+            base = base->operand.get();
+        }
+
+        std::unique_ptr<HirExpr> current;
+        TypeKind type = TypeKind::Error;
+        std::size_t remaining = chain.size();
+
+        if (!chain.empty() && chain.back()->unary_op == frontend::Expr::UnaryOp::Negate &&
+            base->kind == frontend::Expr::Kind::Integer) {
+            Literal literal;
+            if (parseLiteral(base->text, literal) &&
+                (literal.suffix.empty() || literal.suffix == "i32") &&
+                literal.magnitude == 2147483648ULL) {
+                const frontend::Span negation = chain.back()->span;
+                current = makeExpr(HirExpr::Kind::Integer, TypeKind::I32,
+                                   frontend::Span{negation.byte_start, base->span.byte_end});
+                current->integer = std::numeric_limits<std::int32_t>::min();
+                type = TypeKind::I32;
+                chain.pop_back();
+                --remaining;
+            }
+        }
+        if (current == nullptr) {
+            type = analyzeExpr(*base, current);
+        }
+
+        for (std::size_t applied = 0; applied < remaining; ++applied) {
+            const frontend::Expr& unary = *chain[chain.size() - 1 - applied];
+            if (unary.unary_op != frontend::Expr::UnaryOp::Negate) {
+                add("E0701", unary.span, "unsupported unary operator");
+                type = TypeKind::Error;
+            } else if (!isError(type)) {
+                if (type != TypeKind::I32) {
+                    add("E0301", unary.span,
+                        "unary `-` requires `i32`, found `" + std::string(typeName(type)) + "`");
+                    type = TypeKind::Error;
+                }
+            }
+            if (type == TypeKind::Error) {
+                continue;
+            }
+            auto node = makeExpr(HirExpr::Kind::Unary, TypeKind::I32, unary.span);
+            node->span.byte_end = current->span.byte_end;
+            node->unary_op = HirExpr::UnaryOp::Negate;
+            node->operand = std::move(current);
+            current = std::move(node);
+        }
+        out = std::move(current);
+        return type;
+    }
+
+    [[nodiscard]] TypeKind analyzeBinary(const frontend::Expr& expression,
+                                         std::unique_ptr<HirExpr>& out) {
+        std::vector<std::pair<frontend::Expr::BinaryOp, const frontend::Expr*>> rights;
+        const frontend::Expr* base = &expression;
+        while (base->kind == frontend::Expr::Kind::Binary) {
+            rights.emplace_back(base->binary_op, base->rhs.get());
+            base = base->lhs.get();
+        }
+
+        std::unique_ptr<HirExpr> current;
+        TypeKind currentType = analyzeExpr(*base, current);
+        for (auto iterator = rights.rbegin(); iterator != rights.rend(); ++iterator) {
+            std::unique_ptr<HirExpr> right;
+            const TypeKind rightType = analyzeExpr(*iterator->second, right);
+            const frontend::Span operation_span{current->span.byte_start, right->span.byte_end};
+            const TypeKind result =
+                checkBinary(iterator->first, currentType, rightType, operation_span);
+            if (result == TypeKind::Error) {
+                currentType = TypeKind::Error;
+                continue;
+            }
+            auto node = makeExpr(HirExpr::Kind::Binary, result,
+                                 frontend::Span{current->span.byte_start, right->span.byte_end});
+            node->binary_op = convertBinary(iterator->first);
+            node->lhs = std::move(current);
+            node->rhs = std::move(right);
+            current = std::move(node);
+            currentType = result;
+        }
+        out = std::move(current);
+        return currentType;
+    }
+
+    [[nodiscard]] TypeKind checkBinary(const frontend::Expr::BinaryOp op, const TypeKind lhs,
+                                       const TypeKind rhs, const frontend::Span span) {
+        if (isError(lhs) || isError(rhs)) {
+            return TypeKind::Error;
+        }
+        if (isArithmetic(op)) {
+            if (lhs != TypeKind::I32 || rhs != TypeKind::I32) {
+                add("E0301", span, "arithmetic operands must both be `i32`");
+                return TypeKind::Error;
+            }
+            return TypeKind::I32;
+        }
+        if (isEquality(op)) {
+            if (lhs != rhs || (lhs != TypeKind::I32 && lhs != TypeKind::Bool)) {
+                add("E0301", span, "equality operands must have the same `i32` or `bool` type");
+                return TypeKind::Error;
+            }
+            return TypeKind::Bool;
+        }
+        if (lhs != TypeKind::I32 || rhs != TypeKind::I32) {
+            add("E0301", span, "ordered comparisons require `i32` operands");
+            return TypeKind::Error;
+        }
+        return TypeKind::Bool;
+    }
+
+    [[nodiscard]] TypeKind analyzeCall(const frontend::Expr& expression,
+                                       std::unique_ptr<HirExpr>& out) {
+        out = makeExpr(HirExpr::Kind::Call, TypeKind::Error, expression.span);
+        out->callee = expression.callee;
+        std::vector<TypeKind> argumentTypes;
+        argumentTypes.reserve(expression.arguments.size());
+        for (const std::unique_ptr<frontend::Expr>& argument : expression.arguments) {
+            std::unique_ptr<HirExpr> lowered;
+            argumentTypes.push_back(analyzeExpr(*argument, lowered));
+            out->arguments.push_back(std::move(lowered));
+        }
+
+        if (Local* shadowed = lookup(expression.callee); shadowed != nullptr) {
+            shadowed->used = true;
+            add("E0701", expression.span, "calling a local value is unsupported in this MVP");
+            return TypeKind::Error;
+        }
+        const auto found = function_index_.find(expression.callee);
+        if (found == function_index_.end()) {
+            add("E0201", expression.span, "unknown function `" + expression.callee + "`");
+            return TypeKind::Error;
+        }
+        out->function_index = found->second;
+        const FunctionInfo& function = signatures_[found->second];
+        if (argumentTypes.size() != function.parameter_types.size()) {
+            add("E0301", expression.span,
+                "function `" + expression.callee + "` expects " +
+                    std::to_string(function.parameter_types.size()) + " argument(s), found " +
+                    std::to_string(argumentTypes.size()));
+            return TypeKind::Error;
+        }
+        bool valid = true;
+        for (std::size_t index = 0; index < argumentTypes.size(); ++index) {
+            if (argumentTypes[index] != function.parameter_types[index] &&
+                argumentTypes[index] != TypeKind::Never) {
+                add("E0301", expression.arguments[index]->span,
+                    "argument " + std::to_string(index + 1) + " of `" + expression.callee +
+                        "` expects `" + typeName(function.parameter_types[index]) + "`, found `" +
+                        typeName(argumentTypes[index]) + "`");
+                valid = false;
+            }
+        }
+        if (!valid) {
+            return TypeKind::Error;
+        }
+        out->type = function.result;
+        return function.result;
+    }
+
+    [[nodiscard]] TypeKind analyzeIf(const frontend::Expr& expression,
+                                     std::unique_ptr<HirExpr>& out) {
+        out = makeExpr(HirExpr::Kind::If, TypeKind::Error, expression.span);
+        const TypeKind condition = analyzeExpr(*expression.condition, out->condition);
+        if (!isError(condition) && condition != TypeKind::Bool) {
+            add("E0301", expression.condition->span,
+                "if condition must be `bool`, found `" + std::string(typeName(condition)) + "`");
+        }
+        out->then_block = std::make_unique<HirBlock>();
+        analyzeBlock(*expression.then_block, *out->then_block);
+        TypeKind thenType = out->then_block->type;
+
+        TypeKind elseType = TypeKind::Unit;
+        if (expression.else_block) {
+            out->else_block = std::make_unique<HirBlock>();
+            analyzeBlock(*expression.else_block, *out->else_block);
+            elseType = out->else_block->type;
+        } else {
+            add("E0701", expression.span, "if expressions without else are unsupported");
+        }
+
+        TypeKind result = TypeKind::Error;
+        if (isError(thenType) || isError(elseType)) {
+            result = TypeKind::Error;
+        } else if (thenType == TypeKind::Never) {
+            result = elseType;
+        } else if (elseType == TypeKind::Never || thenType == elseType) {
+            result = thenType;
+        } else {
+            add("E0301", expression.span,
+                "if branches have incompatible types `" + std::string(typeName(thenType)) +
+                    "` and `" + std::string(typeName(elseType)) + "`");
+            result = TypeKind::Error;
+        }
+        out->type = result;
+        return result;
+    }
+
+    [[nodiscard]] TypeKind analyzeBlockExpression(const frontend::Expr& expression,
+                                                  std::unique_ptr<HirExpr>& out) {
+        out = makeExpr(HirExpr::Kind::Block, TypeKind::Error, expression.span);
+        out->block = std::make_unique<HirBlock>();
+        analyzeBlock(*expression.block, *out->block);
+        out->type = out->block->type;
+        return out->type;
+    }
+
+    [[nodiscard]] std::unique_ptr<HirExpr> makeExpr(const HirExpr::Kind kind, const TypeKind type,
+                                                    const frontend::Span span) const {
+        auto expression = std::make_unique<HirExpr>();
+        expression->kind = kind;
+        expression->type = type;
+        expression->span = span;
+        return expression;
+    }
+
+    [[nodiscard]] Local* lookup(const std::string& name) {
+        for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope) {
+            const auto found = scope->find(name);
+            if (found != scope->end()) {
+                return &found->second;
+            }
+        }
+        return nullptr;
+    }
+
+    void warnUnusedScope(const std::unordered_map<std::string, Local>& scope) {
+        for (const auto& [name, local] : scope) {
+            if (!local.used && !name.empty() && name.front() != '_') {
+                addWarning("W0001", local.span, "unused local or parameter `" + name + "`");
+            }
+        }
+    }
+
+    void addWarning(const std::string_view code, const frontend::Span span, std::string message) {
+        frontend::Diagnostic diagnostic;
+        diagnostic.file = source_.path();
+        diagnostic.severity = frontend::Severity::warning;
+        diagnostic.code = std::string(code);
+        diagnostic.message = std::move(message);
+        diagnostic.primary = span;
+        diagnostics_.add(std::move(diagnostic));
+    }
+
+    const frontend::Program& program_;
+    const frontend::SourceFile& source_;
+    frontend::DiagnosticSink diagnostics_;
+    std::vector<HirFunction> functions_;
+    std::vector<FunctionInfo> signatures_;
+    std::unordered_map<std::string, std::size_t> function_index_;
+    std::unordered_set<std::string> duplicate_functions_;
+    std::vector<std::unordered_map<std::string, Local>> scopes_;
+    std::size_t local_count_ = 0;
+    TypeKind current_result_ = TypeKind::Unit;
+};
+
+} // namespace
+
+bool SemaResult::hasErrors() const noexcept {
+    for (const frontend::Diagnostic& diagnostic : diagnostics) {
+        if (diagnostic.severity == frontend::Severity::error) {
+            return true;
+        }
+    }
+    return false;
+}
+
+SemaResult analyze(const frontend::Program& program, const frontend::SourceFile& source) {
+    Analyzer analyzer(program, source);
+    return analyzer.run();
+}
+
+} // namespace langc::sema

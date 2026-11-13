@@ -1,9 +1,11 @@
 #include "langc/frontend/diagnostic.h"
 #include "langc/frontend/frontend.h"
+#include "langc/sema/analyzer.h"
 
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #ifndef LANGC_VERSION
 #define LANGC_VERSION "0.0.0"
@@ -41,14 +43,22 @@ int run_check(const std::string& path, const bool json) {
         std::cerr << "langc: " << result.io_error << '\n';
         return 2;
     }
+    std::vector<langc::frontend::Diagnostic> diagnostics = result.diagnostics;
+    bool has_errors = result.hasErrors();
+    if (!has_errors && result.source && result.program) {
+        langc::sema::SemaResult semantic = langc::sema::analyze(*result.program, *result.source);
+        has_errors = semantic.hasErrors();
+        diagnostics.insert(diagnostics.end(), semantic.diagnostics.begin(),
+                           semantic.diagnostics.end());
+    }
     if (json) {
-        std::cerr << langc::frontend::formatJson(result.diagnostics, result.source.get()) << '\n';
+        std::cerr << langc::frontend::formatJson(diagnostics, result.source.get()) << '\n';
     } else {
-        for (const langc::frontend::Diagnostic& diagnostic : result.diagnostics) {
+        for (const langc::frontend::Diagnostic& diagnostic : diagnostics) {
             std::cerr << langc::frontend::formatHuman(diagnostic, result.source.get());
         }
     }
-    return result.hasErrors() ? 1 : 0;
+    return has_errors ? 1 : 0;
 }
 
 int check_command(const int argc, char* argv[]) {

@@ -42,7 +42,7 @@ class Parser final {
 
     std::unique_ptr<Function> parseFunction();
     std::unique_ptr<Parameter> parseParameter();
-    Type parseType(bool allow_unit);
+    Type parseType(bool allow_unit, std::string_view unit_error = "unit parameters");
     std::unique_ptr<Block> parseBlock();
     std::unique_ptr<Stmt> parseLet();
     std::unique_ptr<Stmt> parseReturn();

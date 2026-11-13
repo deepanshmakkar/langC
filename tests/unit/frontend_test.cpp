@@ -215,6 +215,25 @@ void testTriviaAndSpans() {
           "parser tokens omit leading trivia");
 }
 
+void testReservedDeclarations() {
+    const std::string_view cases[] = {
+        "fn i32() -> i32 { 0 }",
+        "fn bool() -> bool { true }",
+        "fn unit() -> unit { () }",
+        "fn Copy() -> i32 { 0 }",
+        "fn Fn() -> i32 { 0 }",
+        "fn f(i32: i32) -> i32 { 0 }",
+        "fn f() -> i32 { let bool: i32 = 1; 0 }",
+        "fn f() -> i32 { let Fn: i32 = 1; 0 }",
+    };
+    for (const std::string_view text : cases) {
+        langc::frontend::DiagnosticSink diagnostics;
+        (void)parse(text, diagnostics);
+        check(diagnostics.hasErrors(), "reserved declaration reports an error");
+        check(hasCode(diagnostics, "E0101"), "reserved declaration reports E0101");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -228,6 +247,7 @@ int main() {
     testUtf8Validation();
     testPositions();
     testTriviaAndSpans();
+    testReservedDeclarations();
     if (failures != 0) {
         std::cerr << failures << " frontend test(s) failed\n";
         return 1;

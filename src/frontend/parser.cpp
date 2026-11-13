@@ -24,6 +24,20 @@ std::unique_ptr<Expr> makeError(const Span span) {
     return makeExpr(Expr::Kind::Error, span);
 }
 
+[[nodiscard]] bool isReservedName(const std::string_view name) {
+    constexpr std::string_view names[] = {
+        "Self", "unit", "never", "bool", "i8",    "i16",   "i32",    "i64",
+        "u8",   "u16",  "u32",   "u64",  "isize", "usize", "f32",    "f64",
+        "char", "str",  "Copy",  "Drop", "Fn",    "FnMut", "FnOnce",
+    };
+    for (const std::string_view reserved : names) {
+        if (name == reserved) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::string_view integerSuffix(const std::string_view text) {
     std::size_t index = 0;
     if (text.size() >= 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'b')) {
@@ -367,6 +381,11 @@ std::unique_ptr<Function> Parser::parseFunction() {
         return nullptr;
     }
     std::string name(current().text);
+    if (isReservedName(name)) {
+        error("E0101", current(), "reserved name `" + name + "` cannot be declared");
+        skipBalancedItem();
+        return nullptr;
+    }
     advance();
     if (at(TokenKind::Lt)) {
         unsupported(current(), "generic functions");
@@ -425,16 +444,21 @@ std::unique_ptr<Parameter> Parser::parseParameter() {
         return nullptr;
     }
     std::string name(current().text);
+    const bool reserved = isReservedName(name);
     advance();
     if (!expect(TokenKind::Colon, "':'")) {
         return nullptr;
     }
     Type type = parseType(false);
+    if (reserved) {
+        error("E0101", start, "reserved name `" + name + "` cannot be declared");
+        return nullptr;
+    }
     return std::make_unique<Parameter>(
         Parameter{std::move(name), type, Span{start.span.byte_start, previous().span.byte_end}});
 }
 
-Type Parser::parseType(const bool allow_unit) {
+Type Parser::parseType(const bool allow_unit, const std::string_view unit_error) {
     while (at(TokenKind::Amp) || at(TokenKind::Star) || at(TokenKind::KwMut)) {
         unsupported(current(), "reference or pointer types");
         advance();
@@ -451,7 +475,7 @@ Type Parser::parseType(const bool allow_unit) {
         }
         if (name == "unit") {
             if (!allow_unit) {
-                unsupported(token, "unit parameters");
+                unsupported(token, unit_error);
                 return Type{Type::Kind::Error, token.span};
             }
             return Type{Type::Kind::Unit, token.span};
@@ -467,7 +491,7 @@ Type Parser::parseType(const bool allow_unit) {
                 return Type{Type::Kind::Unit,
                             Span{token.span.byte_start, previous().span.byte_end}};
             }
-            unsupported(token, "unit parameters");
+            unsupported(token, unit_error);
             return Type{Type::Kind::Error, token.span};
         }
         unsupported(token, "tuple types");
@@ -588,12 +612,13 @@ std::unique_ptr<Stmt> Parser::parseLet() {
     if (name == "_") {
         unsupported(name_token, "wildcard bindings");
     }
+    const bool reserved = isReservedName(name);
     advance();
 
     Type type;
     bool has_type = false;
     if (match(TokenKind::Colon)) {
-        type = parseType(false);
+        type = parseType(false, "unit locals");
         has_type = true;
     }
     if (!expect(TokenKind::Assign, "'='")) {
@@ -601,6 +626,11 @@ std::unique_ptr<Stmt> Parser::parseLet() {
         return nullptr;
     }
     auto expression = parseExpression();
+    if (reserved) {
+        error("E0101", name_token, "reserved name `" + name + "` cannot be declared");
+        synchronizeStatement();
+        return nullptr;
+    }
     if (aborted_) {
         return nullptr;
     }
@@ -871,7 +901,7 @@ std::unique_ptr<Expr> Parser::parsePostfix() {
             const std::uint32_t start = expression->span.byte_start;
             unsupported(current(), "casts");
             advance();
-            (void)parseType(false);
+            (void)parseType(false, "unit in this position");
             expression = makeError(Span{start, previous().span.byte_end});
             continue;
         }

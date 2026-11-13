@@ -1,0 +1,26 @@
+$ ctest --preset asan
+Test project /home/debianuser/projects/compiler/build/asan
+      Start  1: langc_support_tests
+ 1/10 Test  #1: langc_support_tests ..............   Passed    0.04 sec
+      Start  2: langc_runtime_tests
+ 2/10 Test  #2: langc_runtime_tests ..............   Passed    0.01 sec
+      Start  3: langc_frontend_tests
+ 3/10 Test  #3: langc_frontend_tests .............   Passed    0.05 sec
+      Start  4: langc_frontend_fuzz_smoke
+ 4/10 Test  #4: langc_frontend_fuzz_smoke ........   Passed    0.51 sec
+      Start  5: langc_check_contract
+ 5/10 Test  #5: langc_check_contract .............   Passed    4.26 sec
+      Start  6: langc_m2_golden
+ 6/10 Test  #6: langc_m2_golden ..................   Passed    0.24 sec
+      Start  7: langc_sema_tests
+ 7/10 Test  #7: langc_sema_tests .................   Passed    1.40 sec
+      Start  8: langc_sema_contract
+ 8/10 Test  #8: langc_sema_contract ..............   Passed    0.29 sec
+      Start  9: langc_help
+ 9/10 Test  #9: langc_help .......................   Passed    0.01 sec
+      Start 10: langc_version_contract
+10/10 Test #10: langc_version_contract ...........   Passed    0.04 sec
+
+100% tests passed, 0 tests failed out of 10
+
+Total Test time (real) =   6.85 sec
