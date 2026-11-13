@@ -33,3 +33,4 @@ Thumbs.db
 .env
 *:Zone.Identifier
 .tmp/
+*.__old/

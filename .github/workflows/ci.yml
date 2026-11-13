@@ -4,10 +4,12 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-24.04
-    container: debian:bookworm
     strategy:
       fail-fast: false
       matrix:
@@ -17,8 +19,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install build tools
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends cmake ninja-build g++ clang
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ clang git
+      - name: Check presets
+        run: cmake --list-presets
       - name: Configure
         env:
           CXX: ${{ matrix.compiler }}
@@ -30,37 +35,34 @@ jobs:
 
   sanitizers:
     runs-on: ubuntu-24.04
-    container: debian:bookworm
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [asan, ubsan, asan-ubsan]
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends cmake ninja-build clang
-      - name: Configure, build and test ASan
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build clang git
+      - name: Configure, build and test ${{ matrix.preset }}
         env:
           CXX: clang++
         run: |
-          cmake --preset asan
-          cmake --build --preset asan
-          ctest --preset asan
-      - name: Configure, build and test UBSan
-        env:
-          CXX: clang++
-        run: |
-          cmake --preset ubsan
-          cmake --build --preset ubsan
-          ctest --preset ubsan
+          cmake --preset "${{ matrix.preset }}"
+          cmake --build --preset "${{ matrix.preset }}"
+          ctest --preset "${{ matrix.preset }}"
 
   quality:
     runs-on: ubuntu-24.04
-    container: debian:bookworm
     steps:
       - uses: actions/checkout@v4
       - name: Install quality tools
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends cmake ninja-build clang clang-format clang-tidy
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build clang clang-format clang-tidy git
       - name: Configure compile database
         env:
           CXX: clang++
@@ -72,4 +74,8 @@ jobs:
           mapfile -t files < <(git ls-files '*.cpp' '*.h' '*.hpp')
           clang-format --dry-run --Werror "${files[@]}"
       - name: Static analysis
-        run: clang-tidy -p build/debug src/support/error.cpp src/driver/main.cpp runtime/src/runtime_anchor.cpp tests/unit/support_test.cpp
+        run: |
+          mapfile -t files < <(git ls-files '*.cpp')
+          clang-tidy -p build/debug "${files[@]}"
+      - name: Version contract
+        run: bash tests/version/version_contract_test.sh build/debug/langc

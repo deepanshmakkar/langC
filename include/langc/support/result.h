@@ -8,12 +8,11 @@
 
 namespace langc::support {
 
-template <typename T>
-class Result final {
+template <typename T> class Result final {
     static_assert(!std::is_void_v<T> && !std::is_reference_v<T>,
                   "Result<T> requires a non-void, non-reference value type");
 
-public:
+  public:
     [[nodiscard]] static Result ok(T value) {
         return Result(std::in_place_index<0>, std::move(value));
     }
@@ -50,7 +49,7 @@ public:
         return std::get<1>(storage_);
     }
 
-private:
+  private:
     template <typename... Args>
     explicit Result(std::in_place_index_t<0> index, Args&&... args)
         : storage_(index, std::forward<Args>(args)...) {}
@@ -62,9 +61,8 @@ private:
     std::variant<T, Error> storage_;
 };
 
-template <>
-class Result<void> final {
-public:
+template <> class Result<void> final {
+  public:
     [[nodiscard]] static Result ok() {
         return Result(std::in_place_index<0>);
     }
@@ -89,7 +87,7 @@ public:
         return std::get<1>(storage_);
     }
 
-private:
+  private:
     explicit Result(std::in_place_index_t<0> index) : storage_(index) {}
 
     explicit Result(std::in_place_index_t<1> index, Error error)

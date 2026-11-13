@@ -1,0 +1,4 @@
+$ build/debug/langc bogus
+Usage: langc <command> [options] [inputs...]
+M1 commands: version, --version, --help
+langc: only the M1 version/help commands are available in this build

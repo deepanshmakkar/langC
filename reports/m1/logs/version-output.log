@@ -1,0 +1,5 @@
+$ build/debug/langc version
+langc 0.1.0
+build: d8e98929366f-dirty
+target: x86_64-unknown-linux-gnu
+LLVM: unavailable (LLVM support not built)

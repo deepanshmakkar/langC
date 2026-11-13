@@ -17,6 +17,10 @@ option(LANGC_ENABLE_UBSAN "Enable UndefinedBehaviorSanitizer" OFF)
 option(LANGC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 
 set(LANGC_TARGET_TRIPLE "x86_64-unknown-linux-gnu")
+set(LANGC_LLVM_STATUS "unavailable (LLVM support not built)")
+
+# Build ID is the commit being built, plus -dirty when the worktree differs.
+# No timestamp, so a clean build of one commit is reproducible.
 set(LANGC_BUILD_ID "unversioned")
 find_package(Git QUIET)
 if(GIT_FOUND)
@@ -29,7 +33,18 @@ if(GIT_FOUND)
         ERROR_QUIET
     )
     if(LANGC_GIT_RESULT EQUAL 0 AND NOT LANGC_GIT_COMMIT STREQUAL "")
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=normal
+            WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+            RESULT_VARIABLE LANGC_GIT_STATUS_RESULT
+            OUTPUT_VARIABLE LANGC_GIT_STATUS
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET
+        )
         set(LANGC_BUILD_ID "${LANGC_GIT_COMMIT}")
+        if(NOT LANGC_GIT_STATUS_RESULT EQUAL 0 OR NOT LANGC_GIT_STATUS STREQUAL "")
+            string(APPEND LANGC_BUILD_ID "-dirty")
+        endif()
     endif()
 endif()
 
@@ -60,7 +75,8 @@ if(LANGC_ENABLE_ASAN)
     list(APPEND LANGC_SANITIZER_FLAGS -fsanitize=address -fno-omit-frame-pointer)
 endif()
 if(LANGC_ENABLE_UBSAN)
-    list(APPEND LANGC_SANITIZER_FLAGS -fsanitize=undefined -fno-omit-frame-pointer)
+    list(APPEND LANGC_SANITIZER_FLAGS -fsanitize=undefined -fno-sanitize-recover=all
+         -fno-omit-frame-pointer)
 endif()
 if(LANGC_SANITIZER_FLAGS)
     target_compile_options(langc_options INTERFACE ${LANGC_SANITIZER_FLAGS})
@@ -81,6 +97,7 @@ target_compile_definitions(langc PRIVATE
     LANGC_VERSION="${PROJECT_VERSION}"
     LANGC_BUILD_ID="${LANGC_BUILD_ID}"
     LANGC_TARGET_TRIPLE="${LANGC_TARGET_TRIPLE}"
+    LANGC_LLVM_STATUS="${LANGC_LLVM_STATUS}"
 )
 
 add_subdirectory(runtime)
@@ -92,9 +109,21 @@ if(BUILD_TESTING)
     target_link_libraries(langc_support_tests PRIVATE langc::core)
     add_test(NAME langc_support_tests COMMAND langc_support_tests)
 
-    add_test(NAME langc_version COMMAND langc version)
-    set_tests_properties(langc_version PROPERTIES
-        PASS_REGULAR_EXPRESSION "target: ${LANGC_TARGET_TRIPLE}"
+    add_executable(langc_runtime_tests
+        tests/unit/runtime_link_test.cpp
+    )
+    target_link_libraries(langc_runtime_tests PRIVATE langc::runtime langc_options)
+    add_test(NAME langc_runtime_tests COMMAND langc_runtime_tests)
+
+    add_test(NAME langc_help COMMAND langc --help)
+    set_tests_properties(langc_help PROPERTIES
+        PASS_REGULAR_EXPRESSION "Usage: langc"
+    )
+
+    add_test(
+        NAME langc_version_contract
+        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/version/version_contract_test.sh"
+                "$<TARGET_FILE:langc>"
     )
 endif()
 

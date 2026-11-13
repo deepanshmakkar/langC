@@ -1,0 +1,3 @@
+$ build/debug/langc --help
+Usage: langc <command> [options] [inputs...]
+M1 commands: version, --version, --help

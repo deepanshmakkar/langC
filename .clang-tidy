@@ -3,6 +3,6 @@ Checks: >
   clang-analyzer-*,
   bugprone-*,
   performance-*
-WarningsAsErrors: ''
+WarningsAsErrors: '*'
 HeaderFilterRegex: 'include/langc/.*'
 FormatStyle: file

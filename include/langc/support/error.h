@@ -1,11 +1,12 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
 namespace langc::support {
 
-enum class ErrorKind {
+enum class ErrorKind : std::uint8_t {
     source,
     configuration,
     toolchain,

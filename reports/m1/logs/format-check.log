@@ -1,0 +1,1 @@
+$ clang-format --dry-run --Werror include/langc/support/error.h include/langc/support/id.h include/langc/support/result.h runtime/src/runtime_anchor.cpp src/driver/main.cpp src/support/error.cpp tests/unit/runtime_link_test.cpp tests/unit/support_test.cpp

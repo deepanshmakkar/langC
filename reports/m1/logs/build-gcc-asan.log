@@ -1,0 +1,11 @@
+$ cmake --build --preset asan
+[1/10] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_anchor.cpp.o
+[2/10] Building CXX object CMakeFiles/langc_runtime_tests.dir/tests/unit/runtime_link_test.cpp.o
+[3/10] Linking CXX static library runtime/liblangc_runtime.a
+[4/10] Linking CXX executable langc_runtime_tests
+[5/10] Building CXX object CMakeFiles/langc_core.dir/src/support/error.cpp.o
+[6/10] Linking CXX static library liblangc_core.a
+[7/10] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
+[8/10] Building CXX object CMakeFiles/langc_support_tests.dir/tests/unit/support_test.cpp.o
+[9/10] Linking CXX executable langc
+[10/10] Linking CXX executable langc_support_tests

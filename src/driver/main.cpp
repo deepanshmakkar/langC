@@ -10,6 +10,9 @@
 #ifndef LANGC_TARGET_TRIPLE
 #define LANGC_TARGET_TRIPLE "unknown"
 #endif
+#ifndef LANGC_LLVM_STATUS
+#define LANGC_LLVM_STATUS "unavailable (LLVM support not built)"
+#endif
 
 namespace {
 
@@ -17,7 +20,7 @@ void print_version() {
     std::cout << "langc " << LANGC_VERSION << '\n'
               << "build: " << LANGC_BUILD_ID << '\n'
               << "target: " << LANGC_TARGET_TRIPLE << '\n'
-              << "LLVM: not built\n";
+              << "LLVM: " << LANGC_LLVM_STATUS << '\n';
 }
 
 void print_help() {

@@ -26,6 +26,10 @@ using SymbolId = langc::support::Id<SymbolTag>;
 using TypeId = langc::support::Id<TypeTag>;
 static_assert(!std::is_convertible_v<SymbolId, TypeId>);
 static_assert(!std::is_convertible_v<TypeId, SymbolId>);
+static_assert(!std::is_copy_constructible_v<langc::support::IdGenerator<SymbolId>>);
+static_assert(!std::is_copy_assignable_v<langc::support::IdGenerator<SymbolId>>);
+static_assert(!std::is_move_constructible_v<langc::support::IdGenerator<SymbolId>>);
+static_assert(!std::is_move_assignable_v<langc::support::IdGenerator<SymbolId>>);
 
 } // namespace
 
@@ -58,6 +62,13 @@ int main() {
     check(failure.error().kind == ErrorKind::internal, "typed error category retained");
     check(failure.error().message == "invariant failed", "error message retained");
     check(langc::support::to_string(ErrorKind::source) == "source", "error category name");
+    check(langc::support::to_string(ErrorKind::internal) == "internal",
+          "internal error category name");
+
+    const Error source_error{ErrorKind::source, "unexpected token"};
+    const Error internal_error{ErrorKind::internal, "SSA verifier invariant failed"};
+    check(source_error.kind != internal_error.kind,
+          "source errors are distinguished from internal compiler errors");
 
     auto unit_success = Result<void>::ok();
     check(unit_success.has_value(), "Result<void> success");
