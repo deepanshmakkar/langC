@@ -64,6 +64,7 @@ struct Compilation {
     langc::frontend::FrontendResult frontend;
     std::vector<langc::frontend::SourceFile> sources;
     langc::sema::SemaResult sema;
+    std::vector<langc::frontend::Diagnostic> mir_diagnostics;
     std::unique_ptr<langc::mir::MirProgram> mir;
     std::unique_ptr<langc::ssa::SsaProgram> ssa;
     std::string internal_error;
@@ -102,6 +103,8 @@ std::vector<langc::frontend::Diagnostic> collect_diagnostics(const Compilation& 
     std::vector<langc::frontend::Diagnostic> diagnostics = compilation.frontend.diagnostics;
     diagnostics.insert(diagnostics.end(), compilation.sema.diagnostics.begin(),
                        compilation.sema.diagnostics.end());
+    diagnostics.insert(diagnostics.end(), compilation.mir_diagnostics.begin(),
+                       compilation.mir_diagnostics.end());
     return diagnostics;
 }
 
@@ -154,6 +157,23 @@ Compilation compile_file(const std::string& path, const std::string& module_root
         compilation.mir =
             std::make_unique<langc::mir::MirProgram>(langc::mir::lower(*compilation.sema.program));
         langc::mir::verifyInitialization(*compilation.mir);
+        const langc::analysis::InitializationReport initialization =
+            langc::analysis::analyzeInitialization(*compilation.mir);
+        for (const langc::analysis::InitializationDiagnostic& diagnostic :
+             initialization.diagnostics) {
+            langc::frontend::Diagnostic converted;
+            converted.file =
+                diagnostic.file.empty() ? compilation.frontend.source->path() : diagnostic.file;
+            converted.code = diagnostic.code;
+            converted.message = diagnostic.message;
+            converted.primary = diagnostic.span;
+            converted.labels = diagnostic.labels;
+            converted.notes = diagnostic.notes;
+            compilation.mir_diagnostics.push_back(std::move(converted));
+        }
+        if (!compilation.mir_diagnostics.empty()) {
+            return compilation;
+        }
         langc::analysis::checkBorrowing(*compilation.mir);
         langc::analysis::checkDrops(*compilation.mir);
         compilation.ssa =
@@ -416,7 +436,8 @@ int check_command(const Options& options) {
         return 2;
     }
     const std::vector<langc::frontend::Diagnostic> diagnostics = collect_diagnostics(compilation);
-    if (compilation.frontend.hasErrors() || compilation.sema.hasErrors()) {
+    if (compilation.frontend.hasErrors() || compilation.sema.hasErrors() ||
+        !compilation.mir_diagnostics.empty()) {
         print_diagnostics(compilation, diagnostics, options.json);
         return 1;
     }
@@ -439,7 +460,8 @@ int build_command(const Options& options) {
         return 2;
     }
     std::vector<langc::frontend::Diagnostic> diagnostics = collect_diagnostics(compilation);
-    if (compilation.frontend.hasErrors() || compilation.sema.hasErrors()) {
+    if (compilation.frontend.hasErrors() || compilation.sema.hasErrors() ||
+        !compilation.mir_diagnostics.empty()) {
         print_diagnostics(compilation, diagnostics, options.json);
         return 1;
     }
@@ -486,7 +508,8 @@ int run_command(const Options& options) {
         return 2;
     }
     std::vector<langc::frontend::Diagnostic> diagnostics = collect_diagnostics(compilation);
-    if (compilation.frontend.hasErrors() || compilation.sema.hasErrors()) {
+    if (compilation.frontend.hasErrors() || compilation.sema.hasErrors() ||
+        !compilation.mir_diagnostics.empty()) {
         print_diagnostics(compilation, diagnostics, options.json);
         return 1;
     }

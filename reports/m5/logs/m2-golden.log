@@ -1,0 +1,2 @@
+$ bash tests/m2/golden_test.sh build/debug/langc
+M2 golden checks passed

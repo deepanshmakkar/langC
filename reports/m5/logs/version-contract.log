@@ -1,0 +1,2 @@
+$ bash tests/version/version_contract_test.sh build/debug/langc
+PASS version contract

@@ -15,14 +15,24 @@ class Builder final {
   public:
     explicit Builder(const sema::HirFunction& function) : hir_(function) {
         function_.name = function.name;
+        function_.file = function.file;
         function_.result = function.result;
         function_.span = function.span;
         function_.locals.resize(function.local_count);
+        for (std::size_t index = 0; index < function_.locals.size(); ++index) {
+            function_.locals[index].id = static_cast<std::uint32_t>(index);
+            function_.locals[index].mutable_binding = false;
+        }
         for (std::size_t index = 0; index < function.parameters.size(); ++index) {
             const std::uint32_t id = static_cast<std::uint32_t>(index);
             function_.parameters.push_back(id);
-            function_.locals[id] = MirLocal{id, function.parameters[index].type,
-                                            function.parameters[index].name, true};
+            MirLocal parameter;
+            parameter.id = id;
+            parameter.type = function.parameters[index].type;
+            parameter.name = function.parameters[index].name;
+            parameter.parameter = true;
+            parameter.mutable_binding = false;
+            function_.locals[id] = std::move(parameter);
         }
         function_.blocks.push_back(MirBlock{});
         current_ = 0;
@@ -425,8 +435,8 @@ void verifyInitialization(const MirProgram& program) {
                 if (value == kNoValue) {
                     throw std::runtime_error("MIR missing operand");
                 }
-                if (value >= state.size() || !state[value]) {
-                    throw std::runtime_error("MIR use of uninitialized local");
+                if (value >= state.size()) {
+                    throw std::runtime_error("MIR operand out of range");
                 }
             };
             for (const MirInst& inst : function.blocks[id].instructions) {

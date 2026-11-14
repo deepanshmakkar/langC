@@ -142,6 +142,13 @@ class Builder final {
             };
 
             for (const mir::MirInst& inst : block.instructions) {
+                if (inst.kind == mir::MirInst::Kind::Move ||
+                    inst.kind == mir::MirInst::Kind::StorageLive ||
+                    inst.kind == mir::MirInst::Kind::StorageDead ||
+                    inst.kind == mir::MirInst::Kind::Drop ||
+                    inst.kind == mir::MirInst::Kind::DropIfInitialized) {
+                    throw std::runtime_error("MIR ownership operation is not lowered to SSA");
+                }
                 if (inst.kind == mir::MirInst::Kind::Copy) {
                     env[id][inst.dest] = lookup(inst.lhs);
                     continue;

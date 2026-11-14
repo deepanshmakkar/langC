@@ -16,10 +16,51 @@ struct MirLocal {
     sema::TypeKind type = sema::TypeKind::Error;
     std::string name;
     bool parameter = false;
+    bool needs_drop = false;
+    bool mutable_binding = true;
+};
+
+// M5 keeps whole-local moves and rejectable projections in the same place form,
+// so partial moves are diagnosed instead of being lost during lowering.
+struct MirProjection {
+    enum class Kind : std::uint8_t {
+        Field,
+        ConstantIndex,
+        DynamicIndex,
+        DerefSharedRef,
+        DerefMutableRef,
+        DerefRawPointer,
+    };
+    Kind kind = Kind::Field;
+    std::uint32_t field_index = 0;
+    std::uint64_t constant_index = 0;
+    std::uint32_t dynamic_index = kNoValue;
+};
+
+struct MirPlace {
+    enum class Root : std::uint8_t { Local, Global, Static };
+    Root root = Root::Local;
+    std::uint32_t local = kNoValue;
+    std::uint32_t global = kNoValue;
+    std::uint32_t static_item = kNoValue;
+    std::vector<MirProjection> projections;
 };
 
 struct MirInst {
-    enum class Kind : std::uint8_t { ConstInt, ConstBool, Unary, Binary, Call, Copy, Cast };
+    enum class Kind : std::uint8_t {
+        ConstInt,
+        ConstBool,
+        Unary,
+        Binary,
+        Call,
+        Copy,
+        Cast,
+        Move,
+        StorageLive,
+        StorageDead,
+        Drop,
+        DropIfInitialized,
+    };
     Kind kind = Kind::ConstInt;
     std::uint32_t dest = kNoValue;
     sema::TypeKind type = sema::TypeKind::Unit;
@@ -34,6 +75,8 @@ struct MirInst {
     std::vector<std::uint32_t> arguments;
     sema::TypeKind cast_source = sema::TypeKind::Error;
     sema::TypeKind cast_target = sema::TypeKind::Error;
+    MirPlace source_place;
+    MirPlace dest_place;
     frontend::Span span;
 };
 
@@ -58,11 +101,13 @@ struct MirBlock {
 
 struct MirFunction {
     std::string name;
+    std::string file;
     std::vector<std::uint32_t> parameters;
     sema::TypeKind result = sema::TypeKind::Unit;
     std::vector<MirLocal> locals;
     std::vector<MirBlock> blocks;
     std::uint32_t entry = 0;
+    bool drops_elaborated = false;
     frontend::Span span;
 };
 

@@ -675,6 +675,7 @@ class Analyzer final {
         current_file_ = function.file;
         HirFunction hir;
         hir.name = function.name;
+        hir.file = function.file;
         hir.result = convertType(function.result);
         hir.span = function.span;
         local_count_ = 0;

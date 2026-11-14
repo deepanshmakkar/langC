@@ -96,6 +96,7 @@ struct HirParameter {
 
 struct HirFunction {
     std::string name;
+    std::string file;
     std::vector<HirParameter> parameters;
     TypeKind result = TypeKind::Unit;
     HirBlock body;

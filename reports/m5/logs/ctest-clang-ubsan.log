@@ -1,0 +1,36 @@
+$ ctest --preset ubsan
+Test project /home/debianuser/projects/compiler/build/ubsan
+      Start  1: langc_support_tests
+ 1/15 Test  #1: langc_support_tests ..............   Passed    0.00 sec
+      Start  2: langc_runtime_tests
+ 2/15 Test  #2: langc_runtime_tests ..............   Passed    0.00 sec
+      Start  3: langc_frontend_tests
+ 3/15 Test  #3: langc_frontend_tests .............   Passed    0.01 sec
+      Start  4: langc_frontend_fuzz_smoke
+ 4/15 Test  #4: langc_frontend_fuzz_smoke ........   Passed    0.15 sec
+      Start  5: langc_check_contract
+ 5/15 Test  #5: langc_check_contract .............   Passed   48.56 sec
+      Start  6: langc_m2_golden
+ 6/15 Test  #6: langc_m2_golden ..................   Passed    0.23 sec
+      Start  7: langc_sema_tests
+ 7/15 Test  #7: langc_sema_tests .................   Passed    0.91 sec
+      Start  8: langc_sema_contract
+ 8/15 Test  #8: langc_sema_contract ..............   Passed    1.08 sec
+      Start  9: langc_ssa_tests
+ 9/15 Test  #9: langc_ssa_tests ..................   Passed    0.00 sec
+      Start 10: langc_ownership_tests
+10/15 Test #10: langc_ownership_tests ............   Passed    0.01 sec
+      Start 11: langc_m4_e2e
+11/15 Test #11: langc_m4_e2e .....................   Passed    6.89 sec
+      Start 12: langc_bridge_contract
+12/15 Test #12: langc_bridge_contract ............   Passed    7.79 sec
+      Start 13: langc_m4_differential
+13/15 Test #13: langc_m4_differential ............   Passed    2.87 sec
+      Start 14: langc_help
+14/15 Test #14: langc_help .......................   Passed    0.00 sec
+      Start 15: langc_version_contract
+15/15 Test #15: langc_version_contract ...........   Passed    0.02 sec
+
+100% tests passed, 0 tests failed out of 15
+
+Total Test time (real) =  68.53 sec
