@@ -111,6 +111,25 @@ class Evaluator final {
         return steps_ <= kMaxEvalSteps;
     }
 
+    [[nodiscard]] Outcome evalCast(const HirExpr& expression, std::vector<Value>& locals) {
+        Outcome operand = evalExpr(*expression.operand, locals);
+        if (operand.status != Outcome::Status::Value) {
+            return operand;
+        }
+        if (expression.cast_target == TypeKind::Bool) {
+            const bool truth = operand.value.type == TypeKind::Bool ? operand.value.boolean
+                                                                    : operand.value.integer != 0;
+            return valueOutcome(boolValue(truth));
+        }
+        if (expression.cast_target == TypeKind::I32) {
+            const std::int32_t value = operand.value.type == TypeKind::Bool
+                                           ? static_cast<std::int32_t>(operand.value.boolean)
+                                           : operand.value.integer;
+            return valueOutcome(integerValue(value));
+        }
+        return trapOutcome("unsupported cast target");
+    }
+
     [[nodiscard]] Outcome evalBlock(const HirBlock& block, std::vector<Value>& locals) {
         if (depth_ >= kMaxEvalDepth) {
             return trapOutcome("evaluation depth limit exceeded");
@@ -202,6 +221,8 @@ class Evaluator final {
                 return trapOutcome("invalid block expression");
             }
             return evalBlock(*expression.block, locals);
+        case HirExpr::Kind::Cast:
+            return evalCast(expression, locals);
         }
         return trapOutcome("invalid expression");
     }

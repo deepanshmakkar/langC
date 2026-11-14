@@ -104,6 +104,19 @@ void emitBlock(std::ostringstream& out, const ssa::SsaFunction& function,
                     << ' ' << llvmType(operand_type) << ' ' << value(inst.lhs) << ", "
                     << value(inst.rhs) << '\n';
             }
+        } else if (inst.kind == ssa::SsaInst::Kind::Cast) {
+            if (inst.cast_source == inst.type) {
+                if (inst.type == sema::TypeKind::Bool) {
+                    out << "  " << value(inst.dest) << " = and i1 " << value(inst.lhs)
+                        << ", true\n";
+                } else {
+                    out << "  " << value(inst.dest) << " = add i32 " << value(inst.lhs) << ", 0\n";
+                }
+            } else if (inst.type == sema::TypeKind::I32) {
+                out << "  " << value(inst.dest) << " = zext i1 " << value(inst.lhs) << " to i32\n";
+            } else {
+                out << "  " << value(inst.dest) << " = icmp ne i32 " << value(inst.lhs) << ", 0\n";
+            }
         } else if (inst.kind == ssa::SsaInst::Kind::Call) {
             out << "  ";
             if (inst.dest != ssa::kNoValue) {

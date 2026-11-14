@@ -1,6 +1,7 @@
 #include "langc/analysis/ownership.h"
 #include "langc/frontend/diagnostic.h"
 #include "langc/frontend/frontend.h"
+#include "langc/frontend/package.h"
 #include "langc/llvm/llvm_ir.h"
 #include "langc/mir/mir.h"
 #include "langc/sema/analyzer.h"
@@ -61,6 +62,7 @@ namespace sema = langc::sema;
 
 struct Compilation {
     langc::frontend::FrontendResult frontend;
+    std::vector<langc::frontend::SourceFile> sources;
     langc::sema::SemaResult sema;
     std::unique_ptr<langc::mir::MirProgram> mir;
     std::unique_ptr<langc::ssa::SsaProgram> ssa;
@@ -75,6 +77,7 @@ struct Options {
     bool has_output = false;
     bool json = false;
     long timeout_seconds = 0;
+    std::string module_root;
 };
 
 void print_version() {
@@ -90,6 +93,7 @@ void print_help() {
               << "  check <file> [--diagnostic-format=human|json]\n"
               << "  build <file> [-o PATH] [--emit=exe|llvm-ir] [--backend=llvm]\n"
               << "  run <file> [--timeout=SECONDS] [--diagnostic-format=human|json]\n"
+              << "  --module-root=<dir>  resolve non-bundled module imports under <dir>\n"
               << "  version, --version\n"
               << "  --help, -h\n";
 }
@@ -105,19 +109,40 @@ void print_diagnostics(const Compilation& compilation,
                        const std::vector<langc::frontend::Diagnostic>& diagnostics,
                        const bool json) {
     if (json) {
-        std::cerr << langc::frontend::formatJson(diagnostics, compilation.frontend.source.get())
-                  << '\n';
+        std::cerr << langc::frontend::formatJson(diagnostics, compilation.sources) << '\n';
         return;
     }
     for (const langc::frontend::Diagnostic& diagnostic : diagnostics) {
-        std::cerr << langc::frontend::formatHuman(diagnostic, compilation.frontend.source.get());
+        const langc::frontend::SourceFile* source = nullptr;
+        for (const langc::frontend::SourceFile& candidate : compilation.sources) {
+            if (candidate.path() == diagnostic.file) {
+                source = &candidate;
+                break;
+            }
+        }
+        std::cerr << langc::frontend::formatHuman(diagnostic, source);
     }
 }
 
-Compilation compile_file(const std::string& path) {
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+Compilation compile_file(const std::string& path, const std::string& module_root) {
     Compilation compilation;
-    compilation.frontend = langc::frontend::analyzeFile(path);
-    if (!compilation.frontend.io_error.empty() || compilation.frontend.hasErrors()) {
+    const std::optional<std::string> root =
+        module_root.empty() ? std::nullopt : std::optional<std::string>(module_root);
+    langc::frontend::Package package = langc::frontend::loadPackage(path, root);
+    compilation.sources = package.sources;
+    compilation.frontend.diagnostics = std::move(package.diagnostics);
+    if (package.sources.empty()) {
+        if (compilation.frontend.diagnostics.empty()) {
+            compilation.frontend.io_error = "cannot read `" + path + "`";
+        }
+        return compilation;
+    }
+    compilation.frontend.source =
+        std::make_unique<langc::frontend::SourceFile>(package.sources.front());
+    compilation.frontend.program =
+        std::make_unique<langc::frontend::Program>(std::move(package.program));
+    if (compilation.frontend.hasErrors()) {
         return compilation;
     }
     compilation.sema =
@@ -385,7 +410,7 @@ int run_child(const fs::path& executable, const long timeout_seconds, const bool
 }
 
 int check_command(const Options& options) {
-    const Compilation compilation = compile_file(options.path);
+    const Compilation compilation = compile_file(options.path, options.module_root);
     if (!compilation.frontend.io_error.empty()) {
         std::cerr << "langc: " << compilation.frontend.io_error << '\n';
         return 2;
@@ -408,7 +433,7 @@ int check_command(const Options& options) {
 }
 
 int build_command(const Options& options) {
-    const Compilation compilation = compile_file(options.path);
+    const Compilation compilation = compile_file(options.path, options.module_root);
     if (!compilation.frontend.io_error.empty()) {
         std::cerr << "langc: " << compilation.frontend.io_error << '\n';
         return 2;
@@ -455,7 +480,7 @@ int build_command(const Options& options) {
 }
 
 int run_command(const Options& options) {
-    const Compilation compilation = compile_file(options.path);
+    const Compilation compilation = compile_file(options.path, options.module_root);
     if (!compilation.frontend.io_error.empty()) {
         std::cerr << "langc: " << compilation.frontend.io_error << '\n';
         return 2;
@@ -537,6 +562,20 @@ int parse_options(const int argc, char* argv[], Options& options) {
             }
             options.output = argv[++index];
             options.has_output = true;
+            continue;
+        }
+        constexpr std::string_view module_root_prefix = "--module-root=";
+        if (argument.substr(0, module_root_prefix.size()) == module_root_prefix) {
+            if (options.command != "check" && options.command != "build" &&
+                options.command != "run") {
+                std::cerr << "langc: `--module-root` is only valid for check/build/run\n";
+                return 2;
+            }
+            options.module_root = std::string(argument.substr(module_root_prefix.size()));
+            if (options.module_root.empty()) {
+                std::cerr << "langc: `--module-root` requires a directory\n";
+                return 2;
+            }
             continue;
         }
         constexpr std::string_view diagnostic_prefix = "--diagnostic-format=";

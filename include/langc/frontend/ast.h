@@ -51,6 +51,7 @@ struct Expr {
         Call,
         If,
         Block,
+        Cast,
         Error,
     };
     enum class UnaryOp : std::uint8_t { Negate, Unsupported };
@@ -85,11 +86,18 @@ struct Expr {
     std::unique_ptr<Block> else_block;
     std::unique_ptr<Expr> else_if;
     std::unique_ptr<Block> block;
+    Type cast_type;
 };
 
 struct Parameter {
     std::string name;
     Type type;
+    Span span;
+};
+
+struct Use {
+    std::vector<std::string> path;
+    std::string alias;
     Span span;
 };
 
@@ -99,10 +107,27 @@ struct Function {
     Type result;
     Block body;
     Span span;
+    std::string file;
+    std::string module_path;
+    bool is_public = false;
+};
+
+struct Const {
+    std::string name;
+    Type type;
+    std::unique_ptr<Expr> value;
+    Span span;
+    bool is_public = false;
+    std::string file;
+    std::string module_path;
 };
 
 struct Program {
+    std::vector<std::string> module_path;
+    std::vector<Use> uses;
     std::vector<Function> functions;
+    std::vector<Const> constants;
+    std::string file;
 };
 
 } // namespace langc::frontend

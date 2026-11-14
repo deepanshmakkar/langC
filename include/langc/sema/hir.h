@@ -50,6 +50,7 @@ struct HirExpr {
         Call,
         If,
         Block,
+        Cast,
     };
     enum class UnaryOp : std::uint8_t { Negate };
     enum class BinaryOp : std::uint8_t {
@@ -84,6 +85,7 @@ struct HirExpr {
     std::unique_ptr<HirBlock> then_block;
     std::unique_ptr<HirBlock> else_block;
     std::unique_ptr<HirBlock> block;
+    TypeKind cast_target = TypeKind::Error;
 };
 
 struct HirParameter {

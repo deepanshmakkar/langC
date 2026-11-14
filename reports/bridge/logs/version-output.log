@@ -1,0 +1,5 @@
+$ build/debug/langc version
+langc 0.1.0
+build: c8139176bfb8-dirty
+target: x86_64-unknown-linux-gnu
+LLVM: 19.1.7 (clang++ driver)

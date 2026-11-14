@@ -21,6 +21,7 @@ void verifyCopyOnly(const mir::MirProgram& program) {
                 case mir::MirInst::Kind::Binary:
                 case mir::MirInst::Kind::Call:
                 case mir::MirInst::Kind::Copy:
+                case mir::MirInst::Kind::Cast:
                     break;
                 default:
                     throw std::runtime_error("unsupported ownership construct in M4");

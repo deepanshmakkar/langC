@@ -164,6 +164,18 @@ bool DiagnosticSink::hasErrors() const noexcept {
 }
 
 std::string formatHuman(const Diagnostic& diagnostic, const SourceFile* source) {
+    if (source == nullptr) {
+        std::ostringstream out;
+        out << diagnostic.file << ": " << severityName(diagnostic.severity) << '['
+            << diagnostic.code << "]: " << diagnostic.message << '\n';
+        for (const std::string& note : diagnostic.notes) {
+            out << "   = note: " << note << '\n';
+        }
+        if (diagnostic.help.has_value()) {
+            out << "   = help: " << *diagnostic.help << '\n';
+        }
+        return out.str();
+    }
     SourcePosition position{};
     if (source != nullptr) {
         position = source->position(diagnostic.primary.byte_start);
@@ -197,7 +209,8 @@ std::string formatHuman(const Diagnostic& diagnostic, const SourceFile* source) 
     return out.str();
 }
 
-std::string formatJson(const std::vector<Diagnostic>& diagnostics, const SourceFile* source) {
+std::string formatJson(const std::vector<Diagnostic>& diagnostics,
+                       const std::vector<SourceFile>& sources) {
     std::ostringstream out;
     out << "{\"schema_version\":1,\"diagnostics\":[";
     for (std::size_t index = 0; index < diagnostics.size(); ++index) {
@@ -205,6 +218,13 @@ std::string formatJson(const std::vector<Diagnostic>& diagnostics, const SourceF
             out << ',';
         }
         const Diagnostic& diagnostic = diagnostics[index];
+        const SourceFile* source = nullptr;
+        for (const SourceFile& candidate : sources) {
+            if (candidate.path() == diagnostic.file) {
+                source = &candidate;
+                break;
+            }
+        }
         out << "{\"severity\":\"" << severityName(diagnostic.severity) << "\",\"code\":\""
             << jsonEscape(diagnostic.code) << "\",\"message\":\"" << jsonEscape(diagnostic.message)
             << "\",\"primary_span\":" << spanJson(diagnostic.file, diagnostic.primary, source)

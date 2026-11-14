@@ -332,13 +332,121 @@ void Parser::synchronizeStatement() {
     }
 }
 
+std::vector<std::string> Parser::parsePath() {
+    std::vector<std::string> path;
+    if (!at(TokenKind::Identifier)) {
+        return path;
+    }
+    path.emplace_back(current().text);
+    advance();
+    while (at(TokenKind::ColonColon)) {
+        advance();
+        if (!at(TokenKind::Identifier)) {
+            error("E0101", current(), "expected a path segment");
+            break;
+        }
+        path.emplace_back(current().text);
+        advance();
+    }
+    return path;
+}
+
+bool Parser::parseModuleHeader() {
+    if (!at(TokenKind::KwModule)) {
+        return false;
+    }
+    advance();
+    std::vector<std::string> path = parsePath();
+    if (path.empty()) {
+        error("E0101", current(), "expected a module path");
+        skipToSemicolon();
+        return true;
+    }
+    for (const std::string& segment : path) {
+        if (isReservedName(segment)) {
+            error("E0101", current(), "reserved name cannot be a module segment");
+        }
+    }
+    module_path_ = std::move(path);
+    expect(TokenKind::Semicolon, "';'");
+    return true;
+}
+
+bool Parser::parseUse() {
+    if (!at(TokenKind::KwUse)) {
+        return false;
+    }
+    const Token start = current();
+    advance();
+    Use use;
+    use.path = parsePath();
+    if (use.path.size() < 2) {
+        error("E0201", start, "`use` must name a module path and one item");
+        skipToSemicolon();
+        return true;
+    }
+    if (match(TokenKind::KwAs)) {
+        if (!at(TokenKind::Identifier)) {
+            error("E0101", current(), "expected an import alias");
+        } else {
+            if (isReservedName(current().text)) {
+                error("E0101", current(), "reserved name cannot be an import alias");
+            }
+            use.alias = std::string(current().text);
+            advance();
+        }
+    }
+    use.span = Span{start.span.byte_start, previous().span.byte_end};
+    expect(TokenKind::Semicolon, "';'");
+    uses_.push_back(std::move(use));
+    return true;
+}
+
 Program Parser::parse() {
     Program program;
+    parseModuleHeader();
+    bool seen_item = false;
     while (!atEnd() && !aborted_) {
+        if (at(TokenKind::KwUse)) {
+            if (seen_item) {
+                error("E0101", current(), "`use` declarations must appear before items");
+                break;
+            }
+            parseUse();
+            continue;
+        }
+        seen_item = true;
+        if (at(TokenKind::KwPub)) {
+            advance();
+            if (at(TokenKind::KwFn)) {
+                auto function = parseFunction(true);
+                if (function != nullptr) {
+                    program.functions.push_back(std::move(*function));
+                }
+                continue;
+            }
+            if (at(TokenKind::KwConst)) {
+                auto constant = parseConst(true);
+                if (constant != nullptr) {
+                    program.constants.push_back(std::move(*constant));
+                }
+                continue;
+            }
+            unsupported(current(), "this public item");
+            skipBalancedItem();
+            continue;
+        }
         if (at(TokenKind::KwFn)) {
-            auto function = parseFunction();
+            auto function = parseFunction(false);
             if (function != nullptr) {
                 program.functions.push_back(std::move(*function));
+            }
+            continue;
+        }
+        if (at(TokenKind::KwConst)) {
+            auto constant = parseConst(false);
+            if (constant != nullptr) {
+                program.constants.push_back(std::move(*constant));
             }
             continue;
         }
@@ -369,10 +477,37 @@ Program Parser::parse() {
         advance();
         synchronizeTopLevel();
     }
+    program.module_path = module_path_;
+    program.uses = uses_;
+    program.file = file_;
     return program;
 }
 
-std::unique_ptr<Function> Parser::parseFunction() {
+std::unique_ptr<Const> Parser::parseConst(const bool is_public) {
+    const Token start = current();
+    advance();
+    if (!at(TokenKind::Identifier)) {
+        error("E0101", current(), "expected a constant name");
+        skipToSemicolon();
+        return nullptr;
+    }
+    const std::string name(current().text);
+    advance();
+    expect(TokenKind::Colon, "':'");
+    const Type type = parseType(false);
+    expect(TokenKind::Assign, "'='");
+    auto value = parseExpression();
+    expect(TokenKind::Semicolon, "';'");
+    auto constant = std::make_unique<Const>();
+    constant->name = name;
+    constant->type = type;
+    constant->value = std::move(value);
+    constant->span = Span{start.span.byte_start, previous().span.byte_end};
+    constant->is_public = is_public;
+    return constant;
+}
+
+std::unique_ptr<Function> Parser::parseFunction(const bool is_public) {
     const Token function_token = current();
     advance();
     if (!at(TokenKind::Identifier)) {
@@ -429,8 +564,14 @@ std::unique_ptr<Function> Parser::parseFunction() {
 
     auto body = parseBlock();
     const Span span{function_token.span.byte_start, body->span.byte_end};
-    return std::make_unique<Function>(
-        Function{std::move(name), std::move(parameters), result, std::move(*body), span});
+    return std::make_unique<Function>(Function{std::move(name),
+                                               std::move(parameters),
+                                               result,
+                                               std::move(*body),
+                                               span,
+                                               file_,
+                                               {},
+                                               is_public});
 }
 
 std::unique_ptr<Parameter> Parser::parseParameter() {
@@ -814,6 +955,16 @@ std::unique_ptr<Expr> Parser::parsePostfix() {
         return expression;
     }
     while (!aborted_) {
+        if (at(TokenKind::KwAs)) {
+            advance();
+            Type target = parseType(false);
+            auto cast =
+                makeExpr(Expr::Kind::Cast, Span{expression->span.byte_start, target.span.byte_end});
+            cast->cast_type = target;
+            cast->operand = std::move(expression);
+            expression = std::move(cast);
+            continue;
+        }
         if (at(TokenKind::LParen)) {
             const Token open = current();
             if (!enterNesting()) {
@@ -941,6 +1092,17 @@ std::unique_ptr<Expr> Parser::parsePrimary() {
         }
         auto expression = makeExpr(Expr::Kind::Name, token.span);
         expression->text = std::string(token.text);
+        while (at(TokenKind::ColonColon)) {
+            advance();
+            if (!at(TokenKind::Identifier)) {
+                error("E0101", current(), "expected a path segment");
+                break;
+            }
+            expression->text += "::";
+            expression->text += current().text;
+            expression->span.byte_end = current().span.byte_end;
+            advance();
+        }
         return expression;
     }
     case TokenKind::LParen: {

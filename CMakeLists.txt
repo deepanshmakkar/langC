@@ -113,6 +113,7 @@ add_library(langc_frontend STATIC
     src/frontend/lexer.cpp
     src/frontend/parser.cpp
     src/frontend/frontend.cpp
+    src/frontend/package.cpp
 )
 add_library(langc::frontend ALIAS langc_frontend)
 target_link_libraries(langc_frontend PUBLIC langc_options)
@@ -240,6 +241,10 @@ if(BUILD_TESTING)
     add_test(
         NAME langc_m4_e2e
         COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m4/end_to_end_test.sh" "$<TARGET_FILE:langc>"
+    )
+    add_test(
+        NAME langc_bridge_contract
+        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/bridge/bridge_contract_test.sh" "$<TARGET_FILE:langc>"
     )
     add_test(
         NAME langc_m4_differential

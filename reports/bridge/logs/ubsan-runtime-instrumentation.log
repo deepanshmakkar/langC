@@ -1,0 +1,1 @@
+$ bash -c nm -a build/ubsan/langc_runtime_tests | grep -q __ubsan_handle

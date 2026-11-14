@@ -147,7 +147,9 @@ class Builder final {
                     continue;
                 }
                 SsaInst ssa_inst;
-                ssa_inst.kind = static_cast<SsaInst::Kind>(static_cast<int>(inst.kind));
+                ssa_inst.kind = inst.kind == mir::MirInst::Kind::Cast
+                                    ? SsaInst::Kind::Cast
+                                    : static_cast<SsaInst::Kind>(static_cast<int>(inst.kind));
                 ssa_inst.type = inst.type;
                 ssa_inst.integer = inst.integer;
                 ssa_inst.boolean = inst.boolean;
@@ -155,6 +157,8 @@ class Builder final {
                 ssa_inst.binary_op = inst.binary_op;
                 ssa_inst.callee = inst.callee;
                 ssa_inst.function_index = inst.function_index;
+                ssa_inst.cast_source = inst.cast_source;
+                ssa_inst.cast_target = inst.cast_target;
                 ssa_inst.lhs = inst.lhs == kNoValue ? kNoValue : lookup(inst.lhs);
                 ssa_inst.rhs = inst.rhs == kNoValue ? kNoValue : lookup(inst.rhs);
                 for (const std::uint32_t argument : inst.arguments) {
@@ -318,6 +322,15 @@ void verify(const SsaProgram& program) {
                 case SsaInst::Kind::ConstBool:
                     if (inst.type != sema::TypeKind::Bool) {
                         throw std::runtime_error("SSA bool constant type mismatch");
+                    }
+                    break;
+                case SsaInst::Kind::Cast:
+                    if ((inst.cast_source != sema::TypeKind::I32 &&
+                         inst.cast_source != sema::TypeKind::Bool) ||
+                        (inst.cast_target != sema::TypeKind::I32 &&
+                         inst.cast_target != sema::TypeKind::Bool) ||
+                        type_of(inst.lhs) != inst.cast_source || inst.type != inst.cast_target) {
+                        throw std::runtime_error("SSA cast type mismatch");
                     }
                     break;
                 case SsaInst::Kind::Unary:

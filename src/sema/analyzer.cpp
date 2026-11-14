@@ -129,6 +129,10 @@ class Analyzer final {
         : program_(program), source_(source) {}
 
     [[nodiscard]] SemaResult run() {
+        for (const frontend::Function& function : program_.functions) {
+            function_names_.insert(function.name);
+        }
+        indexConsts();
         indexFunctions();
         for (const frontend::Function& function : program_.functions) {
             if (duplicate_functions_.contains(function.name)) {
@@ -147,6 +151,183 @@ class Analyzer final {
     }
 
   private:
+    [[nodiscard]] TypeKind constBlockType(const frontend::Block& block, const std::size_t depth) {
+        if (!block.statements.empty() || !block.tail) {
+            add("E0305", block.span, "constant block must contain only a tail expression");
+            return TypeKind::Error;
+        }
+        return constExprType(*block.tail, depth + 1);
+    }
+
+    [[nodiscard]] TypeKind constExprType(const frontend::Expr& expression,
+                                         const std::size_t depth) {
+        if (depth > 128) {
+            if (!const_limit_hit_) {
+                const_limit_hit_ = true;
+                add("E0703", expression.span, "constant evaluation limit exceeded");
+            }
+            return TypeKind::Error;
+        }
+        switch (expression.kind) {
+        case frontend::Expr::Kind::Integer: {
+            Literal literal;
+            if (!parseLiteral(expression.text, literal) ||
+                (!literal.suffix.empty() && literal.suffix != "i32") ||
+                literal.magnitude >
+                    static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+                add("E0305", expression.span, "integer is not a valid `i32` constant");
+                return TypeKind::Error;
+            }
+            return TypeKind::I32;
+        }
+        case frontend::Expr::Kind::Bool:
+            return TypeKind::Bool;
+        case frontend::Expr::Kind::Name: {
+            if (const auto found = constants_.find(expression.text); found != constants_.end()) {
+                return found->second.type;
+            }
+            if (const_failed_.contains(expression.text)) {
+                return TypeKind::Error;
+            }
+            if (!const_defs_.contains(expression.text)) {
+                if (function_names_.contains(expression.text)) {
+                    add("E0305", expression.span,
+                        "function item `" + expression.text + "` is not allowed in a constant");
+                } else {
+                    add("E0201", expression.span, "unknown constant `" + expression.text + "`");
+                }
+                return TypeKind::Error;
+            }
+            std::size_t steps = 0;
+            const auto value = evalConstName(expression.text, expression.span, depth + 1, steps);
+            return value ? value->type : TypeKind::Error;
+        }
+        case frontend::Expr::Kind::Unary: {
+            if (!expression.operand) {
+                return TypeKind::Error;
+            }
+            if (expression.operand->kind == frontend::Expr::Kind::Integer) {
+                Literal literal;
+                if (parseLiteral(expression.operand->text, literal) &&
+                    (literal.suffix.empty() || literal.suffix == "i32") &&
+                    literal.magnitude == 2147483648ULL) {
+                    return TypeKind::I32;
+                }
+            }
+            const TypeKind operand = constExprType(*expression.operand, depth + 1);
+            if (operand == TypeKind::Error) {
+                return TypeKind::Error;
+            }
+            if (operand != TypeKind::I32) {
+                add("E0305", expression.span, "constant negation requires `i32`");
+                return TypeKind::Error;
+            }
+            return TypeKind::I32;
+        }
+        case frontend::Expr::Kind::Cast: {
+            if (!expression.operand) {
+                return TypeKind::Error;
+            }
+            const TypeKind operand = constExprType(*expression.operand, depth + 1);
+            if (operand == TypeKind::Error) {
+                return TypeKind::Error;
+            }
+            if (operand != TypeKind::I32 ||
+                expression.cast_type.kind != frontend::Type::Kind::I32) {
+                add("E0305", expression.span, "only `i32 as i32` is allowed in constants");
+                return TypeKind::Error;
+            }
+            return TypeKind::I32;
+        }
+        case frontend::Expr::Kind::If: {
+            if (!expression.condition) {
+                return TypeKind::Error;
+            }
+            const TypeKind condition = constExprType(*expression.condition, depth + 1);
+            if (condition == TypeKind::Error) {
+                return TypeKind::Error;
+            }
+            if (condition != TypeKind::Bool) {
+                add("E0305", expression.span, "constant `if` condition must be `bool`");
+                return TypeKind::Error;
+            }
+            if (!expression.then_block) {
+                return TypeKind::Error;
+            }
+            const TypeKind then_type = constBlockType(*expression.then_block, depth + 1);
+            TypeKind else_type = TypeKind::Error;
+            if (expression.else_if) {
+                else_type = constExprType(*expression.else_if, depth + 1);
+            } else if (expression.else_block) {
+                else_type = constBlockType(*expression.else_block, depth + 1);
+            } else {
+                add("E0305", expression.span, "constant `if` has no selected branch");
+                return TypeKind::Error;
+            }
+            if (then_type != TypeKind::Error && else_type != TypeKind::Error &&
+                then_type != else_type) {
+                add("E0301", expression.span,
+                    "if branches have incompatible types `" + std::string(typeName(then_type)) +
+                        "` and `" + std::string(typeName(else_type)) + "`");
+                return TypeKind::Error;
+            }
+            return then_type != TypeKind::Error ? then_type : else_type;
+        }
+        case frontend::Expr::Kind::Block:
+            return expression.block ? constBlockType(*expression.block, depth + 1)
+                                    : TypeKind::Error;
+        case frontend::Expr::Kind::Binary: {
+            if (!expression.lhs || !expression.rhs) {
+                return TypeKind::Error;
+            }
+            const TypeKind lhs = constExprType(*expression.lhs, depth + 1);
+            const TypeKind rhs = constExprType(*expression.rhs, depth + 1);
+            if (lhs == TypeKind::Error || rhs == TypeKind::Error) {
+                return TypeKind::Error;
+            }
+            if (lhs != rhs) {
+                add("E0305", expression.span, "constant operands are incompatible");
+                return TypeKind::Error;
+            }
+            switch (expression.binary_op) {
+            case frontend::Expr::BinaryOp::Equal:
+            case frontend::Expr::BinaryOp::NotEqual:
+                return TypeKind::Bool;
+            case frontend::Expr::BinaryOp::Less:
+            case frontend::Expr::BinaryOp::LessEqual:
+            case frontend::Expr::BinaryOp::Greater:
+            case frontend::Expr::BinaryOp::GreaterEqual:
+                if (lhs != TypeKind::I32) {
+                    add("E0305", expression.span, "constant comparison requires `i32`");
+                    return TypeKind::Error;
+                }
+                return TypeKind::Bool;
+            case frontend::Expr::BinaryOp::Add:
+            case frontend::Expr::BinaryOp::Subtract:
+            case frontend::Expr::BinaryOp::Multiply:
+            case frontend::Expr::BinaryOp::Divide:
+            case frontend::Expr::BinaryOp::Remainder:
+                if (lhs != TypeKind::I32) {
+                    add("E0305", expression.span, "constant arithmetic requires `i32`");
+                    return TypeKind::Error;
+                }
+                return TypeKind::I32;
+            }
+            add("E0305", expression.span, "unsupported constant operation");
+            return TypeKind::Error;
+        }
+        default:
+            add("E0305", expression.span, "expression is not allowed in a constant");
+            return TypeKind::Error;
+        }
+    }
+
+    struct ConstValue {
+        TypeKind type = TypeKind::Error;
+        std::int32_t integer = 0;
+        bool boolean = false;
+    };
+
     struct Local {
         std::size_t id = 0;
         TypeKind type = TypeKind::Error;
@@ -166,6 +347,9 @@ class Analyzer final {
         for (const frontend::Function& function : program_.functions) {
             if (function_index_.contains(function.name)) {
                 duplicate_functions_.insert(function.name);
+                if (!function.file.empty()) {
+                    current_file_ = function.file;
+                }
                 add("E0202", function.span, "duplicate function `" + function.name + "`");
                 continue;
             }
@@ -179,16 +363,295 @@ class Analyzer final {
             function_index_.emplace(function.name, signatures_.size());
             signatures_.push_back(std::move(info));
         }
+        current_file_.clear();
     }
 
     void add(const std::string_view code, const frontend::Span span, std::string message) {
         frontend::Diagnostic diagnostic;
-        diagnostic.file = source_.path();
+        diagnostic.file = current_file_.empty() ? source_.path() : current_file_;
         diagnostic.severity = frontend::Severity::error;
         diagnostic.code = std::string(code);
         diagnostic.message = std::move(message);
         diagnostic.primary = span;
         diagnostics_.add(std::move(diagnostic));
+    }
+
+    void indexConsts() {
+        for (const frontend::Const& constant : program_.constants) {
+            if (!const_defs_.emplace(constant.name, &constant).second) {
+                if (!constant.file.empty()) {
+                    current_file_ = constant.file;
+                }
+                add("E0202", constant.span, "duplicate constant `" + constant.name + "`");
+            }
+        }
+        current_file_.clear();
+        for (const frontend::Const& constant : program_.constants) {
+            std::size_t steps = 0;
+            (void)evalConstName(constant.name, constant.span, 0, steps);
+        }
+    }
+
+    [[nodiscard]] std::optional<ConstValue> evalConstName(const std::string& name,
+                                                          const frontend::Span span,
+                                                          const std::size_t depth,
+                                                          std::size_t& steps) {
+        if (const auto found = constants_.find(name); found != constants_.end()) {
+            return found->second;
+        }
+        if (const_failed_.contains(name)) {
+            return std::nullopt;
+        }
+        const auto definition = const_defs_.find(name);
+        if (definition == const_defs_.end()) {
+            if (function_names_.contains(name)) {
+                add("E0305", span, "function item `" + name + "` is not allowed in a constant");
+            } else {
+                add("E0201", span, "unknown constant `" + name + "`");
+            }
+            return std::nullopt;
+        }
+        if (!const_active_.insert(name).second) {
+            add("E0305", span, "constant cycle through `" + name + "`");
+            const_failed_.insert(name);
+            return std::nullopt;
+        }
+        const std::string previous_file = current_file_;
+        if (!definition->second->file.empty()) {
+            current_file_ = definition->second->file;
+        }
+        auto value = evalConst(*definition->second->value, depth + 1, steps);
+        const TypeKind declared = convertType(definition->second->type);
+        if (!value.has_value()) {
+            current_file_ = previous_file;
+            const_active_.erase(name);
+            const_failed_.insert(name);
+            return std::nullopt;
+        }
+        if (declared != TypeKind::Error && declared != value->type) {
+            add("E0301", definition->second->span, "constant type does not match its value");
+            current_file_ = previous_file;
+            const_active_.erase(name);
+            const_failed_.insert(name);
+            return std::nullopt;
+        }
+        current_file_ = previous_file;
+        const_active_.erase(name);
+        constants_[name] = *value;
+        return value;
+    }
+
+    [[nodiscard]] std::optional<ConstValue> evalConst(const frontend::Expr& expression,
+                                                      std::size_t depth, std::size_t& steps) {
+        if (const_limit_hit_) {
+            return std::nullopt;
+        }
+        constexpr std::size_t kConstBudget = 64ULL * 1024ULL * 1024ULL;
+        const_budget_ += sizeof(frontend::Expr);
+        if (depth > 128 || ++steps > 1'000'000 || const_budget_ > kConstBudget) {
+            const_limit_hit_ = true;
+            add("E0703", expression.span, "constant evaluation limit exceeded");
+            return std::nullopt;
+        }
+        switch (expression.kind) {
+        case frontend::Expr::Kind::Integer: {
+            Literal literal;
+            if (!parseLiteral(expression.text, literal) ||
+                (!literal.suffix.empty() && literal.suffix != "i32") ||
+                literal.magnitude >
+                    static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+                add("E0305", expression.span, "integer is not a valid `i32` constant");
+                return std::nullopt;
+            }
+            return ConstValue{TypeKind::I32, static_cast<std::int32_t>(literal.magnitude), false};
+        }
+        case frontend::Expr::Kind::Bool:
+            return ConstValue{TypeKind::Bool, 0, expression.bool_value};
+        case frontend::Expr::Kind::Name:
+            return evalConstName(expression.text, expression.span, depth + 1, steps);
+        case frontend::Expr::Kind::Unary: {
+            if (expression.operand && expression.operand->kind == frontend::Expr::Kind::Integer) {
+                Literal literal;
+                if (parseLiteral(expression.operand->text, literal) &&
+                    (literal.suffix.empty() || literal.suffix == "i32") &&
+                    literal.magnitude == 2147483648ULL) {
+                    return ConstValue{TypeKind::I32, std::numeric_limits<std::int32_t>::min(),
+                                      false};
+                }
+            }
+            auto operand = evalConst(*expression.operand, depth + 1, steps);
+            if (!operand) {
+                return std::nullopt;
+            }
+            if (operand->type != TypeKind::I32) {
+                add("E0305", expression.span, "constant negation requires `i32`");
+                return std::nullopt;
+            }
+            const std::int64_t value = -static_cast<std::int64_t>(operand->integer);
+            if (value < std::numeric_limits<std::int32_t>::min() ||
+                value > std::numeric_limits<std::int32_t>::max()) {
+                add("E0305", expression.span, "constant negation overflows");
+                return std::nullopt;
+            }
+            return ConstValue{TypeKind::I32, static_cast<std::int32_t>(value), false};
+        }
+        case frontend::Expr::Kind::Cast: {
+            if (!expression.operand) {
+                return std::nullopt;
+            }
+            auto value = evalConst(*expression.operand, depth + 1, steps);
+            if (!value || value->type != TypeKind::I32 ||
+                expression.cast_type.kind != frontend::Type::Kind::I32) {
+                add("E0305", expression.span, "only `i32 as i32` is allowed in constants");
+                return std::nullopt;
+            }
+            return value;
+        }
+        case frontend::Expr::Kind::If: {
+            auto condition = evalConst(*expression.condition, depth + 1, steps);
+            if (!condition || condition->type != TypeKind::Bool) {
+                add("E0305", expression.span, "constant `if` condition must be `bool`");
+                return std::nullopt;
+            }
+            const frontend::Block* selected =
+                condition->boolean ? expression.then_block.get() : expression.else_block.get();
+            if (selected != nullptr && selected->statements.empty() && selected->tail) {
+                auto value = evalConst(*selected->tail, depth + 1, steps);
+                if (value.has_value()) {
+                    TypeKind other = TypeKind::Error;
+                    if (condition->boolean) {
+                        if (expression.else_if) {
+                            other = constExprType(*expression.else_if, depth + 1);
+                        } else if (expression.else_block) {
+                            other = constBlockType(*expression.else_block, depth + 1);
+                        }
+                    } else {
+                        other = constBlockType(*expression.then_block, depth + 1);
+                    }
+                    if (value->type != TypeKind::Error && other != TypeKind::Error &&
+                        value->type != other) {
+                        add("E0301", expression.span,
+                            "if branches have incompatible types `" +
+                                std::string(typeName(value->type)) + "` and `" +
+                                std::string(typeName(other)) + "`");
+                    }
+                }
+                return value;
+            }
+            if (!condition->boolean && expression.else_if) {
+                auto value = evalConst(*expression.else_if, depth + 1, steps);
+                if (value.has_value()) {
+                    const TypeKind other = constBlockType(*expression.then_block, depth + 1);
+                    if (value->type != TypeKind::Error && other != TypeKind::Error &&
+                        value->type != other) {
+                        add("E0301", expression.span,
+                            "if branches have incompatible types `" +
+                                std::string(typeName(value->type)) + "` and `" +
+                                std::string(typeName(other)) + "`");
+                    }
+                }
+                return value;
+            }
+            add("E0305", expression.span, "constant `if` has no selected branch");
+            return std::nullopt;
+        }
+        case frontend::Expr::Kind::Block: {
+            if (!expression.block || !expression.block->statements.empty() ||
+                !expression.block->tail) {
+                add("E0305", expression.span, "constant block must contain only a tail expression");
+                return std::nullopt;
+            }
+            return evalConst(*expression.block->tail, depth + 1, steps);
+        }
+        case frontend::Expr::Kind::Binary: {
+            auto lhs = evalConst(*expression.lhs, depth + 1, steps);
+            auto rhs = evalConst(*expression.rhs, depth + 1, steps);
+            if (!lhs || !rhs) {
+                return std::nullopt;
+            }
+            if (lhs->type != rhs->type) {
+                add("E0305", expression.span, "constant operands are incompatible");
+                return std::nullopt;
+            }
+            if (expression.binary_op == frontend::Expr::BinaryOp::Equal ||
+                expression.binary_op == frontend::Expr::BinaryOp::NotEqual) {
+                const bool equal = lhs->type == TypeKind::I32 ? lhs->integer == rhs->integer
+                                                              : lhs->boolean == rhs->boolean;
+                return ConstValue{TypeKind::Bool, 0,
+                                  expression.binary_op == frontend::Expr::BinaryOp::Equal ? equal
+                                                                                          : !equal};
+            }
+            if (lhs->type != TypeKind::I32) {
+                add("E0305", expression.span, "constant arithmetic requires `i32`");
+                return std::nullopt;
+            }
+            if (expression.binary_op == frontend::Expr::BinaryOp::Less ||
+                expression.binary_op == frontend::Expr::BinaryOp::LessEqual ||
+                expression.binary_op == frontend::Expr::BinaryOp::Greater ||
+                expression.binary_op == frontend::Expr::BinaryOp::GreaterEqual) {
+                bool result = false;
+                switch (expression.binary_op) {
+                case frontend::Expr::BinaryOp::Less:
+                    result = lhs->integer < rhs->integer;
+                    break;
+                case frontend::Expr::BinaryOp::LessEqual:
+                    result = lhs->integer <= rhs->integer;
+                    break;
+                case frontend::Expr::BinaryOp::Greater:
+                    result = lhs->integer > rhs->integer;
+                    break;
+                default:
+                    result = lhs->integer >= rhs->integer;
+                    break;
+                }
+                return ConstValue{TypeKind::Bool, 0, result};
+            }
+            const std::int64_t a = lhs->integer;
+            const std::int64_t b = rhs->integer;
+            std::int64_t value = 0;
+            switch (expression.binary_op) {
+            case frontend::Expr::BinaryOp::Add:
+                value = a + b;
+                break;
+            case frontend::Expr::BinaryOp::Subtract:
+                value = a - b;
+                break;
+            case frontend::Expr::BinaryOp::Multiply:
+                value = a * b;
+                break;
+            case frontend::Expr::BinaryOp::Divide:
+                if (b == 0) {
+                    add("E0305", expression.span, "constant division by zero");
+                    return std::nullopt;
+                }
+                value = a / b;
+                break;
+            case frontend::Expr::BinaryOp::Remainder:
+                if (b == 0) {
+                    add("E0305", expression.span, "constant remainder by zero");
+                    return std::nullopt;
+                }
+                if (a == std::numeric_limits<std::int32_t>::min() && b == -1) {
+                    add("E0305", expression.span, "constant remainder overflows");
+                    return std::nullopt;
+                }
+                value = a % b;
+                break;
+            default:
+                add("E0305", expression.span, "unsupported constant operation");
+                return std::nullopt;
+            }
+            if (value < std::numeric_limits<std::int32_t>::min() ||
+                value > std::numeric_limits<std::int32_t>::max()) {
+                add("E0305", expression.span, "constant arithmetic overflows");
+                return std::nullopt;
+            }
+            return ConstValue{TypeKind::I32, static_cast<std::int32_t>(value), false};
+        }
+        default:
+            add("E0305", expression.span, "expression is not allowed in a constant");
+            return std::nullopt;
+        }
     }
 
     [[nodiscard]] bool isError(const TypeKind type) const noexcept {
@@ -209,6 +672,7 @@ class Analyzer final {
     }
 
     void analyzeFunction(const frontend::Function& function) {
+        current_file_ = function.file;
         HirFunction hir;
         hir.name = function.name;
         hir.result = convertType(function.result);
@@ -356,6 +820,8 @@ class Analyzer final {
             return analyzeBinary(expression, out);
         case frontend::Expr::Kind::Call:
             return analyzeCall(expression, out);
+        case frontend::Expr::Kind::Cast:
+            return analyzeCast(expression, out);
         case frontend::Expr::Kind::If:
             return analyzeIf(expression, out);
         case frontend::Expr::Kind::Block:
@@ -388,6 +854,21 @@ class Analyzer final {
                                        std::unique_ptr<HirExpr>& out) {
         Local* found = lookup(expression.text);
         if (found == nullptr) {
+            if (const_failed_.contains(expression.text)) {
+                out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+                return TypeKind::Error;
+            }
+            if (const auto constant = constants_.find(expression.text);
+                constant != constants_.end()) {
+                if (constant->second.type == TypeKind::I32) {
+                    out = makeExpr(HirExpr::Kind::Integer, TypeKind::I32, expression.span);
+                    out->integer = constant->second.integer;
+                    return TypeKind::I32;
+                }
+                out = makeExpr(HirExpr::Kind::Bool, TypeKind::Bool, expression.span);
+                out->bool_value = constant->second.boolean;
+                return TypeKind::Bool;
+            }
             if (function_index_.contains(expression.text)) {
                 add("E0701", expression.span, "function values are unsupported in this MVP");
             } else {
@@ -518,6 +999,33 @@ class Analyzer final {
         return TypeKind::Bool;
     }
 
+    [[nodiscard]] TypeKind analyzeCast(const frontend::Expr& expression,
+                                       std::unique_ptr<HirExpr>& out) {
+        std::unique_ptr<HirExpr> operand;
+        const TypeKind operand_type = analyzeExpr(*expression.operand, operand);
+        const TypeKind target = convertType(expression.cast_type);
+        const bool integer_target = target == TypeKind::I32;
+        const bool integer_source = operand_type == TypeKind::I32;
+        if (isError(operand_type) || isError(target)) {
+            out = makeExpr(HirExpr::Kind::Cast, TypeKind::Error, expression.span);
+            out->operand = std::move(operand);
+            out->cast_target = TypeKind::Error;
+            return TypeKind::Error;
+        }
+        if (!integer_target || !integer_source) {
+            add("E0301", expression.span,
+                "only normative `i32` casts are supported in the post-MVP bridge");
+            out = makeExpr(HirExpr::Kind::Cast, TypeKind::Error, expression.span);
+            out->operand = std::move(operand);
+            out->cast_target = TypeKind::Error;
+            return TypeKind::Error;
+        }
+        out = makeExpr(HirExpr::Kind::Cast, target, expression.span);
+        out->operand = std::move(operand);
+        out->cast_target = target;
+        return target;
+    }
+
     [[nodiscard]] TypeKind analyzeCall(const frontend::Expr& expression,
                                        std::unique_ptr<HirExpr>& out) {
         out = makeExpr(HirExpr::Kind::Call, TypeKind::Error, expression.span);
@@ -643,7 +1151,7 @@ class Analyzer final {
 
     void addWarning(const std::string_view code, const frontend::Span span, std::string message) {
         frontend::Diagnostic diagnostic;
-        diagnostic.file = source_.path();
+        diagnostic.file = current_file_.empty() ? source_.path() : current_file_;
         diagnostic.severity = frontend::Severity::warning;
         diagnostic.code = std::string(code);
         diagnostic.message = std::move(message);
@@ -653,10 +1161,18 @@ class Analyzer final {
 
     const frontend::Program& program_;
     const frontend::SourceFile& source_;
+    std::string current_file_;
+    std::size_t const_budget_ = 0;
+    bool const_limit_hit_ = false;
     frontend::DiagnosticSink diagnostics_;
     std::vector<HirFunction> functions_;
     std::vector<FunctionInfo> signatures_;
+    std::unordered_map<std::string, ConstValue> constants_;
+    std::unordered_map<std::string, const frontend::Const*> const_defs_;
+    std::unordered_set<std::string> const_active_;
+    std::unordered_set<std::string> const_failed_;
     std::unordered_map<std::string, std::size_t> function_index_;
+    std::unordered_set<std::string> function_names_;
     std::unordered_set<std::string> duplicate_functions_;
     std::vector<std::unordered_map<std::string, Local>> scopes_;
     std::size_t local_count_ = 0;

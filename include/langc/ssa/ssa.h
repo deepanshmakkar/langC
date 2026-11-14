@@ -17,7 +17,7 @@ struct SsaPhi {
 };
 
 struct SsaInst {
-    enum class Kind : std::uint8_t { ConstInt, ConstBool, Unary, Binary, Call };
+    enum class Kind : std::uint8_t { ConstInt, ConstBool, Unary, Binary, Call, Cast };
     Kind kind = Kind::ConstInt;
     std::uint32_t dest = kNoValue;
     sema::TypeKind type = sema::TypeKind::Unit;
@@ -30,6 +30,8 @@ struct SsaInst {
     std::string callee;
     std::size_t function_index = 0;
     std::vector<std::uint32_t> arguments;
+    sema::TypeKind cast_source = sema::TypeKind::Error;
+    sema::TypeKind cast_target = sema::TypeKind::Error;
 };
 
 struct SsaTerminator {

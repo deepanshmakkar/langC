@@ -228,6 +228,20 @@ class Builder final {
             emit(std::move(inst));
             return dest;
         }
+        case sema::HirExpr::Kind::Cast: {
+            const std::uint32_t value = lowerExpr(*expression.operand);
+            MirInst inst;
+            inst.kind = MirInst::Kind::Cast;
+            inst.dest = temp(expression.type, expression.span);
+            inst.type = expression.type;
+            inst.lhs = value;
+            inst.cast_source = expression.operand->type;
+            inst.cast_target = expression.cast_target;
+            inst.span = expression.span;
+            const std::uint32_t dest = inst.dest;
+            emit(std::move(inst));
+            return dest;
+        }
         case sema::HirExpr::Kind::If:
             return lowerIf(expression);
         case sema::HirExpr::Kind::Block:
@@ -418,7 +432,8 @@ void verifyInitialization(const MirProgram& program) {
             for (const MirInst& inst : function.blocks[id].instructions) {
                 if (inst.kind == MirInst::Kind::ConstInt || inst.kind == MirInst::Kind::ConstBool) {
                     // no operands
-                } else if (inst.kind == MirInst::Kind::Copy || inst.kind == MirInst::Kind::Unary) {
+                } else if (inst.kind == MirInst::Kind::Copy || inst.kind == MirInst::Kind::Unary ||
+                           inst.kind == MirInst::Kind::Cast) {
                     require(inst.lhs);
                 } else if (inst.kind == MirInst::Kind::Binary) {
                     require(inst.lhs);

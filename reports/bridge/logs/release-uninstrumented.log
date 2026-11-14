@@ -1,0 +1,1 @@
+$ bash -c ! nm -a build/release/langc | grep -q __asan_report

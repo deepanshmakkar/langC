@@ -48,6 +48,6 @@ class DiagnosticSink final {
 
 [[nodiscard]] std::string formatHuman(const Diagnostic& diagnostic, const SourceFile* source);
 [[nodiscard]] std::string formatJson(const std::vector<Diagnostic>& diagnostics,
-                                     const SourceFile* source);
+                                     const std::vector<SourceFile>& sources);
 
 } // namespace langc::frontend

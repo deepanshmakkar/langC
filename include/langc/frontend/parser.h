@@ -40,7 +40,11 @@ class Parser final {
     void synchronizeTopLevel();
     void synchronizeStatement();
 
-    std::unique_ptr<Function> parseFunction();
+    std::vector<std::string> parsePath();
+    bool parseModuleHeader();
+    bool parseUse();
+    std::unique_ptr<Function> parseFunction(bool is_public);
+    std::unique_ptr<Const> parseConst(bool is_public);
     std::unique_ptr<Parameter> parseParameter();
     Type parseType(bool allow_unit, std::string_view unit_error = "unit parameters");
     std::unique_ptr<Block> parseBlock();
@@ -64,6 +68,8 @@ class Parser final {
     bool aborted_ = false;
     bool nesting_reported_ = false;
     bool allow_struct_literals_ = true;
+    std::vector<std::string> module_path_;
+    std::vector<Use> uses_;
 };
 
 } // namespace langc::frontend
