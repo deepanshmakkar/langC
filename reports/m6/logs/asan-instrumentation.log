@@ -1,0 +1,1 @@
+$ bash -c nm -a build/asan/langc | grep -q __asan_report

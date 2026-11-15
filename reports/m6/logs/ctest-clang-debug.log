@@ -1,0 +1,38 @@
+$ ctest --preset debug
+Test project /home/debianuser/projects/compiler/build/debug
+      Start  1: langc_support_tests
+ 1/16 Test  #1: langc_support_tests ..............   Passed    0.00 sec
+      Start  2: langc_runtime_tests
+ 2/16 Test  #2: langc_runtime_tests ..............   Passed    0.00 sec
+      Start  3: langc_frontend_tests
+ 3/16 Test  #3: langc_frontend_tests .............   Passed    0.00 sec
+      Start  4: langc_frontend_fuzz_smoke
+ 4/16 Test  #4: langc_frontend_fuzz_smoke ........   Passed    0.08 sec
+      Start  5: langc_check_contract
+ 5/16 Test  #5: langc_check_contract .............   Passed   23.83 sec
+      Start  6: langc_m2_golden
+ 6/16 Test  #6: langc_m2_golden ..................   Passed    0.18 sec
+      Start  7: langc_sema_tests
+ 7/16 Test  #7: langc_sema_tests .................   Passed    0.38 sec
+      Start  8: langc_sema_contract
+ 8/16 Test  #8: langc_sema_contract ..............   Passed    0.86 sec
+      Start  9: langc_ssa_tests
+ 9/16 Test  #9: langc_ssa_tests ..................   Passed    0.00 sec
+      Start 10: langc_ownership_tests
+10/16 Test #10: langc_ownership_tests ............   Passed    0.00 sec
+      Start 11: langc_borrow_tests
+11/16 Test #11: langc_borrow_tests ...............   Passed    0.01 sec
+      Start 12: langc_m4_e2e
+12/16 Test #12: langc_m4_e2e .....................   Passed    5.80 sec
+      Start 13: langc_bridge_contract
+13/16 Test #13: langc_bridge_contract ............   Passed    6.22 sec
+      Start 14: langc_m4_differential
+14/16 Test #14: langc_m4_differential ............   Passed    2.11 sec
+      Start 15: langc_help
+15/16 Test #15: langc_help .......................   Passed    0.00 sec
+      Start 16: langc_version_contract
+16/16 Test #16: langc_version_contract ...........   Passed    0.02 sec
+
+100% tests passed, 0 tests failed out of 16
+
+Total Test time (real) =  39.51 sec

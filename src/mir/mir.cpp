@@ -448,6 +448,47 @@ void verifyInitialization(const MirProgram& program) {
                 } else if (inst.kind == MirInst::Kind::Binary) {
                     require(inst.lhs);
                     require(inst.rhs);
+                } else if (inst.kind == MirInst::Kind::BorrowShared ||
+                           inst.kind == MirInst::Kind::BorrowMutable) {
+                    if ((inst.source_place.root == MirPlace::Root::Local &&
+                         inst.source_place.local >= function.locals.size()) ||
+                        inst.dest >= function.locals.size() ||
+                        !function.locals[inst.dest].reference ||
+                        (inst.kind == MirInst::Kind::BorrowMutable &&
+                         !function.locals[inst.dest].mutable_reference) ||
+                        (inst.kind == MirInst::Kind::BorrowShared &&
+                         function.locals[inst.dest].mutable_reference) ||
+                        (inst.reborrow && (inst.source_place.projections.empty() ||
+                                           (inst.source_place.projections.front().kind !=
+                                                MirProjection::Kind::DerefMutableRef &&
+                                            inst.source_place.projections.front().kind !=
+                                                MirProjection::Kind::DerefSharedRef))) ||
+                        (inst.slice_coercion &&
+                         (inst.source_place.root != MirPlace::Root::Local ||
+                          !inst.source_place.projections.empty() ||
+                          inst.source_place.local >= function.locals.size() ||
+                          !function.locals[inst.source_place.local].array ||
+                          !function.locals[inst.dest].fat_reference ||
+                          inst.slice_length !=
+                              function.locals[inst.source_place.local].array_length))) {
+                        throw std::runtime_error("MIR borrow instruction is malformed");
+                    }
+                } else if (inst.kind == MirInst::Kind::BoundsCheck) {
+                    if (inst.source_place.local == kNoValue) {
+                        throw std::runtime_error("MIR bounds check missing base place");
+                    }
+                    require(inst.bounds_index);
+                    require(inst.bounds_length);
+                    if (inst.bounds_proof == kNoValue ||
+                        inst.source_place.local >= function.locals.size() ||
+                        inst.bounds_index >= function.locals.size() ||
+                        inst.bounds_length >= function.locals.size() ||
+                        (!function.locals[inst.source_place.local].array &&
+                         !function.locals[inst.source_place.local].fat_reference) ||
+                        function.locals[inst.bounds_index].reference ||
+                        function.locals[inst.bounds_length].reference) {
+                        throw std::runtime_error("MIR bounds check operand is invalid");
+                    }
                 } else {
                     for (const std::uint32_t argument : inst.arguments) {
                         require(argument);
@@ -469,6 +510,18 @@ void verifyInitialization(const MirProgram& program) {
             }
             if (terminator.kind == MirTerminator::Kind::Branch) {
                 require(terminator.condition);
+            }
+            if (terminator.kind == MirTerminator::Kind::Return && terminator.has_value) {
+                const MirLocal& value = function.locals[terminator.value];
+                if (function.result_is_reference) {
+                    if (!value.reference ||
+                        value.mutable_reference != function.result_mutable_reference ||
+                        value.fat_reference != function.result_fat_reference) {
+                        throw std::runtime_error("MIR return reference type mismatch");
+                    }
+                } else if (value.reference) {
+                    throw std::runtime_error("MIR returns a reference without a reference result");
+                }
             }
             in[id] = state;
             out[id] = std::move(state);

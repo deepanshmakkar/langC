@@ -1,4 +1,5 @@
 #include "langc/analysis/ownership.h"
+#include "langc/analysis/borrow.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -349,9 +350,20 @@ void checkBlock(InitializationReport& report, const mir::MirFunction& function,
             writeLocal(state, inst.dest);
             break;
         case mir::MirInst::Kind::Move: {
-            if (hasProjection(inst.source_place) || hasProjection(inst.dest_place)) {
+            const bool write_through_reference = hasProjection(inst.dest_place) &&
+                                                 inst.dest_place.local < function.locals.size() &&
+                                                 function.locals[inst.dest_place.local].reference;
+            if (hasProjection(inst.source_place) ||
+                (hasProjection(inst.dest_place) && !write_through_reference)) {
                 addDiagnostic(report, "E0403", inst.source_place.local, inst.span,
                               "partial move is not supported", function.file);
+                break;
+            }
+            if (write_through_reference) {
+                requireRead(report, function, state, inst.source_place.local, inst.span);
+                if (has(state, inst.source_place.local, kInitialized)) {
+                    markMoved(state, inst.source_place.local, inst.span);
+                }
                 break;
             }
             const std::uint32_t source = inst.source_place.local;
@@ -395,6 +407,16 @@ void checkBlock(InitializationReport& report, const mir::MirFunction& function,
             } else {
                 dropLocal(state, inst.source_place.local, inst.span);
             }
+            break;
+        case mir::MirInst::Kind::BorrowShared:
+        case mir::MirInst::Kind::BorrowMutable:
+            requireWrite(report, function, state, inst.dest, inst.span);
+            writeLocal(state, inst.dest);
+            break;
+        case mir::MirInst::Kind::BoundsCheck:
+            requireRead(report, function, state, inst.source_place.local, inst.span);
+            requireRead(report, function, state, inst.bounds_index, inst.span);
+            requireRead(report, function, state, inst.bounds_length, inst.span);
             break;
         default:
             break;
@@ -595,6 +617,14 @@ void validateFunction(const mir::MirFunction& function) {
                     throw std::runtime_error("MIR storage place is not a whole local");
                 }
             }
+            if (inst.kind == mir::MirInst::Kind::BoundsCheck) {
+                if (inst.source_place.root != mir::MirPlace::Root::Local ||
+                    inst.source_place.local >= function.locals.size() ||
+                    inst.bounds_index >= function.locals.size() ||
+                    inst.bounds_length >= function.locals.size()) {
+                    throw std::runtime_error("MIR bounds check operand out of range");
+                }
+            }
             if (inst.kind == mir::MirInst::Kind::Drop ||
                 inst.kind == mir::MirInst::Kind::DropIfInitialized) {
                 if (hasProjection(inst.source_place) ||
@@ -715,6 +745,14 @@ void verifyCopyOnly(const mir::MirProgram& program) {
                 case mir::MirInst::Kind::Call:
                 case mir::MirInst::Kind::Copy:
                 case mir::MirInst::Kind::Cast:
+                case mir::MirInst::Kind::Move:
+                case mir::MirInst::Kind::StorageLive:
+                case mir::MirInst::Kind::StorageDead:
+                case mir::MirInst::Kind::Drop:
+                case mir::MirInst::Kind::DropIfInitialized:
+                case mir::MirInst::Kind::BorrowShared:
+                case mir::MirInst::Kind::BorrowMutable:
+                case mir::MirInst::Kind::BoundsCheck:
                     break;
                 default:
                     throw std::runtime_error("unsupported ownership construct in M4");
@@ -726,7 +764,7 @@ void verifyCopyOnly(const mir::MirProgram& program) {
 
 } // namespace
 
-InitializationReport analyzeInitialization(mir::MirProgram& program) {
+InitializationReport analyzeInitialization(mir::MirProgram& program, bool elaborate_drops) {
     InitializationReport report;
     for (mir::MirFunction& function : program.functions) {
         validateFunction(function);
@@ -750,7 +788,7 @@ InitializationReport analyzeInitialization(mir::MirProgram& program) {
         if (report.diagnostics.size() != diagnostics_before) {
             continue;
         }
-        if (!function.drops_elaborated) {
+        if (elaborate_drops && !function.drops_elaborated) {
             for (std::size_t index = 0; index < function.blocks.size(); ++index) {
                 if (solution.reachable[index]) {
                     elaborateBlock(function, function.blocks[index], solution.in[index],
@@ -760,15 +798,22 @@ InitializationReport analyzeInitialization(mir::MirProgram& program) {
             function.drops_elaborated = true;
         }
     }
-    if (report.diagnostics.empty()) {
+    if (elaborate_drops && report.diagnostics.empty()) {
         verifyDropCoverage(program);
     }
     return report;
 }
 
+// Compatibility boundary for M4 tests; new code calls analyzeBorrowing directly.
 void checkBorrowing(const mir::MirProgram& program) {
-    // M5 still has no references; M6 replaces this boundary with the loan checker.
-    verifyCopyOnly(program);
+    mir::MirProgram copy = program;
+    const BorrowReport report = analyzeBorrowing(copy);
+    if (!report.diagnostics.empty()) {
+        const BorrowDiagnostic& diagnostic = report.diagnostics.front();
+        throw std::runtime_error(diagnostic.code + " at " + diagnostic.file + ":" +
+                                 std::to_string(diagnostic.span.byte_start) + ": " +
+                                 diagnostic.message);
+    }
 }
 
 void checkDrops(const mir::MirProgram& program) {

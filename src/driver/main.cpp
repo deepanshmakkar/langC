@@ -1,3 +1,4 @@
+#include "langc/analysis/borrow.h"
 #include "langc/analysis/ownership.h"
 #include "langc/frontend/diagnostic.h"
 #include "langc/frontend/frontend.h"
@@ -157,10 +158,28 @@ Compilation compile_file(const std::string& path, const std::string& module_root
         compilation.mir =
             std::make_unique<langc::mir::MirProgram>(langc::mir::lower(*compilation.sema.program));
         langc::mir::verifyInitialization(*compilation.mir);
-        const langc::analysis::InitializationReport initialization =
-            langc::analysis::analyzeInitialization(*compilation.mir);
-        for (const langc::analysis::InitializationDiagnostic& diagnostic :
-             initialization.diagnostics) {
+        const auto collect_initialization =
+            [&](const langc::analysis::InitializationReport& initialization) {
+                for (const langc::analysis::InitializationDiagnostic& diagnostic :
+                     initialization.diagnostics) {
+                    langc::frontend::Diagnostic converted;
+                    converted.file = diagnostic.file.empty() ? compilation.frontend.source->path()
+                                                             : diagnostic.file;
+                    converted.code = diagnostic.code;
+                    converted.message = diagnostic.message;
+                    converted.primary = diagnostic.span;
+                    converted.labels = diagnostic.labels;
+                    converted.notes = diagnostic.notes;
+                    compilation.mir_diagnostics.push_back(std::move(converted));
+                }
+            };
+        collect_initialization(langc::analysis::analyzeInitialization(*compilation.mir, false));
+        if (!compilation.mir_diagnostics.empty()) {
+            return compilation;
+        }
+        const langc::analysis::BorrowReport borrowing =
+            langc::analysis::analyzeBorrowing(*compilation.mir);
+        for (const langc::analysis::BorrowDiagnostic& diagnostic : borrowing.diagnostics) {
             langc::frontend::Diagnostic converted;
             converted.file =
                 diagnostic.file.empty() ? compilation.frontend.source->path() : diagnostic.file;
@@ -174,8 +193,12 @@ Compilation compile_file(const std::string& path, const std::string& module_root
         if (!compilation.mir_diagnostics.empty()) {
             return compilation;
         }
-        langc::analysis::checkBorrowing(*compilation.mir);
+        collect_initialization(langc::analysis::analyzeInitialization(*compilation.mir, true));
+        if (!compilation.mir_diagnostics.empty()) {
+            return compilation;
+        }
         langc::analysis::checkDrops(*compilation.mir);
+        langc::mir::verifyInitialization(*compilation.mir);
         compilation.ssa =
             std::make_unique<langc::ssa::SsaProgram>(langc::ssa::build(*compilation.mir));
         langc::ssa::verify(*compilation.ssa);

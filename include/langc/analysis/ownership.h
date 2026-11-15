@@ -34,9 +34,11 @@ struct InitializationReport {
 
 // M5 definite-initialization powerset fixed point, drop-flag accounting and
 // normal-path drop insertion. The pass is idempotent per function.
-[[nodiscard]] InitializationReport analyzeInitialization(mir::MirProgram& program);
+[[nodiscard]] InitializationReport analyzeInitialization(mir::MirProgram& program,
+                                                         bool elaborate_drops = true);
 
-// M4-compatible boundaries; M5 keeps the no-reference subset explicit until M6.
+// Compatibility boundaries retained for M4 tests; new callers use
+// analyzeBorrowing/analyzeInitialization directly.
 void checkBorrowing(const mir::MirProgram&);
 void checkDrops(const mir::MirProgram&);
 

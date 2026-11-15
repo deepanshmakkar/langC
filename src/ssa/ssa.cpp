@@ -146,7 +146,10 @@ class Builder final {
                     inst.kind == mir::MirInst::Kind::StorageLive ||
                     inst.kind == mir::MirInst::Kind::StorageDead ||
                     inst.kind == mir::MirInst::Kind::Drop ||
-                    inst.kind == mir::MirInst::Kind::DropIfInitialized) {
+                    inst.kind == mir::MirInst::Kind::DropIfInitialized ||
+                    inst.kind == mir::MirInst::Kind::BorrowShared ||
+                    inst.kind == mir::MirInst::Kind::BorrowMutable ||
+                    inst.kind == mir::MirInst::Kind::BoundsCheck) {
                     throw std::runtime_error("MIR ownership operation is not lowered to SSA");
                 }
                 if (inst.kind == mir::MirInst::Kind::Copy) {

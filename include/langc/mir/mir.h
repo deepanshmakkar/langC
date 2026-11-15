@@ -18,6 +18,14 @@ struct MirLocal {
     bool parameter = false;
     bool needs_drop = false;
     bool mutable_binding = true;
+    // M6 reference/fat-reference and fixed-array carrier metadata. A fat
+    // reference is one logical local; its two descriptor words are not
+    // separate MIR locals.
+    bool reference = false;
+    bool mutable_reference = false;
+    bool fat_reference = false;
+    bool array = false;
+    std::uint64_t array_length = 0;
 };
 
 // M5 keeps whole-local moves and rejectable projections in the same place form,
@@ -60,6 +68,10 @@ struct MirInst {
         StorageDead,
         Drop,
         DropIfInitialized,
+        BorrowShared,
+        BorrowMutable,
+        // M6 bounds guard; the proof id is metadata for the later typed SSA verifier.
+        BoundsCheck,
     };
     Kind kind = Kind::ConstInt;
     std::uint32_t dest = kNoValue;
@@ -77,6 +89,12 @@ struct MirInst {
     sema::TypeKind cast_target = sema::TypeKind::Error;
     MirPlace source_place;
     MirPlace dest_place;
+    bool reborrow = false;
+    bool slice_coercion = false;
+    std::uint64_t slice_length = 0;
+    std::uint32_t bounds_index = kNoValue;
+    std::uint32_t bounds_length = kNoValue;
+    std::uint32_t bounds_proof = kNoValue;
     frontend::Span span;
 };
 
@@ -99,11 +117,19 @@ struct MirBlock {
     std::vector<std::uint32_t> predecessors;
 };
 
+enum class ReturnLifetime : std::uint8_t { None, Static, Parameter };
+
 struct MirFunction {
     std::string name;
     std::string file;
     std::vector<std::uint32_t> parameters;
     sema::TypeKind result = sema::TypeKind::Unit;
+    // M6 return contract for reference results.
+    bool result_is_reference = false;
+    bool result_mutable_reference = false;
+    bool result_fat_reference = false;
+    ReturnLifetime return_lifetime = ReturnLifetime::None;
+    std::uint32_t return_lifetime_parameter = kNoValue;
     std::vector<MirLocal> locals;
     std::vector<MirBlock> blocks;
     std::uint32_t entry = 0;

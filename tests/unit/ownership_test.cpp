@@ -113,6 +113,12 @@ MirInst storageDead(const std::uint32_t local) {
     return inst;
 }
 
+MirPlace localPlace(const std::uint32_t local) {
+    MirPlace place;
+    place.local = local;
+    return place;
+}
+
 MirInst initialize(const std::uint32_t local) {
     MirInst inst = instruction(MirInst::Kind::ConstInt);
     inst.dest = local;
@@ -389,6 +395,31 @@ void testPartialMove() {
 
     const InitializationReport report = langc::analysis::analyzeInitialization(program);
     assert(countCode(report, "E0403") == 1);
+}
+
+void testProjectedMoveConsumesSource() {
+    MirProgram program;
+    MirFunction& function = addFunction(program);
+    const std::uint32_t source = addLocal(function, "source", true);
+    const std::uint32_t reference = addLocal(function, "reference", false, false);
+    function.locals[reference].reference = true;
+    const std::uint32_t target = addLocal(function, "target");
+    const std::uint32_t block = addBlock(function);
+    function.blocks[block].instructions = {initialize(source)};
+    MirInst borrow;
+    borrow.kind = MirInst::Kind::BorrowMutable;
+    borrow.dest = reference;
+    borrow.source_place = localPlace(source);
+    function.blocks[block].instructions.push_back(borrow);
+    MirInst store = move(source, source);
+    store.source_place = localPlace(source);
+    store.dest_place = localPlace(reference);
+    store.dest_place.projections.push_back({langc::mir::MirProjection::Kind::DerefMutableRef, 0});
+    function.blocks[block].instructions.push_back(store);
+    function.blocks[block].instructions.push_back(copy(target, source));
+    terminateReturn(function, block);
+    const InitializationReport report = langc::analysis::analyzeInitialization(program, false);
+    assert(countCode(report, "E0401") == 1);
 }
 
 void testIdempotentDropElaboration() {
@@ -1001,15 +1032,15 @@ void testLegacyCopyOnlyBoundaries() {
     function_with_unit.locals[unit].type = TypeKind::Unit;
     const std::uint32_t unit_block = addBlock(function_with_unit);
     terminateReturn(function_with_unit, unit_block);
-    for (const auto check : {langc::analysis::checkBorrowing, langc::analysis::checkDrops}) {
-        rejected = false;
-        try {
-            check(non_copy);
-        } catch (const std::runtime_error&) {
-            rejected = true;
-        }
-        assert(rejected);
+    // M6 replaces the M4 Copy-only borrow boundary; drop checking remains Copy-only.
+    langc::analysis::checkBorrowing(non_copy);
+    rejected = false;
+    try {
+        langc::analysis::checkDrops(non_copy);
+    } catch (const std::runtime_error&) {
+        rejected = true;
     }
+    assert(rejected);
 }
 
 } // namespace
@@ -1047,6 +1078,7 @@ int main() {
     testParameterDropsReverseOrder();
     testImmutableAssignment();
     testPartialMove();
+    testProjectedMoveConsumesSource();
     testIdempotentDropElaboration();
     testUnreachableBlockIgnored();
     testLegacyCopyOnlyBoundaries();

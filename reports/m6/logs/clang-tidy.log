@@ -1,0 +1,60 @@
+$ clang-tidy -p build/debug runtime/src/runtime_anchor.cpp runtime/src/runtime_math.cpp src/analysis/borrow.cpp src/analysis/ownership.cpp src/driver/main.cpp src/frontend/ast.cpp src/frontend/diagnostic.cpp src/frontend/frontend.cpp src/frontend/lexer.cpp src/frontend/package.cpp src/frontend/parser.cpp src/frontend/source.cpp src/frontend/token.cpp src/llvm/llvm_ir.cpp src/mir/mir.cpp src/sema/analyzer.cpp src/sema/evaluator.cpp src/sema/hir.cpp src/ssa/ssa.cpp src/support/error.cpp tests/fuzz/frontend_fuzz_smoke.cpp tests/m4/evaluator_driver.cpp tests/unit/borrow_test.cpp tests/unit/frontend_test.cpp tests/unit/ownership_test.cpp tests/unit/runtime_link_test.cpp tests/unit/sema_test.cpp tests/unit/ssa_test.cpp tests/unit/support_test.cpp
+[1/29] Processing file /home/debianuser/projects/compiler/runtime/src/runtime_anchor.cpp.
+[2/29] Processing file /home/debianuser/projects/compiler/runtime/src/runtime_math.cpp.
+760 warnings generated.
+[3/29] Processing file /home/debianuser/projects/compiler/src/analysis/borrow.cpp.
+29077 warnings generated.
+[4/29] Processing file /home/debianuser/projects/compiler/src/analysis/ownership.cpp.
+56842 warnings generated.
+[5/29] Processing file /home/debianuser/projects/compiler/src/driver/main.cpp.
+93866 warnings generated.
+[6/29] Processing file /home/debianuser/projects/compiler/src/frontend/ast.cpp.
+115105 warnings generated.
+[7/29] Processing file /home/debianuser/projects/compiler/src/frontend/diagnostic.cpp.
+138688 warnings generated.
+[8/29] Processing file /home/debianuser/projects/compiler/src/frontend/frontend.cpp.
+160939 warnings generated.
+[9/29] Processing file /home/debianuser/projects/compiler/src/frontend/lexer.cpp.
+179658 warnings generated.
+[10/29] Processing file /home/debianuser/projects/compiler/src/frontend/package.cpp.
+214350 warnings generated.
+[11/29] Processing file /home/debianuser/projects/compiler/src/frontend/parser.cpp.
+235616 warnings generated.
+[12/29] Processing file /home/debianuser/projects/compiler/src/frontend/source.cpp.
+254337 warnings generated.
+[13/29] Processing file /home/debianuser/projects/compiler/src/frontend/token.cpp.
+268343 warnings generated.
+[14/29] Processing file /home/debianuser/projects/compiler/src/llvm/llvm_ir.cpp.
+290072 warnings generated.
+[15/29] Processing file /home/debianuser/projects/compiler/src/mir/mir.cpp.
+315625 warnings generated.
+[16/29] Processing file /home/debianuser/projects/compiler/src/sema/analyzer.cpp.
+340123 warnings generated.
+[17/29] Processing file /home/debianuser/projects/compiler/src/sema/evaluator.cpp.
+361424 warnings generated.
+[18/29] Processing file /home/debianuser/projects/compiler/src/sema/hir.cpp.
+382540 warnings generated.
+[19/29] Processing file /home/debianuser/projects/compiler/src/ssa/ssa.cpp.
+410804 warnings generated.
+[20/29] Processing file /home/debianuser/projects/compiler/src/support/error.cpp.
+422691 warnings generated.
+[21/29] Processing file /home/debianuser/projects/compiler/tests/fuzz/frontend_fuzz_smoke.cpp.
+451419 warnings generated.
+[22/29] Processing file /home/debianuser/projects/compiler/tests/m4/evaluator_driver.cpp.
+472870 warnings generated.
+[23/29] Processing file /home/debianuser/projects/compiler/tests/unit/borrow_test.cpp.
+495548 warnings generated.
+[24/29] Processing file /home/debianuser/projects/compiler/tests/unit/frontend_test.cpp.
+516983 warnings generated.
+[25/29] Processing file /home/debianuser/projects/compiler/tests/unit/ownership_test.cpp.
+538248 warnings generated.
+[26/29] Processing file /home/debianuser/projects/compiler/tests/unit/runtime_link_test.cpp.
+538248 warnings generated.
+[27/29] Processing file /home/debianuser/projects/compiler/tests/unit/sema_test.cpp.
+559848 warnings generated.
+[28/29] Processing file /home/debianuser/projects/compiler/tests/unit/ssa_test.cpp.
+580968 warnings generated.
+[29/29] Processing file /home/debianuser/projects/compiler/tests/unit/support_test.cpp.
+597517 warnings generated.
+Suppressed 597534 warnings (597517 in non-user code, 17 NOLINT).
+Use -header-filter=.* to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.

@@ -140,6 +140,7 @@ target_link_libraries(langc_ssa PUBLIC langc::mir)
 
 add_library(langc_analysis STATIC
     src/analysis/ownership.cpp
+    src/analysis/borrow.cpp
 )
 add_library(langc::analysis ALIAS langc_analysis)
 target_link_libraries(langc_analysis PUBLIC langc::mir)
@@ -232,6 +233,13 @@ if(BUILD_TESTING)
     target_link_libraries(langc_ownership_tests PRIVATE langc::analysis)
     target_compile_options(langc_ownership_tests PRIVATE -UNDEBUG)
     add_test(NAME langc_ownership_tests COMMAND langc_ownership_tests)
+
+    add_executable(langc_borrow_tests
+        tests/unit/borrow_test.cpp
+    )
+    target_link_libraries(langc_borrow_tests PRIVATE langc::analysis)
+    target_compile_options(langc_borrow_tests PRIVATE -UNDEBUG)
+    add_test(NAME langc_borrow_tests COMMAND langc_borrow_tests)
 
     add_executable(langc_evaluator_driver
         tests/m4/evaluator_driver.cpp

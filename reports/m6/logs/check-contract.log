@@ -1,0 +1,2 @@
+$ bash tests/m2/frontend_contract_test.sh build/debug/langc
+M2 contract checks passed
