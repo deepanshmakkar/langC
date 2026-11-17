@@ -1,0 +1,22 @@
+$ env CXX=clang++ cmake --preset asan
+Preset CMake variables:
+
+  CMAKE_BUILD_TYPE="Debug"
+  CMAKE_EXPORT_COMPILE_COMMANDS="ON"
+  LANGC_ENABLE_ASAN="ON"
+
+-- The CXX compiler identification is Clang 19.1.7
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/clang++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- langc 0.1.0
+-- C++ compiler: Clang 19.1.7
+-- Target: x86_64-unknown-linux-gnu
+-- Build ID: b8f431aaf163-dirty
+-- Build type: Debug
+-- ASan: ON; UBSan: OFF
+-- Configuring done (3.4s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/debianuser/projects/compiler/build/asan

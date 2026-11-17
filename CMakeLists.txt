@@ -122,6 +122,7 @@ add_library(langc_sema STATIC
     src/sema/hir.cpp
     src/sema/analyzer.cpp
     src/sema/evaluator.cpp
+    src/sema/generics.cpp
 )
 add_library(langc::sema ALIAS langc_sema)
 target_link_libraries(langc_sema PUBLIC langc::frontend)
@@ -141,6 +142,7 @@ target_link_libraries(langc_ssa PUBLIC langc::mir)
 add_library(langc_analysis STATIC
     src/analysis/ownership.cpp
     src/analysis/borrow.cpp
+    src/analysis/closure.cpp
 )
 add_library(langc::analysis ALIAS langc_analysis)
 target_link_libraries(langc_analysis PUBLIC langc::mir)
@@ -240,6 +242,20 @@ if(BUILD_TESTING)
     target_link_libraries(langc_borrow_tests PRIVATE langc::analysis)
     target_compile_options(langc_borrow_tests PRIVATE -UNDEBUG)
     add_test(NAME langc_borrow_tests COMMAND langc_borrow_tests)
+
+    add_executable(langc_generics_tests
+        tests/unit/generics_test.cpp
+    )
+    target_link_libraries(langc_generics_tests PRIVATE langc::sema)
+    target_compile_options(langc_generics_tests PRIVATE -UNDEBUG)
+    add_test(NAME langc_generics_tests COMMAND langc_generics_tests)
+
+    add_executable(langc_closure_tests
+        tests/unit/closure_test.cpp
+    )
+    target_link_libraries(langc_closure_tests PRIVATE langc::analysis)
+    target_compile_options(langc_closure_tests PRIVATE -UNDEBUG)
+    add_test(NAME langc_closure_tests COMMAND langc_closure_tests)
 
     add_executable(langc_evaluator_driver
         tests/m4/evaluator_driver.cpp

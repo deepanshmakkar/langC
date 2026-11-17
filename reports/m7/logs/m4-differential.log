@@ -1,0 +1,11 @@
+$ bash tests/m4/differential_test.sh build/debug/langc build/debug/langc_evaluator_driver
+PASS bool_if.lang: 7
+PASS divzero.lang: trap
+PASS factorial.lang: 120
+PASS neg_expr.lang: 251
+PASS neg_literal.lang: 251
+PASS neg_local.lang: 251
+PASS overflow.lang: trap
+PASS unary_min_trap.lang: trap
+PASS unit.lang: 0
+M4 differential checks: 9, failures: 0

@@ -1,0 +1,10 @@
+configuration	test_count	ctest_summary
+gcc-debug	18	100% tests passed, 0 tests failed out of 18
+gcc-release	18	100% tests passed, 0 tests failed out of 18
+gcc-asan	18	100% tests passed, 0 tests failed out of 18
+gcc-ubsan	18	100% tests passed, 0 tests failed out of 18
+clang-debug	18	100% tests passed, 0 tests failed out of 18
+clang-release	18	100% tests passed, 0 tests failed out of 18
+clang-asan	18	100% tests passed, 0 tests failed out of 18
+clang-ubsan	18	100% tests passed, 0 tests failed out of 18
+clang-asan-ubsan	18	100% tests passed, 0 tests failed out of 18

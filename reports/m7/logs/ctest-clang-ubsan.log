@@ -1,0 +1,42 @@
+$ ctest --preset ubsan
+Test project /home/debianuser/projects/compiler/build/ubsan
+      Start  1: langc_support_tests
+ 1/18 Test  #1: langc_support_tests ..............   Passed    0.02 sec
+      Start  2: langc_runtime_tests
+ 2/18 Test  #2: langc_runtime_tests ..............   Passed    0.02 sec
+      Start  3: langc_frontend_tests
+ 3/18 Test  #3: langc_frontend_tests .............   Passed    0.03 sec
+      Start  4: langc_frontend_fuzz_smoke
+ 4/18 Test  #4: langc_frontend_fuzz_smoke ........   Passed    0.39 sec
+      Start  5: langc_check_contract
+ 5/18 Test  #5: langc_check_contract .............   Passed   74.34 sec
+      Start  6: langc_m2_golden
+ 6/18 Test  #6: langc_m2_golden ..................   Passed    0.30 sec
+      Start  7: langc_sema_tests
+ 7/18 Test  #7: langc_sema_tests .................   Passed    0.86 sec
+      Start  8: langc_sema_contract
+ 8/18 Test  #8: langc_sema_contract ..............   Passed    1.48 sec
+      Start  9: langc_ssa_tests
+ 9/18 Test  #9: langc_ssa_tests ..................   Passed    0.01 sec
+      Start 10: langc_ownership_tests
+10/18 Test #10: langc_ownership_tests ............   Passed    0.02 sec
+      Start 11: langc_borrow_tests
+11/18 Test #11: langc_borrow_tests ...............   Passed    0.02 sec
+      Start 12: langc_generics_tests
+12/18 Test #12: langc_generics_tests .............   Passed    0.11 sec
+      Start 13: langc_closure_tests
+13/18 Test #13: langc_closure_tests ..............   Passed    0.01 sec
+      Start 14: langc_m4_e2e
+14/18 Test #14: langc_m4_e2e .....................   Passed    6.83 sec
+      Start 15: langc_bridge_contract
+15/18 Test #15: langc_bridge_contract ............   Passed    7.66 sec
+      Start 16: langc_m4_differential
+16/18 Test #16: langc_m4_differential ............   Passed    2.40 sec
+      Start 17: langc_help
+17/18 Test #17: langc_help .......................   Passed    0.01 sec
+      Start 18: langc_version_contract
+18/18 Test #18: langc_version_contract ...........   Passed    0.04 sec
+
+100% tests passed, 0 tests failed out of 18
+
+Total Test time (real) =  94.64 sec
