@@ -1,0 +1,12 @@
+MILESTONE: M8
+VERDICT: PASS
+CRITICAL: 0  MAJOR: 0  MINOR: 0
+FINDINGS: NONE
+EVIDENCE: reports/m8/M8.diff (+ verified sha256 671d7e7e…caa5, base 36e4df34f662), reports/m8/checks.tsv (78 PASS / 0 FAIL), reports/m8/test_counts.tsv (9 configs × 19/19), reports/m8/logs/ctest-*.log, reports/m8/logs/build-gcc-debug.log, independent probes in /home/debianuser/m8r23
+
+Verification summary:
+- **M8-R22-1 resolved.** Same-block hidden `sret`/`environment` use-before-definition now throws `SSA use before definition in block` from both `verify(Function)` and `verify(Program)`; earlier-block/same-block-earlier valid forms pass; phi and terminator uses (still `max` order) pass and normal same-block UBD still fails. Current code at `src/ssa/typed.cpp:1336-1340` (real `order`), `:1766` (`require_operand(extra, block.id, order, true)`). Replacing `order` with `max` reddens the suite (rc 134, SIGABRT); it required `(void)order;` to compile under `-Werror`, and reddens at `sret_use_before_definition` via an unexpected diagnostic rather than no-throw because that fixture uses call type `unit()` with `sret` pointing to `Agg` — still load-bearing, worth tightening if the fixture is ever edited.
+- **M8-R22-2 resolved.** `sret` must be a pointer to the call result type (`src/ssa/typed.cpp:1769-1774`) and the indirect-noreturn callee must be `pointer -> function -> never` (`:865-871`). Deleting either check aborts the suite at `sret_not_a_pointer` / `noreturn_callee_type`. Valid same-block, dominating-block and aggregate-sret `Program` forms pass; wrong pointee/non-pointer and i32-returning callee are rejected.
+- **No collateral validation changes.** The only use of `order` in the opcode loop is the hidden-value check; phi operands and terminators still use `max`, and probes for normal UBD, dominance, phi self-loop and terminator last-def behave as before.
+- **Evidence/scope genuine.** Frozen diff hash matches, checks.tsv is 78/78 PASS, all nine ctest logs show 19/19, and the build log shows `typed.cpp` and `ssa_ir_test.cpp` rebuilt before the binary. No spec/frontend/sema/lexer changes; no new unguarded `function.values[...]` access.
+- Caveat: I did not rerun the full wipe-and-rebuild gate (tens of minutes); I used the saved logs plus independent build/unit/mutation runs. `environment` is still only definition/order/dominance-checked, not pointer-typed — consistent with the round-22 disposition, though FIXES_CODE_ROUND_23.md's blanket “type-checked” wording overstates that one case. No repository files were modified.

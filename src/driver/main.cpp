@@ -7,6 +7,7 @@
 #include "langc/mir/mir.h"
 #include "langc/sema/analyzer.h"
 #include "langc/ssa/ssa.h"
+#include "langc/ssa/typed_ir.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -202,6 +203,8 @@ Compilation compile_file(const std::string& path, const std::string& module_root
         compilation.ssa =
             std::make_unique<langc::ssa::SsaProgram>(langc::ssa::build(*compilation.mir));
         langc::ssa::verify(*compilation.ssa);
+        const langc::typed_ssa::Program typed = langc::typed_ssa::fromSsa(*compilation.ssa);
+        langc::typed_ssa::verify(typed);
     } catch (const std::exception& exception) {
         compilation.internal_error = exception.what();
     }

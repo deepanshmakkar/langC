@@ -1,0 +1,4 @@
+# M8 owner decisions added 2026-11-20
+
+- Pointer provenance/aggregate Copy: root allocation identity + byte offset/range; `ptr.qualify` preserves identity; zero-offset preserves; `field.addr` distinct non-overlapping fields disjoint; `element.addr` constant index with proof; dynamic conservative; aggregate pointer overlaps subobjects; unknown/unsafe provenance assumes aliasing; logical places separate from byte ranges; Copy rules as language spec, mutable fat refs and reference-containing aggregates not Copy; `aggregate.copy` needs Copy source and non-overlap.
+- Debug renaming: debug metadata excluded from `renameValues` and semantic use-def chains. `dbg.declare` uses stable place/storage identity; `dbg.value` stable source identity/location; reconstruct bindings separately after SSA renaming; ambiguous merges mark location unavailable; no dangling debug references.

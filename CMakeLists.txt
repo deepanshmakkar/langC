@@ -135,6 +135,8 @@ target_link_libraries(langc_mir PUBLIC langc::sema)
 
 add_library(langc_ssa STATIC
     src/ssa/ssa.cpp
+    src/ssa/typed.cpp
+    src/ssa/provenance.cpp
 )
 add_library(langc::ssa ALIAS langc_ssa)
 target_link_libraries(langc_ssa PUBLIC langc::mir)
@@ -221,6 +223,16 @@ if(BUILD_TESTING)
         COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m3/semantic_contract_test.sh"
                 "$<TARGET_FILE:langc>"
     )
+
+    add_executable(langc_ssa_ir_tests
+        tests/unit/ssa_ir_test.cpp)
+    target_link_libraries(langc_ssa_ir_tests PRIVATE langc::ssa)
+    target_compile_options(langc_ssa_ir_tests PRIVATE -UNDEBUG)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        # GCC 14 -O3 reports a false array-bounds in inlined std::vector copies here.
+        target_compile_options(langc_ssa_ir_tests PRIVATE -Wno-error=array-bounds)
+    endif()
+    add_test(NAME langc_ssa_ir_tests COMMAND langc_ssa_ir_tests)
 
     add_executable(langc_ssa_tests
         tests/unit/ssa_test.cpp
