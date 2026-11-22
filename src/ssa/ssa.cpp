@@ -255,6 +255,21 @@ void verify(const SsaProgram& program) {
             definitions[parameter].order = 0;
         }
 
+        // Block ids are index keys for every later table, so validate them before indexing.
+        std::vector<bool> seen_block_id(function.blocks.size(), false);
+        for (const SsaBlock& block : function.blocks) {
+            if (block.id >= function.blocks.size()) {
+                throw std::runtime_error("SSA block id out of range");
+            }
+            if (seen_block_id[block.id]) {
+                throw std::runtime_error("SSA duplicate block id");
+            }
+            if (block.id != static_cast<std::uint32_t>(&block - function.blocks.data())) {
+                throw std::runtime_error("SSA block id must match its position");
+            }
+            seen_block_id[block.id] = true;
+        }
+
         std::vector<std::vector<std::uint32_t>> predecessors(function.blocks.size());
         for (const SsaBlock& block : function.blocks) {
             for (const std::uint32_t next : successors(block)) {
@@ -299,27 +314,56 @@ void verify(const SsaProgram& program) {
         };
 
         for (const SsaBlock& block : function.blocks) {
+            {
+                // The cache is authoritative when maintained, and must match the real edges.
+                std::vector<std::uint32_t> cached = block.predecessors;
+                std::vector<std::uint32_t> computed = predecessors[block.id];
+                std::sort(cached.begin(), cached.end());
+                std::sort(computed.begin(), computed.end());
+                if (cached != computed) {
+                    throw std::runtime_error("SSA stale predecessor list");
+                }
+            }
             for (const SsaPhi& phi : block.phis) {
                 if (phi.type != sema::TypeKind::I32 && phi.type != sema::TypeKind::Bool) {
                     throw std::runtime_error("SSA phi has invalid type");
                 }
                 define(phi.dest, block.id, 0, phi.type);
-                if (phi.incoming.size() != block.predecessors.size()) {
+                if (phi.incoming.size() != predecessors[block.id].size()) {
                     throw std::runtime_error("SSA phi predecessor count mismatch");
                 }
                 for (const auto& [predecessor, value] : phi.incoming) {
                     if (type_of(value) != phi.type) {
                         throw std::runtime_error("SSA phi incoming type mismatch");
                     }
-                    if (std::find(block.predecessors.begin(), block.predecessors.end(),
-                                  predecessor) == block.predecessors.end()) {
+                    if (std::find(predecessors[block.id].begin(), predecessors[block.id].end(),
+                                  predecessor) == predecessors[block.id].end()) {
                         throw std::runtime_error("SSA phi has non-predecessor");
+                    }
+                }
+                for (std::size_t left = 0; left < phi.incoming.size(); ++left) {
+                    for (std::size_t right = left + 1; right < phi.incoming.size(); ++right) {
+                        if (phi.incoming[left].first == phi.incoming[right].first) {
+                            throw std::runtime_error("SSA phi has duplicate predecessor");
+                        }
                     }
                 }
             }
             for (std::size_t instruction_index = 0; instruction_index < block.instructions.size();
                  ++instruction_index) {
                 const SsaInst& inst = block.instructions[instruction_index];
+                // Value-producing instructions must define their result; resultless ones would
+                // otherwise be deleted by DCE while their operands stay live.
+                if (inst.dest == kNoValue &&
+                    (inst.kind == SsaInst::Kind::ConstInt ||
+                     inst.kind == SsaInst::Kind::ConstBool || inst.kind == SsaInst::Kind::Unary ||
+                     inst.kind == SsaInst::Kind::Binary || inst.kind == SsaInst::Kind::Cast)) {
+                    throw std::runtime_error("SSA value-producing instruction requires a result");
+                }
+                if (inst.kind == SsaInst::Kind::Call && inst.dest != kNoValue &&
+                    inst.type == sema::TypeKind::Unit) {
+                    throw std::runtime_error("SSA unit-typed call cannot produce a value");
+                }
                 if (inst.dest != kNoValue) {
                     define(inst.dest, block.id, instruction_index + 1, inst.type);
                 }
@@ -487,6 +531,9 @@ void verify(const SsaProgram& program) {
                                 std::numeric_limits<std::size_t>::max(), reachable_block);
                 if (type_of(terminator.condition) != sema::TypeKind::Bool) {
                     throw std::runtime_error("SSA branch condition is not bool");
+                }
+                if (terminator.true_target == terminator.false_target) {
+                    throw std::runtime_error("SSA branch arms must have distinct targets");
                 }
             }
         }

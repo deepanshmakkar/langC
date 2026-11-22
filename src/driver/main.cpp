@@ -6,6 +6,7 @@
 #include "langc/llvm/llvm_ir.h"
 #include "langc/mir/mir.h"
 #include "langc/sema/analyzer.h"
+#include "langc/ssa/opt.h"
 #include "langc/ssa/ssa.h"
 #include "langc/ssa/typed_ir.h"
 
@@ -81,6 +82,8 @@ struct Options {
     bool json = false;
     long timeout_seconds = 0;
     std::string module_root;
+    langc::ssa::opt::Level opt_level = langc::ssa::opt::Level::O0;
+    bool dump_passes = false;
 };
 
 void print_version() {
@@ -96,6 +99,8 @@ void print_help() {
               << "  check <file> [--diagnostic-format=human|json]\n"
               << "  build <file> [-o PATH] [--emit=exe|llvm-ir] [--backend=llvm]\n"
               << "  run <file> [--timeout=SECONDS] [--diagnostic-format=human|json]\n"
+              << "  --opt=O0|O1  optimization level for check/build/run (default O0)\n"
+              << "  --dump-passes  print verified IR after every optimization stage\n"
               << "  --module-root=<dir>  resolve non-bundled module imports under <dir>\n"
               << "  version, --version\n"
               << "  --help, -h\n";
@@ -130,7 +135,8 @@ void print_diagnostics(const Compilation& compilation,
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-Compilation compile_file(const std::string& path, const std::string& module_root) {
+Compilation compile_file(const std::string& path, const std::string& module_root,
+                         const Options& options) {
     Compilation compilation;
     const std::optional<std::string> root =
         module_root.empty() ? std::nullopt : std::optional<std::string>(module_root);
@@ -203,6 +209,11 @@ Compilation compile_file(const std::string& path, const std::string& module_root
         compilation.ssa =
             std::make_unique<langc::ssa::SsaProgram>(langc::ssa::build(*compilation.mir));
         langc::ssa::verify(*compilation.ssa);
+        langc::ssa::opt::Options optimize_options;
+        optimize_options.level = options.opt_level;
+        optimize_options.dump_passes = options.dump_passes;
+        optimize_options.dump = &std::cerr;
+        langc::ssa::opt::optimize(*compilation.ssa, optimize_options);
         const langc::typed_ssa::Program typed = langc::typed_ssa::fromSsa(*compilation.ssa);
         langc::typed_ssa::verify(typed);
     } catch (const std::exception& exception) {
@@ -456,7 +467,7 @@ int run_child(const fs::path& executable, const long timeout_seconds, const bool
 }
 
 int check_command(const Options& options) {
-    const Compilation compilation = compile_file(options.path, options.module_root);
+    const Compilation compilation = compile_file(options.path, options.module_root, options);
     if (!compilation.frontend.io_error.empty()) {
         std::cerr << "langc: " << compilation.frontend.io_error << '\n';
         return 2;
@@ -480,7 +491,7 @@ int check_command(const Options& options) {
 }
 
 int build_command(const Options& options) {
-    const Compilation compilation = compile_file(options.path, options.module_root);
+    const Compilation compilation = compile_file(options.path, options.module_root, options);
     if (!compilation.frontend.io_error.empty()) {
         std::cerr << "langc: " << compilation.frontend.io_error << '\n';
         return 2;
@@ -528,7 +539,7 @@ int build_command(const Options& options) {
 }
 
 int run_command(const Options& options) {
-    const Compilation compilation = compile_file(options.path, options.module_root);
+    const Compilation compilation = compile_file(options.path, options.module_root, options);
     if (!compilation.frontend.io_error.empty()) {
         std::cerr << "langc: " << compilation.frontend.io_error << '\n';
         return 2;
@@ -661,6 +672,23 @@ int parse_options(const int argc, char* argv[], Options& options) {
                 std::cerr << "langc: unsupported backend `" << backend << "`\n";
                 return 2;
             }
+            continue;
+        }
+        constexpr std::string_view opt_prefix = "--opt=";
+        if (argument.substr(0, opt_prefix.size()) == opt_prefix) {
+            const std::string_view level = argument.substr(opt_prefix.size());
+            if (level == "O0") {
+                options.opt_level = langc::ssa::opt::Level::O0;
+            } else if (level == "O1") {
+                options.opt_level = langc::ssa::opt::Level::O1;
+            } else {
+                std::cerr << "langc: `--opt` must be O0 or O1\n";
+                return 2;
+            }
+            continue;
+        }
+        if (argument == "--dump-passes") {
+            options.dump_passes = true;
             continue;
         }
         constexpr std::string_view timeout_prefix = "--timeout=";

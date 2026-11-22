@@ -136,6 +136,7 @@ target_link_libraries(langc_mir PUBLIC langc::sema)
 add_library(langc_ssa STATIC
     src/ssa/ssa.cpp
     src/ssa/typed.cpp
+    src/ssa/opt.cpp
     src/ssa/provenance.cpp
 )
 add_library(langc::ssa ALIAS langc_ssa)
@@ -233,6 +234,12 @@ if(BUILD_TESTING)
         target_compile_options(langc_ssa_ir_tests PRIVATE -Wno-error=array-bounds)
     endif()
     add_test(NAME langc_ssa_ir_tests COMMAND langc_ssa_ir_tests)
+
+    add_executable(langc_ssa_opt_tests
+        tests/unit/ssa_opt_test.cpp)
+    target_link_libraries(langc_ssa_opt_tests PRIVATE langc::ssa)
+    target_compile_options(langc_ssa_opt_tests PRIVATE -UNDEBUG)
+    add_test(NAME langc_ssa_opt_tests COMMAND langc_ssa_opt_tests)
 
     add_executable(langc_ssa_tests
         tests/unit/ssa_test.cpp

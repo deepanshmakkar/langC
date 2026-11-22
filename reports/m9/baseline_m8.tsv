@@ -1,0 +1,10 @@
+program	compile_ms	ir_bytes	bin_bytes	run_ms	run_status
+bool_if	253	531	15904	2	7
+divzero	280	429	16232	14	132
+factorial	245	824	16264	5	120
+neg_expr	197	473	16232	2	251
+neg_literal	188	399	16232	3	251
+neg_local	183	399	16232	2	251
+overflow	180	438	16232	23	132
+unary_min_trap	191	409	16232	16	132
+unit	279	332	15904	3	0

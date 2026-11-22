@@ -1,0 +1,10 @@
+fn dup(x: i32) -> i32 {
+    let a: i32 = x + 1;
+    let b: i32 = x + 1;
+    let c: i32 = x + 1;
+    a + b + c
+}
+
+fn main() -> i32 {
+    dup(2)
+}
