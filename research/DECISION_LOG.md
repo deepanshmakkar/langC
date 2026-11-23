@@ -74,3 +74,21 @@ before the typed projection (`src/driver/main.cpp`).
 - Alternatives rejected: edge-tracked SCCP now (sound but larger change; precision-only gain, no current workload exposes it); optimizing the typed verification model (no lowering; D04).
 - Strongest counterargument: without edge tracking SCCP leaves branches that an executable-edge lattice would fold, so the pass is weaker than spec §9.1 sketches; recorded as a limit, testable by `testSccpKeepsEdgelessComparisonBranch`.
 - Evidence: reports/m9/REVIEW_CODE_ROUND_8.md, reports/m9/checks.tsv (92 PASS), reports/m9/test_counts.tsv (9x20), reports/m9/opt_vs_baseline.tsv; commit follows this entry.
+
+## D06 — M10a: optimizer extensions at the project-SSA boundary; M10b deferred (2026-11-22)
+
+- Context: owner decision (2026-11-22) approved M10a and deferred M10b (stack-slot promotion, SROA, alias analysis, memory optimizations) pending a separate IR-substrate expansion.
+- Decision: extend the emitted project SSA optimizer with post-dominators, natural-loop analysis, preheader canonicalization, conservative pure/non-trapping LICM, bounded induction-variable simplification, strength reduction, ADCE, call-graph-based budgeted inlining and executable-edge-tracked SCCP; add an O2 pipeline while O1 keeps the accepted M9 stage list unchanged.
+- Rationale: the projected typed IR is verification-only (D01/D04) and has no lowering, so all optimization must target the IR the backend consumes; the M9 SCCP limitation (value-only lattice, no executable-edge tracking) was explicitly assigned to M10a and is now fixed with a monotone edge lattice.
+- Inlining budget: general inlining requires at least two call sites (duplication must amortize); a single-call, single-block, phi-free wrapper is spliced in place at a tail call, which avoids a continuation block and result phi.
+- Alternatives rejected: inline regardless of call-site count (measured IR growth on `double_neg`/`dup_expr` with no backend or runtime benefit at this stage); expanding the IR for memory passes inside M10a (deferred to M10b by owner decision).
+- Strongest counterargument: with no register allocator or LLVM-side inlining disabled, inlining cannot show a runtime win here; the honest evidence is IR-shape and trap/status equivalence, not speed. Recorded as a limit in `reports/m10/M10_IMPLEMENTATION.md`.
+- Evidence: reports/m10/M10_IMPLEMENTATION.md, reports/m10/TRACEABILITY.md, reports/m10/checks.tsv, reports/m10/test_counts.tsv, reports/m10/opt_vs_baseline.tsv, reports/m10/baseline_476198c.tsv, reports/m10/mutations.sh.
+
+## D07 — M10a accepted (2026-11-23)
+
+- Decision: accept M10a as delivered — the O2 pipeline over the emitted project SSA (SCCP with executable-edge tracking, loop canonicalization, pure non-trapping LICM, IV simplification, strength reduction, ADCE, budgeted inlining) with the gate and independent review recorded.
+- Scope boundary: M10b (stack-slot promotion, SROA, alias analysis, memory optimizations) stays deferred; it needs a separately authorized IR-substrate expansion (no slots, loads/stores, aggregates, array extents or alias metadata exist in the optimized IR — `reports/m10/TRACEABILITY.md`).
+- Evidence: `reports/m10/REVIEW_CODE_ROUND_9.md` (PASS, no findings), 95-check gate, 20 mutants, 16-workload O0/O1/O2 differential, IR/executable measurements against the 476198c baseline.
+- Residual limits, recorded rather than waived: no runtime or binary-size benefit is claimed at `clang++ -O0`; inlining grows project IR on two workloads; loop and inlining evidence is IR-level (the source corpus has no loop syntax); SCCP keeps both arms marked when a condition becomes constant only after the first scan.
+- Rejected alternatives: (a) claiming a performance win from IR-size reductions alone — the backend is `-O0` and the corpus is start-up dominated; (b) folding the deferred memory passes into M10a — they require IR capabilities that M10a was explicitly barred from adding.

@@ -99,7 +99,7 @@ void print_help() {
               << "  check <file> [--diagnostic-format=human|json]\n"
               << "  build <file> [-o PATH] [--emit=exe|llvm-ir] [--backend=llvm]\n"
               << "  run <file> [--timeout=SECONDS] [--diagnostic-format=human|json]\n"
-              << "  --opt=O0|O1  optimization level for check/build/run (default O0)\n"
+              << "  --opt=O0|O1|O2  optimization level for check/build/run (default O0)\n"
               << "  --dump-passes  print verified IR after every optimization stage\n"
               << "  --module-root=<dir>  resolve non-bundled module imports under <dir>\n"
               << "  version, --version\n"
@@ -681,8 +681,10 @@ int parse_options(const int argc, char* argv[], Options& options) {
                 options.opt_level = langc::ssa::opt::Level::O0;
             } else if (level == "O1") {
                 options.opt_level = langc::ssa::opt::Level::O1;
+            } else if (level == "O2") {
+                options.opt_level = langc::ssa::opt::Level::O2;
             } else {
-                std::cerr << "langc: `--opt` must be O0 or O1\n";
+                std::cerr << "langc: `--opt` must be O0, O1 or O2\n";
                 return 2;
             }
             continue;

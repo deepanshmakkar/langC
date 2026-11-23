@@ -1,0 +1,12 @@
+fn f(x: i32) -> i32 {
+    x + 1
+}
+
+fn g(p: i32) -> i32 {
+    let x = if p > 0 { f(1) } else { 3 };
+    x
+}
+
+fn main() -> i32 {
+    g(1)
+}

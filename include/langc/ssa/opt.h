@@ -9,7 +9,7 @@
 
 namespace langc::ssa::opt {
 
-enum class Level : std::uint8_t { O0, O1 };
+enum class Level : std::uint8_t { O0, O1, O2 };
 
 // Declared contract of one pipeline stage (spec 03 §8).
 struct PassContract {

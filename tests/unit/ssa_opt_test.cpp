@@ -226,7 +226,7 @@ void testContractsDeclared() {
         assert(!contract.argument.empty());
         assert(!contract.tests.empty());
     }
-    assert(opt::contracts().size() == 8);
+    assert(opt::contracts().size() == 14);
     // Every declared unit test must exist here; a stale name is a contract violation.
     static const std::set<std::string> existing = {"testConstantFoldKeepsTraps",
                                                    "testContractsDeclared",
@@ -246,8 +246,14 @@ void testContractsDeclared() {
                                                    "testRandomizedIrInvariants",
                                                    "testSccpFoldsBranchAndBlocks",
                                                    "testSccpFoldsEqualArmPhi",
-                                                   "testSccpKeepsEdgelessComparisonBranch",
-                                                   "testVerifierRejectsBrokenIr"};
+                                                   "testSccpUsesExecutableEdges",
+                                                   "testVerifierRejectsBrokenIr",
+                                                   "testLoopAnalysisPreheader",
+                                                   "testLicmHoistsInvariantCast",
+                                                   "testIvSimplifiesBoundedComparison",
+                                                   "testStrengthReductionAccumulates",
+                                                   "testAdceRemovesDeadDiamond",
+                                                   "testInliningClonesCall"};
     for (const opt::PassContract& contract : opt::contracts()) {
         std::size_t start = 0;
         while (start < contract.tests.size()) {
@@ -773,11 +779,10 @@ void testSccpFoldsEqualArmPhi() {
     assert(!dead_arm_value);
 }
 
-void testSccpKeepsEdgelessComparisonBranch() {
-    // Pins the documented precision limit: value-only SCCP loses the edge information that
-    // would prove the comparison constant, so the final branch survives. If SCCP is changed to
-    // executable-edge tracking, this branch folds and the assertion fails.
-    SsaFunction fn = function("sccp_precision_limit", {0}, TypeKind::I32, 6);
+void testSccpUsesExecutableEdges() {
+    // Executable-edge tracking proves the comparison constant: the Less guard only marks the
+    // taken arm executable, so the merge phi is the single constant 1 and the final branch folds.
+    SsaFunction fn = function("sccp_edges", {0}, TypeKind::I32, 6);
     fn.blocks[0].instructions.push_back(constInt(1, 3));
     fn.blocks[0].instructions.push_back(constInt(2, 4));
     fn.blocks[0].instructions.push_back(binary(3, HirExpr::BinaryOp::Less, 1, 2, TypeKind::Bool));
@@ -804,11 +809,17 @@ void testSccpKeepsEdgelessComparisonBranch() {
     opt::optimize(program, {opt::Level::O1, true, false, nullptr});
     verifyOk(program);
     const SsaFunction& optimized = program.functions[0];
-    const bool branch_alive =
-        std::any_of(optimized.blocks.begin(), optimized.blocks.end(), [](const SsaBlock& block) {
-            return block.terminator.kind == SsaTerminator::Kind::Branch;
-        });
-    assert(branch_alive);
+    for (const SsaBlock& block : optimized.blocks) {
+        assert(block.terminator.kind != SsaTerminator::Kind::Branch);
+    }
+    bool returns_ten = false;
+    for (const SsaBlock& block : optimized.blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            returns_ten =
+                returns_ten || (inst.kind == SsaInst::Kind::ConstInt && inst.integer == 10);
+        }
+    }
+    assert(returns_ten);
 }
 
 void testInstructionCombineIdentities() {
@@ -966,7 +977,7 @@ void testDumpAndStats() {
     }
     assert(identities.size() == report.passes.size());
     const std::string text = dump.str();
-    assert(text.find(";; after sccp (m9.sccp.1)") != std::string::npos);
+    assert(text.find(";; after sccp (m10.sccp.2)") != std::string::npos);
     assert(text.find("fn dump") != std::string::npos);
 }
 
@@ -1005,6 +1016,665 @@ void testPrinterFormat() {
 
 } // namespace
 
+bool isComparisonOp(const HirExpr::BinaryOp op) {
+    return op == HirExpr::BinaryOp::Less || op == HirExpr::BinaryOp::LessEqual ||
+           op == HirExpr::BinaryOp::Greater || op == HirExpr::BinaryOp::GreaterEqual ||
+           op == HirExpr::BinaryOp::Equal || op == HirExpr::BinaryOp::NotEqual;
+}
+
+std::size_t successorCount(const SsaFunction& fn, const std::uint32_t block) {
+    const SsaTerminator& terminator = fn.blocks[block].terminator;
+    switch (terminator.kind) {
+    case SsaTerminator::Kind::Jump:
+        return 1;
+    case SsaTerminator::Kind::Branch:
+        return 2;
+    default:
+        return 0;
+    }
+}
+
+void testLoopAnalysisPreheader() {
+    // b0 branches into the header and into the latch, so the edge b0 -> header is critical and
+    // loop canonicalization must give the header a dedicated preheader.
+    SsaFunction fn = function("preheader_loop", {0, 1, 2}, TypeKind::I32, 4);
+    fn.blocks[0].instructions.push_back(constInt(5, 0));
+    fn.blocks[0].instructions.push_back(constInt(10, 1));
+    fn.blocks[0].instructions.push_back(binary(3, HirExpr::BinaryOp::Less, 0, 10, TypeKind::Bool));
+    // The header is only entered from b0, but b0 also branches to the exit, so the
+    // b0 -> header edge is critical and needs a preheader. The latch is reachable only
+    // through the header, which keeps the phi value dominated on every path.
+    branch(fn, 0, 3, 2, 3);
+    fn.blocks[1].instructions.push_back(constInt(8, 1));
+    fn.blocks[1].instructions.push_back(binary(6, HirExpr::BinaryOp::Add, 4, 8, TypeKind::I32));
+    branch(fn, 1, 2, 2, 3);
+    SsaPhi phi;
+    phi.dest = 4;
+    phi.type = TypeKind::I32;
+    phi.incoming = {{0, 5}, {1, 6}};
+    fn.blocks[2].phis.push_back(phi);
+    fn.blocks[2].instructions.push_back(binary(7, HirExpr::BinaryOp::Less, 4, 1, TypeKind::Bool));
+    branch(fn, 2, 7, 1, 3);
+    fn.blocks[3].instructions.push_back(constInt(9, 0));
+    ret(fn, 3, true, 9);
+    finish(fn, 11, {{2, TypeKind::Bool}, {3, TypeKind::Bool}, {7, TypeKind::Bool}});
+    SsaProgram program = programOf(fn);
+    verifyOk(program);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    const SsaFunction& optimized = program.functions[0];
+    std::uint32_t header = kNoValue;
+    for (const SsaBlock& block : optimized.blocks) {
+        if (!block.phis.empty()) {
+            header = block.id;
+        }
+    }
+    assert(header != kNoValue);
+    bool dedicated = false;
+    for (const std::uint32_t predecessor : optimized.blocks[header].predecessors) {
+        if (successorCount(optimized, predecessor) == 1) {
+            dedicated = true;
+        }
+    }
+    assert(dedicated);
+}
+
+void testLicmHoistsInvariantCast() {
+    SsaFunction fn = function("licm_loop", {0}, TypeKind::I32, 4);
+    fn.blocks[0].instructions.push_back(constInt(3, 0));
+    fn.blocks[0].instructions.push_back(constInt(4, 1));
+    fn.blocks[0].instructions.push_back(constInt(6, 3));
+    jump(fn, 0, 1);
+    SsaPhi phi;
+    phi.dest = 2;
+    phi.type = TypeKind::I32;
+    phi.incoming = {{0, 3}, {2, 4}};
+    fn.blocks[1].phis.push_back(phi);
+    fn.blocks[1].instructions.push_back(binary(5, HirExpr::BinaryOp::Less, 2, 6, TypeKind::Bool));
+    branch(fn, 1, 5, 2, 3);
+    fn.blocks[2].instructions.push_back(cast(7, 0, TypeKind::I32, TypeKind::Bool));
+    branch(fn, 2, 7, 1, 3);
+    fn.blocks[3].instructions.push_back(constInt(8, 0));
+    ret(fn, 3, true, 8);
+    finish(fn, 9, {{5, TypeKind::Bool}, {7, TypeKind::Bool}});
+    SsaProgram program = programOf(fn);
+    verifyOk(program);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    const SsaFunction& optimized = program.functions[0];
+    std::uint32_t header = kNoValue;
+    for (const SsaBlock& block : optimized.blocks) {
+        if (!block.phis.empty()) {
+            header = block.id;
+        }
+    }
+    assert(header != kNoValue);
+    // The cast must sit in the loop preheader: a block that jumps straight to the header.
+    bool cast_in_preheader = false;
+    for (const SsaBlock& block : optimized.blocks) {
+        if (block.terminator.kind != SsaTerminator::Kind::Jump ||
+            block.terminator.target != header) {
+            continue;
+        }
+        for (const SsaInst& inst : block.instructions) {
+            cast_in_preheader = cast_in_preheader || inst.kind == SsaInst::Kind::Cast;
+        }
+    }
+    assert(cast_in_preheader);
+}
+
+void testIvSimplifiesBoundedComparison() {
+    SsaFunction fn = function("iv_fold", {0}, TypeKind::I32, 4);
+    fn.blocks[0].instructions.push_back(constInt(5, 0));
+    fn.blocks[0].instructions.push_back(constInt(6, 1));
+    fn.blocks[0].instructions.push_back(constInt(8, 3));
+    jump(fn, 0, 1);
+    SsaPhi phi;
+    phi.dest = 2;
+    phi.type = TypeKind::I32;
+    phi.incoming = {{0, 5}, {2, 4}};
+    fn.blocks[1].phis.push_back(phi);
+    fn.blocks[1].instructions.push_back(binary(7, HirExpr::BinaryOp::Less, 2, 8, TypeKind::Bool));
+    branch(fn, 1, 7, 2, 3);
+    fn.blocks[2].instructions.push_back(binary(4, HirExpr::BinaryOp::Add, 2, 6, TypeKind::I32));
+    fn.blocks[2].instructions.push_back(constInt(10, 100));
+    fn.blocks[2].instructions.push_back(binary(9, HirExpr::BinaryOp::Less, 2, 10, TypeKind::Bool));
+    branch(fn, 2, 9, 1, 3);
+    fn.blocks[3].instructions.push_back(constInt(11, 0));
+    ret(fn, 3, true, 11);
+    finish(fn, 12, {{7, TypeKind::Bool}, {9, TypeKind::Bool}});
+    SsaProgram program = programOf(fn);
+    verifyOk(program);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    const SsaFunction& optimized = program.functions[0];
+    std::uint32_t guard = kNoValue;
+    for (const SsaBlock& block : optimized.blocks) {
+        if (block.terminator.kind == SsaTerminator::Kind::Branch) {
+            guard = block.terminator.condition;
+        }
+    }
+    std::size_t comparisons = 0;
+    for (const SsaBlock& block : optimized.blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            if (inst.kind == SsaInst::Kind::Binary && isComparisonOp(inst.binary_op) &&
+                inst.dest != guard) {
+                ++comparisons;
+            }
+        }
+    }
+    assert(comparisons == 0);
+}
+
+void testStrengthReductionAccumulates() {
+    SsaFunction fn = function("iv_mul", {0}, TypeKind::I32, 4);
+    fn.blocks[0].instructions.push_back(constInt(5, 0));
+    fn.blocks[0].instructions.push_back(constInt(6, 1));
+    fn.blocks[0].instructions.push_back(constInt(8, 3));
+    jump(fn, 0, 1);
+    SsaPhi phi;
+    phi.dest = 2;
+    phi.type = TypeKind::I32;
+    phi.incoming = {{0, 5}, {2, 4}};
+    fn.blocks[1].phis.push_back(phi);
+    fn.blocks[1].instructions.push_back(binary(7, HirExpr::BinaryOp::Less, 2, 8, TypeKind::Bool));
+    branch(fn, 1, 7, 2, 3);
+    fn.blocks[2].instructions.push_back(binary(4, HirExpr::BinaryOp::Add, 2, 6, TypeKind::I32));
+    fn.blocks[2].instructions.push_back(constInt(9, 3));
+    fn.blocks[2].instructions.push_back(
+        binary(10, HirExpr::BinaryOp::Multiply, 2, 9, TypeKind::I32));
+    fn.blocks[2].instructions.push_back(constInt(12, 100));
+    fn.blocks[2].instructions.push_back(
+        binary(11, HirExpr::BinaryOp::Less, 10, 12, TypeKind::Bool));
+    branch(fn, 2, 11, 1, 3);
+    fn.blocks[3].instructions.push_back(constInt(13, 0));
+    ret(fn, 3, true, 13);
+    finish(fn, 14, {{7, TypeKind::Bool}, {11, TypeKind::Bool}});
+    SsaProgram program = programOf(fn);
+    verifyOk(program);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    const SsaFunction& optimized = program.functions[0];
+    for (const SsaBlock& block : optimized.blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            assert(!(inst.kind == SsaInst::Kind::Binary &&
+                     inst.binary_op == HirExpr::BinaryOp::Multiply));
+        }
+    }
+}
+
+void testStrengthReduceSkipsSelfLoopHeader() {
+    // The header of a self-loop runs once more than the proven range, so the accumulator add
+    // would trap on the guard-failing iteration; the multiply must stay.
+    SsaFunction fn = function("sr_self_loop", {0}, TypeKind::I32, 3);
+    fn.blocks[0].instructions.push_back(constInt(5, 0));
+    fn.blocks[0].instructions.push_back(constInt(6, 1));
+    fn.blocks[0].instructions.push_back(constInt(7, 1000000000));
+    fn.blocks[0].instructions.push_back(constInt(8, 2));
+    jump(fn, 0, 1);
+    SsaPhi phi;
+    phi.dest = 1;
+    phi.type = TypeKind::I32;
+    phi.incoming = {{0, 5}, {1, 2}};
+    fn.blocks[1].phis.push_back(phi);
+    fn.blocks[1].instructions.push_back(binary(2, HirExpr::BinaryOp::Add, 1, 6, TypeKind::I32));
+    fn.blocks[1].instructions.push_back(
+        binary(3, HirExpr::BinaryOp::Multiply, 1, 7, TypeKind::I32));
+    fn.blocks[1].instructions.push_back(binary(4, HirExpr::BinaryOp::Less, 1, 8, TypeKind::Bool));
+    branch(fn, 1, 4, 1, 2);
+    ret(fn, 2, true, 3);
+    finish(fn, 9, {{4, TypeKind::Bool}});
+    SsaProgram program = programOf(fn);
+    verifyOk(program);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    bool multiply_left = false;
+    for (const SsaBlock& block : program.functions[0].blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            multiply_left = multiply_left || (inst.kind == SsaInst::Kind::Binary &&
+                                              inst.binary_op == HirExpr::BinaryOp::Multiply);
+        }
+    }
+    assert(multiply_left);
+}
+
+void testInlineSkipsDuplicateNames() {
+    // Two functions with the same name: verification resolves the first, so inlining by name
+    // could splice the wrong body. The optimizer must decline.
+    SsaFunction first = function("f", {0}, TypeKind::I32, 1);
+    first.blocks[0].instructions.push_back(constInt(2, 1));
+    first.blocks[0].instructions.push_back(binary(3, HirExpr::BinaryOp::Add, 0, 2, TypeKind::I32));
+    ret(first, 0, true, 3);
+    finish(first, 4);
+    SsaFunction second = function("f", {0}, TypeKind::I32, 1);
+    second.blocks[0].instructions.push_back(constInt(2, 2));
+    second.blocks[0].instructions.push_back(
+        binary(3, HirExpr::BinaryOp::Multiply, 0, 2, TypeKind::I32));
+    ret(second, 0, true, 3);
+    finish(second, 4);
+    SsaFunction caller = function("dup_caller", {0}, TypeKind::I32, 1);
+    caller.blocks[0].instructions.push_back(constInt(2, 3));
+    caller.blocks[0].instructions.push_back(call(1, "f", {2}));
+    ret(caller, 0, true, 1);
+    finish(caller, 3);
+    SsaProgram program;
+    program.functions.push_back(caller);
+    program.functions.push_back(first);
+    program.functions.push_back(second);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    bool call_left = false;
+    for (const SsaBlock& block : program.functions[0].blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            call_left = call_left || (inst.kind == SsaInst::Kind::Call && inst.callee == "f");
+        }
+    }
+    assert(call_left);
+}
+
+void testInlineSkipsEntryPhi() {
+    // A phi in the callee entry would need a value for the split edge; the call must stay.
+    SsaFunction callee = function("spin_phi", {0}, TypeKind::Unit, 1);
+    SsaPhi phi;
+    phi.dest = 2;
+    phi.type = TypeKind::I32;
+    phi.incoming = {{0, 0}};
+    callee.blocks[0].phis.push_back(phi);
+    callee.blocks[0].instructions.push_back(constInt(3, 7));
+    jump(callee, 0, 0);
+    finish(callee, 4);
+    SsaFunction caller = function("calls_spin_phi", {0}, TypeKind::Unit, 1);
+    caller.blocks[0].instructions.push_back(constInt(3, 1));
+    caller.blocks[0].instructions.push_back(call(kNoValue, "spin_phi", {3}));
+    caller.blocks[0].instructions.push_back(call(kNoValue, "spin_phi", {3}));
+    ret(caller, 0, false);
+    finish(caller, 4);
+    SsaProgram program;
+    program.functions.push_back(caller);
+    program.functions.push_back(callee);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    bool call_left = false;
+    for (const SsaBlock& block : program.functions[0].blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            call_left =
+                call_left || (inst.kind == SsaInst::Kind::Call && inst.callee == "spin_phi");
+        }
+    }
+    assert(call_left);
+}
+
+void testLoopWithMultipleOutsideSkipped() {
+    // Two blocks enter the header from outside: no preheader can be inserted, and the loop
+    // must keep both outside predecessors.
+    SsaFunction fn = function("multi_outside", {0}, TypeKind::I32, 6);
+    fn.blocks[0].instructions.push_back(constInt(5, 0));
+    fn.blocks[0].instructions.push_back(constInt(6, 1));
+    fn.blocks[0].instructions.push_back(constInt(7, 0));
+    fn.blocks[0].instructions.push_back(constInt(8, 10));
+    branch(fn, 0, 0, 1, 2);
+    jump(fn, 1, 3);
+    jump(fn, 2, 3);
+    SsaPhi phi;
+    phi.dest = 4;
+    phi.type = TypeKind::I32;
+    phi.incoming = {{1, 5}, {2, 6}, {4, 9}};
+    fn.blocks[3].phis.push_back(phi);
+    fn.blocks[3].instructions.push_back(binary(10, HirExpr::BinaryOp::Less, 4, 8, TypeKind::Bool));
+    branch(fn, 3, 10, 4, 5);
+    fn.blocks[4].instructions.push_back(binary(9, HirExpr::BinaryOp::Add, 4, 6, TypeKind::I32));
+    jump(fn, 4, 3);
+    ret(fn, 5, true, 4);
+    finish(fn, 11, {{0, TypeKind::Bool}, {10, TypeKind::Bool}});
+    SsaProgram program = programOf(fn);
+    verifyOk(program);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    std::size_t outside = 0;
+    for (const SsaBlock& block : program.functions[0].blocks) {
+        for (const auto& incoming : block.phis.empty()
+                                        ? std::vector<std::pair<std::uint32_t, std::uint32_t>>{}
+                                        : block.phis[0].incoming) {
+            if (incoming.first == 1 || incoming.first == 2) {
+                ++outside;
+            }
+        }
+    }
+    assert(outside == 2);
+}
+
+void testAdceRemovesDeadDiamond() {
+    SsaFunction fn = function("dead_diamond", {0}, TypeKind::I32, 4);
+    fn.blocks[0].terminator.kind = SsaTerminator::Kind::Branch;
+    fn.blocks[0].terminator.condition = 0;
+    fn.blocks[0].terminator.true_target = 1;
+    fn.blocks[0].terminator.false_target = 2;
+    fn.blocks[1].instructions.push_back(cast(3, 0, TypeKind::Bool, TypeKind::I32));
+    jump(fn, 1, 3);
+    fn.blocks[2].instructions.push_back(cast(4, 0, TypeKind::Bool, TypeKind::I32));
+    jump(fn, 2, 3);
+    fn.blocks[3].instructions.push_back(constInt(5, 7));
+    ret(fn, 3, true, 5);
+    finish(fn, 6, {{0, TypeKind::Bool}, {3, TypeKind::I32}, {4, TypeKind::I32}});
+    SsaProgram program = programOf(fn);
+    verifyOk(program);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    const SsaFunction& optimized = program.functions[0];
+    for (const SsaBlock& block : optimized.blocks) {
+        assert(block.terminator.kind != SsaTerminator::Kind::Branch);
+        for (const SsaInst& inst : block.instructions) {
+            assert(inst.kind != SsaInst::Kind::Cast);
+        }
+    }
+}
+
+void testIvKeepsHeaderComparison() {
+    // The header executes once more with iv == upper + step, so a header comparison is outside
+    // the proven range and must survive.
+    SsaFunction fn = function("iv_header_compare", {0}, TypeKind::Bool, 4);
+    fn.blocks[0].instructions.push_back(constInt(5, 0));
+    fn.blocks[0].instructions.push_back(constInt(6, 1));
+    fn.blocks[0].instructions.push_back(constInt(8, 10));
+    jump(fn, 0, 1);
+    SsaPhi phi;
+    phi.dest = 2;
+    phi.type = TypeKind::I32;
+    phi.incoming = {{0, 5}, {2, 4}};
+    fn.blocks[1].phis.push_back(phi);
+    fn.blocks[1].instructions.push_back(binary(3, HirExpr::BinaryOp::Less, 2, 8, TypeKind::Bool));
+    fn.blocks[1].instructions.push_back(
+        binary(9, HirExpr::BinaryOp::LessEqual, 2, 8, TypeKind::Bool));
+    branch(fn, 1, 3, 2, 3);
+    fn.blocks[2].instructions.push_back(binary(4, HirExpr::BinaryOp::Add, 2, 6, TypeKind::I32));
+    jump(fn, 2, 1);
+    ret(fn, 3, true, 9);
+    finish(fn, 10, {{3, TypeKind::Bool}, {9, TypeKind::Bool}});
+    SsaProgram program;
+    program.functions.push_back(fn);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    bool header_compare_survived = false;
+    for (const SsaBlock& block : program.functions[0].blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            header_compare_survived =
+                header_compare_survived || (inst.dest == 9 && inst.kind == SsaInst::Kind::Binary);
+        }
+    }
+    assert(header_compare_survived);
+}
+
+void testIvKeepsEqNeInteriorConstant() {
+    // Eq/Ne are not monotone: an interior constant is decided by neither endpoint, so both
+    // comparisons stay live and must survive.
+    SsaFunction fn = function("iv_eq_ne", {0}, TypeKind::Bool, 5);
+    fn.blocks[0].instructions.push_back(constInt(5, 0));
+    fn.blocks[0].instructions.push_back(constBool(6, false));
+    fn.blocks[0].instructions.push_back(constInt(7, 5));
+    fn.blocks[0].instructions.push_back(constInt(8, 10));
+    fn.blocks[0].instructions.push_back(constInt(11, 1));
+    jump(fn, 0, 1);
+    SsaPhi phi;
+    phi.dest = 2;
+    phi.type = TypeKind::I32;
+    phi.incoming = {{0, 5}, {2, 4}};
+    fn.blocks[1].phis.push_back(phi);
+    fn.blocks[1].instructions.push_back(binary(3, HirExpr::BinaryOp::Less, 2, 8, TypeKind::Bool));
+    branch(fn, 1, 3, 2, 4);
+    fn.blocks[2].instructions.push_back(binary(4, HirExpr::BinaryOp::Add, 2, 11, TypeKind::I32));
+    fn.blocks[2].instructions.push_back(binary(9, HirExpr::BinaryOp::Equal, 2, 7, TypeKind::Bool));
+    fn.blocks[2].instructions.push_back(
+        binary(10, HirExpr::BinaryOp::NotEqual, 2, 7, TypeKind::Bool));
+    branch(fn, 2, 10, 1, 3);
+    ret(fn, 3, true, 9);
+    ret(fn, 4, true, 6);
+    finish(fn, 12,
+           {{3, TypeKind::Bool}, {6, TypeKind::Bool}, {9, TypeKind::Bool}, {10, TypeKind::Bool}});
+    SsaProgram program;
+    program.functions.push_back(fn);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    bool equal_survived = false;
+    bool not_equal_survived = false;
+    for (const SsaBlock& block : program.functions[0].blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            equal_survived =
+                equal_survived || (inst.dest == 9 && inst.kind == SsaInst::Kind::Binary);
+            not_equal_survived =
+                not_equal_survived || (inst.dest == 10 && inst.kind == SsaInst::Kind::Binary);
+        }
+    }
+    assert(equal_survived);
+    assert(not_equal_survived);
+}
+
+void testInlineUnreachableCallee() {
+    // A callee without Return defines no value for the call destination: the call must stay.
+    SsaFunction callee = function("spin", {0}, TypeKind::I32, 1);
+    callee.blocks[0].instructions.push_back(binary(1, HirExpr::BinaryOp::Add, 0, 0, TypeKind::I32));
+    jump(callee, 0, 0);
+    finish(callee, 2);
+    SsaFunction caller = function("calls_spin", {0}, TypeKind::I32, 1);
+    caller.blocks[0].instructions.push_back(constInt(4, 1));
+    caller.blocks[0].instructions.push_back(call(1, "spin", {4}));
+    caller.blocks[0].instructions.push_back(call(2, "spin", {4}));
+    caller.blocks[0].instructions.push_back(binary(3, HirExpr::BinaryOp::Add, 1, 2, TypeKind::I32));
+    ret(caller, 0, true, 3);
+    finish(caller, 5);
+    SsaProgram program;
+    program.functions.push_back(caller);
+    program.functions.push_back(callee);
+    verifyOk(program);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    bool call_left = false;
+    for (const SsaBlock& block : program.functions[0].blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            call_left = call_left || (inst.kind == SsaInst::Kind::Call && inst.callee == "spin");
+        }
+    }
+    assert(call_left);
+}
+
+void testSingleSiteNonTailNotInlined() {
+    // One call site outside tail position: duplicating the body would grow the caller, so the
+    // call stays.
+    SsaFunction callee = function("wrap", {0}, TypeKind::I32, 1);
+    callee.blocks[0].instructions.push_back(constInt(2, 1));
+    callee.blocks[0].instructions.push_back(binary(3, HirExpr::BinaryOp::Add, 0, 2, TypeKind::I32));
+    ret(callee, 0, true, 3);
+    finish(callee, 4);
+    SsaFunction caller = function("single_site", {0}, TypeKind::I32, 1);
+    caller.blocks[0].instructions.push_back(constInt(6, 1));
+    caller.blocks[0].instructions.push_back(call(1, "wrap", {6}));
+    caller.blocks[0].instructions.push_back(constInt(2, 1));
+    caller.blocks[0].instructions.push_back(binary(3, HirExpr::BinaryOp::Add, 1, 2, TypeKind::I32));
+    ret(caller, 0, true, 3);
+    finish(caller, 7);
+    SsaProgram program;
+    program.functions.push_back(caller);
+    program.functions.push_back(callee);
+    verifyOk(program);
+    const std::size_t values_before = program.functions[0].values.size();
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    bool call_left = false;
+    for (const SsaBlock& block : program.functions[0].blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            call_left = call_left || (inst.kind == SsaInst::Kind::Call && inst.callee == "wrap");
+        }
+    }
+    assert(call_left);
+    // A refused inline must not leave freshly appended callee values behind.
+    assert(program.functions[0].values.size() == values_before);
+}
+
+void testInlineRetargetsSuccessorPhi() {
+    // The call sits in a branch arm whose join carries a phi: splitting the arm for inlining
+    // must move the phi's incoming edge to the continuation block.
+    SsaFunction callee = function("pair", {0}, TypeKind::I32, 1);
+    callee.blocks[0].instructions.push_back(constInt(2, 1));
+    callee.blocks[0].instructions.push_back(binary(3, HirExpr::BinaryOp::Add, 0, 2, TypeKind::I32));
+    ret(callee, 0, true, 3);
+    finish(callee, 4);
+    SsaFunction caller = function("inline_join", {0}, TypeKind::I32, 4);
+    caller.blocks[0].instructions.push_back(constInt(4, 1));
+    branch(caller, 0, 0, 1, 2);
+    caller.blocks[1].instructions.push_back(call(5, "pair", {4}));
+    jump(caller, 1, 3);
+    caller.blocks[2].instructions.push_back(call(6, "pair", {4}));
+    jump(caller, 2, 3);
+    SsaPhi phi;
+    phi.dest = 7;
+    phi.type = TypeKind::I32;
+    phi.incoming = {{1, 5}, {2, 6}};
+    caller.blocks[3].phis.push_back(phi);
+    ret(caller, 3, true, 7);
+    finish(caller, 8, {{0, TypeKind::Bool}});
+    SsaProgram program;
+    program.functions.push_back(caller);
+    program.functions.push_back(callee);
+    verifyOk(program);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    bool call_left = false;
+    for (const SsaBlock& block : program.functions[0].blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            call_left = call_left || (inst.kind == SsaInst::Kind::Call && inst.callee == "pair");
+        }
+    }
+    // Both call sites are inlined; the join phi must still be consistent.
+    assert(!call_left);
+}
+
+void testInlineRetargetsSuccessorPhiBranch() {
+    // Same as testInlineRetargetsSuccessorPhi, but the call blocks end with a branch, so the
+    // Branch arm of the split-target collection is the code under test.
+    SsaFunction callee = function("pair", {0}, TypeKind::I32, 1);
+    callee.blocks[0].instructions.push_back(constInt(2, 1));
+    callee.blocks[0].instructions.push_back(binary(3, HirExpr::BinaryOp::Add, 0, 2, TypeKind::I32));
+    ret(callee, 0, true, 3);
+    finish(callee, 4);
+    SsaFunction caller = function("inline_branch_join", {0}, TypeKind::I32, 5);
+    caller.blocks[0].instructions.push_back(constInt(4, 1));
+    branch(caller, 0, 0, 1, 2);
+    caller.blocks[1].instructions.push_back(call(5, "pair", {4}));
+    branch(caller, 1, 0, 3, 4);
+    caller.blocks[2].instructions.push_back(call(7, "pair", {4}));
+    branch(caller, 2, 0, 3, 4);
+    SsaPhi phi;
+    phi.dest = 8;
+    phi.type = TypeKind::I32;
+    phi.incoming = {{1, 5}, {2, 7}};
+    caller.blocks[3].phis.push_back(phi);
+    ret(caller, 3, true, 8);
+    caller.blocks[4].instructions.push_back(constInt(9, 3));
+    ret(caller, 4, true, 9);
+    finish(caller, 10, {{0, TypeKind::Bool}});
+    SsaProgram program;
+    program.functions.push_back(caller);
+    program.functions.push_back(callee);
+    verifyOk(program);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    for (const SsaBlock& block : program.functions[0].blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            assert(!(inst.kind == SsaInst::Kind::Call && inst.callee == "pair"));
+        }
+    }
+}
+
+void testAdceSkipsJoinWithPhi() {
+    // Both arms are pure and unused outside, but the join merges an outer value: collapsing the
+    // branch would invalidate the join phi, so ADCE must leave it alone.
+    SsaFunction fn = function("adce_join_phi", {0}, TypeKind::I32, 4);
+    fn.blocks[0].instructions.push_back(constInt(1, 7));
+    branch(fn, 0, 0, 1, 2);
+    fn.blocks[1].instructions.push_back(cast(2, 1, TypeKind::I32, TypeKind::Bool));
+    jump(fn, 1, 3);
+    fn.blocks[2].instructions.push_back(cast(3, 1, TypeKind::I32, TypeKind::Bool));
+    jump(fn, 2, 3);
+    SsaPhi phi;
+    phi.dest = 4;
+    phi.type = TypeKind::I32;
+    phi.incoming = {{1, 1}, {2, 1}};
+    fn.blocks[3].phis.push_back(phi);
+    ret(fn, 3, true, 4);
+    finish(fn, 5, {{0, TypeKind::Bool}, {2, TypeKind::Bool}, {3, TypeKind::Bool}});
+    SsaProgram program;
+    program.functions.push_back(fn);
+    verifyOk(program);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+}
+
+void testInliningTailWrapper() {
+    SsaFunction wrapper = function("wrap", {0}, TypeKind::I32, 1);
+    wrapper.blocks[0].instructions.push_back(unary(2, 0));
+    ret(wrapper, 0, true, 2);
+    finish(wrapper, 3);
+    SsaFunction caller = function("uses_wrap", {0}, TypeKind::I32, 1);
+    caller.blocks[0].instructions.push_back(call(1, "wrap", {0}));
+    ret(caller, 0, true, 1);
+    finish(caller, 2);
+    SsaProgram program;
+    program.functions.push_back(caller);
+    program.functions.push_back(wrapper);
+    verifyOk(program);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    // A single-call wrapper is spliced in place: no extra blocks and no call survive.
+    assert(program.functions[0].blocks.size() == 1);
+    for (const SsaBlock& block : program.functions[0].blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            assert(inst.kind != SsaInst::Kind::Call);
+        }
+    }
+}
+
+void testInliningClonesCall() {
+    SsaFunction callee = function("answer", {0}, TypeKind::I32, 3);
+    callee.blocks[0].instructions.push_back(constInt(2, 1));
+    callee.blocks[0].instructions.push_back(
+        binary(3, HirExpr::BinaryOp::Less, 0, 2, TypeKind::Bool));
+    branch(callee, 0, 3, 1, 2);
+    callee.blocks[1].instructions.push_back(constInt(4, 10));
+    ret(callee, 1, true, 4);
+    callee.blocks[2].instructions.push_back(constInt(5, 20));
+    ret(callee, 2, true, 5);
+    finish(callee, 6, {{3, TypeKind::Bool}});
+    SsaFunction caller = function("uses_answer", {}, TypeKind::I32);
+    caller.blocks[0].instructions.push_back(constInt(0, -5));
+    caller.blocks[0].instructions.push_back(call(1, "answer", {0}));
+    // A second call site: the growth budget only duplicates a body when it is
+    // reached more than once (single sites must be tail wrappers).
+    caller.blocks[0].instructions.push_back(call(2, "answer", {0}));
+    caller.blocks[0].instructions.push_back(binary(3, HirExpr::BinaryOp::Add, 1, 2, TypeKind::I32));
+    ret(caller, 0, true, 3);
+    finish(caller, 4);
+    SsaProgram program;
+    program.functions.push_back(caller);
+    program.functions.push_back(callee);
+    verifyOk(program);
+    opt::optimize(program, {opt::Level::O2, true, false, nullptr});
+    verifyOk(program);
+    for (const SsaBlock& block : program.functions[0].blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            assert(!(inst.kind == SsaInst::Kind::Call && inst.callee == "answer"));
+        }
+    }
+    std::size_t tens = 0;
+    for (const SsaBlock& block : program.functions[0].blocks) {
+        for (const SsaInst& inst : block.instructions) {
+            if (inst.kind == SsaInst::Kind::ConstInt && inst.integer == 10) {
+                ++tens;
+            }
+        }
+    }
+    // Both cloned copies survive, so the body was duplicated at both call sites.
+    assert(tens >= 2);
+}
+
 int main() {
     testContractsDeclared();
     testConstantFoldKeepsTraps();
@@ -1020,11 +1690,29 @@ int main() {
     testRandomizedIrInvariants();
     testVerifierRejectsBrokenIr();
     testSccpFoldsEqualArmPhi();
-    testSccpKeepsEdgelessComparisonBranch();
+    testSccpUsesExecutableEdges();
     testInstructionCombineIdentities();
     testO0IsNoOp();
     testDumpAndStats();
     testDeterministic();
     testPrinterFormat();
+    testLoopAnalysisPreheader();
+    testLicmHoistsInvariantCast();
+    testIvSimplifiesBoundedComparison();
+    testStrengthReductionAccumulates();
+    testStrengthReduceSkipsSelfLoopHeader();
+    testInlineSkipsDuplicateNames();
+    testInlineSkipsEntryPhi();
+    testLoopWithMultipleOutsideSkipped();
+    testAdceRemovesDeadDiamond();
+    testInliningClonesCall();
+    testInliningTailWrapper();
+    testIvKeepsHeaderComparison();
+    testIvKeepsEqNeInteriorConstant();
+    testInlineUnreachableCallee();
+    testSingleSiteNonTailNotInlined();
+    testInlineRetargetsSuccessorPhi();
+    testInlineRetargetsSuccessorPhiBranch();
+    testAdceSkipsJoinWithPhi();
     return 0;
 }
