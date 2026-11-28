@@ -1,6 +1,6 @@
 # M11 cumulative pre-review audit
 
-Base: `b542756adbdac5b17e70e6ef660e31f7873dc2fd`. Implementation is uncommitted and unstaged. Independent verdict: **PASS — round 5, 0 critical / 0 major / 0 minor, FINDINGS NONE** (`reports/m11/review-round-5.md`). Every register item is independently closed; exact reviewed post-images matched at verdict time.
+Base: `b542756adbdac5b17e70e6ef660e31f7873dc2fd`. At review time the implementation was uncommitted and unstaged. Independent verdict: **PASS — round 5, 0 critical / 0 major / 0 minor, FINDINGS NONE** (`reports/m11/review-round-5.md`). Every register item is independently closed; exact reviewed post-images matched at verdict time. Implementation was then committed as `98bb11cab8d7856ae92e848f35608c6f2ab56f61`; post-commit verification passed.
 
 ## Authorized boundary and traceability
 

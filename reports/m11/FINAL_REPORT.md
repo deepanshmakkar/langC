@@ -43,5 +43,5 @@ Reviewer: owner-approved `opencode-go/beam-free` route, fresh read-only context,
 
 ## Closeout
 
-Implementation commit: **PENDING**.
-Post-commit verification: **PENDING**.
+Implementation commit: `98bb11cab8d7856ae92e848f35608c6f2ab56f61` (`feat(m11): add verified x86-64 native backend`).
+Post-commit verification: **PASS** — clean Debug configure/build, 24/24 CTest, native 42 checks, no-LLVM 8 checks, version contract and clean build ID `98bb11cab8d7`; see `reports/m11/postcommit/summary.md` and colocated logs.
