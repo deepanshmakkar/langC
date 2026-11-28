@@ -11,6 +11,10 @@ namespace {
 
 extern "C" {
 
+[[noreturn]] void langc_rt_trap() {
+    __builtin_trap();
+}
+
 std::int32_t langc_rt_add_i32(const std::int32_t lhs, const std::int32_t rhs) {
     std::int32_t result = 0;
     if (__builtin_add_overflow(lhs, rhs, &result)) {

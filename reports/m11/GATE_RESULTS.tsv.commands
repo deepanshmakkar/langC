@@ -1,0 +1,33 @@
+$ bash -c for\ script\ in\ tests/m11/\*.sh\;\ do\ bash\ -n\ \"\$script\"\ \|\|\ exit\;\ done
+$ clang-format --dry-run --Werror include/langc/backend/machine_ir.h include/langc/backend/x86_64.h src/backend/machine_ir.cpp src/backend/x86_64.cpp src/driver/main.cpp runtime/src/runtime_math.cpp tests/unit/machine_ir_test.cpp
+$ git diff --check
+$ env CXX=clang++ cmake --preset debug
+$ cmake --build build/debug -j2
+$ ctest --test-dir build/debug --output-on-failure
+$ build/debug/langc_machine_ir_tests --inventory reports/m11/descriptor-inventory-debug.tsv
+$ tests/m11/evidence.sh debug
+$ env CXX=clang++ cmake --preset release
+$ cmake --build build/release -j2
+$ ctest --test-dir build/release --output-on-failure
+$ build/release/langc_machine_ir_tests --inventory reports/m11/descriptor-inventory-release.tsv
+$ tests/m11/evidence.sh release
+$ env CXX=clang++ cmake --preset asan
+$ cmake --build build/asan -j2
+$ ctest --test-dir build/asan --output-on-failure
+$ build/asan/langc_machine_ir_tests --inventory reports/m11/descriptor-inventory-asan.tsv
+$ tests/m11/evidence.sh asan
+$ env CXX=clang++ cmake --preset ubsan
+$ cmake --build build/ubsan -j2
+$ ctest --test-dir build/ubsan --output-on-failure
+$ build/ubsan/langc_machine_ir_tests --inventory reports/m11/descriptor-inventory-ubsan.tsv
+$ tests/m11/evidence.sh ubsan
+$ env CXX=clang++ cmake --preset asan-ubsan
+$ cmake --build build/asan-ubsan -j2
+$ ctest --test-dir build/asan-ubsan --output-on-failure
+$ build/asan-ubsan/langc_machine_ir_tests --inventory reports/m11/descriptor-inventory-asan-ubsan.tsv
+$ tests/m11/evidence.sh asan-ubsan
+$ env CXX=g++ cmake --preset debug -B build/m11-gcc
+$ cmake --build build/m11-gcc -j2
+$ env LANGC_CXX=g++ ctest --test-dir build/m11-gcc --output-on-failure
+$ tests/m11/native_test.sh build/debug/langc
+$ clang-tidy -p build/debug src/backend/machine_ir.cpp src/backend/x86_64.cpp src/driver/main.cpp runtime/src/runtime_math.cpp tests/unit/machine_ir_test.cpp

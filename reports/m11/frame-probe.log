@@ -1,0 +1,15 @@
+.tmp/frame-probe.lang:3:18: error[E0701]: unsupported in this MVP: reference or pointer types
+  --> .tmp/frame-probe.lang:3:18
+  |
+3 |     let pointer: *i32 = &x;
+  |                  ^
+.tmp/frame-probe.lang:3:25: error[E0701]: unsupported in this MVP: this unary operator
+  --> .tmp/frame-probe.lang:3:25
+  |
+3 |     let pointer: *i32 = &x;
+  |                         ^
+.tmp/frame-probe.lang:4:18: error[E0701]: unsupported in this MVP: this unary operator
+  --> .tmp/frame-probe.lang:4:18
+  |
+4 |     let y: i32 = *pointer;
+  |                  ^

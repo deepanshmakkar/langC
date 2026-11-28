@@ -1,0 +1,10 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 18: langc_m4_e2e
+1/2 Test #18: langc_m4_e2e .....................   Passed    7.61 sec
+    Start 19: langc_m11_native
+2/2 Test #19: langc_m11_native .................   Passed    2.58 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =  10.20 sec

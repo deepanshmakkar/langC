@@ -1,0 +1,14 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 10: langc_machine_ir_tests
+1/4 Test #10: langc_machine_ir_tests ...........   Passed    0.01 sec
+    Start 18: langc_m4_e2e
+2/4 Test #18: langc_m4_e2e .....................   Passed    6.57 sec
+    Start 19: langc_m11_native
+3/4 Test #19: langc_m11_native .................   Passed    3.14 sec
+    Start 20: langc_m11_no_llvm
+4/4 Test #20: langc_m11_no_llvm ................   Passed    0.19 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Total Test time (real) =   9.93 sec

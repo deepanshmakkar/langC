@@ -1,0 +1,9 @@
+PASS native run rc=5
+PASS no LLVM|llvm in dynamic
+PASS no LLVM|llvm in symbols
+PASS no LLVM|llvm|__lang in undefined
+PASS langc_rt_trap in defined
+PASS _L1M1_5_6372617465F4_6d61696e in defined
+PASS idiv in division.dump
+PASS \.note\.GNU-stack in division.s
+no-LLVM native tests passed (8 checks)

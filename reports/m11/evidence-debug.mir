@@ -1,0 +1,20 @@
+function main -> i32
+vreg 0 gpr32 gpr
+vreg 1 gpr32 gpr
+vreg 2 gpr8 gpr
+vreg 3 gpr32 gpr
+vreg 4 gpr32 gpr
+block 0:
+  copy %v0 $2
+  copy %v1 $3
+  cmp %v0 %v1
+  setcc %v2 cc=l
+  jcc ne block 1 block 2
+block 1:
+  copy %v4 $5
+  return %v4
+block 2:
+  copy %v3 $1
+  return %v3
+block 3:
+  trap

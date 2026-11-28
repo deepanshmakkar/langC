@@ -1,0 +1,20 @@
+.tmp/narrow.lang:2:12: error[E0701]: unsupported in this MVP: type `u8`
+  --> .tmp/narrow.lang:2:12
+  |
+2 |     let x: u8 = 255;
+  |            ^^
+.tmp/narrow.lang:3:12: error[E0701]: unsupported in this MVP: type `u8`
+  --> .tmp/narrow.lang:3:12
+  |
+3 |     let y: u8 = x - 1;
+  |            ^^
+.tmp/narrow-overflow.lang:2:12: error[E0701]: unsupported in this MVP: type `u8`
+  --> .tmp/narrow-overflow.lang:2:12
+  |
+2 |     let x: u8 = 250;
+  |            ^^
+.tmp/narrow-overflow.lang:3:12: error[E0701]: unsupported in this MVP: type `u8`
+  --> .tmp/narrow-overflow.lang:3:12
+  |
+3 |     let y: u8 = x + 10;
+  |            ^^

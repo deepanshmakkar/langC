@@ -185,7 +185,8 @@ check_grep "trap signal report" 'terminated by signal' "$tmpdir/err"
 check "default output" 0 bash -c "cd '$tmpdir' && '$langc' build good.lang"
 check "default a.out" 5 "$tmpdir/a.out"
 check "unknown emit" 2 "$langc" build "$tmpdir/good.lang" --emit=object
-check "native backend" 2 "$langc" build "$tmpdir/good.lang" --backend=native
+check "native backend" 0 "$langc" build "$tmpdir/good.lang" --backend=native -o "$tmpdir/native"
+check "native backend runs" 5 "$tmpdir/native"
 check "run output option" 2 "$langc" run "$tmpdir/good.lang" -o "$tmpdir/x"
 check "check emit option" 2 "$langc" check "$tmpdir/good.lang" --emit=exe
 check "timeout on check" 2 "$langc" check "$tmpdir/good.lang" --timeout=1

@@ -1,0 +1,16 @@
+Preset CMake variables:
+
+  CMAKE_BUILD_TYPE="Debug"
+  CMAKE_EXPORT_COMPILE_COMMANDS="ON"
+  LANGC_ENABLE_ASAN="ON"
+  LANGC_ENABLE_UBSAN="ON"
+
+-- langc 0.1.0
+-- C++ compiler: Clang 19.1.7
+-- Target: x86_64-unknown-linux-gnu
+-- Build ID: b542756adbda-dirty
+-- Build type: Debug
+-- ASan: ON; UBSan: ON
+-- Configuring done (1.1s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/debianuser/projects/compiler/build/asan-ubsan

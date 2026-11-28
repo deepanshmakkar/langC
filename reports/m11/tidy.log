@@ -1,0 +1,12 @@
+[1/5] Processing file /home/debianuser/projects/compiler/src/backend/machine_ir.cpp.
+27167 warnings generated.
+[2/5] Processing file /home/debianuser/projects/compiler/src/backend/x86_64.cpp.
+57555 warnings generated.
+[3/5] Processing file /home/debianuser/projects/compiler/src/driver/main.cpp.
+97015 warnings generated.
+[4/5] Processing file /home/debianuser/projects/compiler/runtime/src/runtime_math.cpp.
+97775 warnings generated.
+[5/5] Processing file /home/debianuser/projects/compiler/tests/unit/machine_ir_test.cpp.
+128322 warnings generated.
+Suppressed 128333 warnings (128322 in non-user code, 11 NOLINT).
+Use -header-filter=.* to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.

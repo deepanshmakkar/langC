@@ -1,0 +1,178 @@
+function main -> i32
+vreg 0 gpr8 gpr
+vreg 1 gpr32 gpr
+vreg 2 gpr32 gpr
+vreg 3 gpr32 gpr
+vreg 4 gpr64 gpr
+frame 0 size=4 align=8
+block 0:
+  frame_addr %v4 %frame0
+  copy %v0 $1
+  jcc ne block 1 block 2
+block 1:
+  copy %v2 $7
+  store %v2 [gpr32 %v4+0]
+  jmp block 3
+block 2:
+  copy %v1 $9
+  store %v1 [gpr32 %v4+0]
+  jmp block 3
+block 3:
+  load %v3 [gpr32 %v4+0]
+  return %v3
+function main -> i32
+vreg 0 gpr32 gpr
+vreg 1 gpr32 gpr
+vreg 2 gpr32 gpr
+vreg 3 gpr8 gpr
+vreg 4 gpr32 gpr
+vreg 5 gpr32 gpr
+vreg 6 gpr32 gpr
+vreg 7 gpr8 gpr
+vreg 8 gpr8 gpr
+vreg 9 gpr8 gpr
+vreg 10 gpr8 gpr
+vreg 11 gpr8 gpr
+vreg 12 gpr32 gpr
+vreg 13 gpr32 gpr
+block 0:
+  copy %v0 $1
+  copy %v1 $0
+  copy %v6 $1
+  cmp %v1 $0
+  setcc %v7 cc=e
+  cmov %v5 %v1 %v6 cc=e
+  copy %v12 $0
+  cmp %v0 $-2147483648
+  setcc %v9 cc=e
+  cmp %v1 $-1
+  setcc %v10 cc=e
+  and %v11 %v9 %v10
+  cmp %v11 $0
+  cmov %v4 %v0 %v12 cc=ne
+  or %v8 %v7 %v11
+  cqo %v4
+  idiv %v13 %v4 %v5
+  copy %v2 %v13
+  xor %v3 %v8 $1
+  jcc ne block 1 block 2
+block 1:
+  return %v2
+block 2:
+  trap
+function main -> i32
+vreg 0 gpr32 gpr
+vreg 1 gpr32 gpr
+vreg 2 gpr32 gpr
+vreg 3 gpr32 gpr
+block 0:
+  copy %v0 $3
+  copy %v1 $2
+  copy %v2 $5
+  copy %v3 $4294967291
+  return %v3
+function main -> i32
+vreg 0 gpr32 gpr
+vreg 1 gpr32 gpr
+block 0:
+  copy %v0 $5
+  copy %v1 $4294967291
+  return %v1
+function main -> i32
+vreg 0 gpr32 gpr
+vreg 1 gpr32 gpr
+block 0:
+  copy %v0 $5
+  copy %v1 $4294967291
+  return %v1
+function main -> i32
+vreg 0 gpr32 gpr
+vreg 1 gpr32 gpr
+vreg 2 gpr32 gpr
+vreg 3 gpr8 gpr
+block 0:
+  copy %v0 $2147483647
+  copy %v1 $1
+  add %v2 %v0 %v1
+  setcc %v3 cc=no
+  jcc ne block 1 block 2
+block 1:
+  return %v2
+block 2:
+  trap
+function main -> i32
+vreg 0 gpr32 gpr
+vreg 1 gpr32 gpr
+vreg 2 gpr8 gpr
+block 0:
+  copy %v0 $2147483648
+  neg %v1 %v0
+  setcc %v2 cc=no
+  jcc ne block 1 block 2
+block 1:
+  return %v1
+block 2:
+  trap
+function main -> unit
+block 0:
+  return $0
+function main -> i32
+vreg 0 gpr32 gpr
+vreg 1 gpr32 gpr
+vreg 2 gpr32 gpr
+vreg 3 gpr8 gpr
+vreg 4 gpr32 gpr
+vreg 5 gpr32 gpr
+vreg 6 gpr32 gpr
+vreg 7 gpr8 gpr
+vreg 8 gpr8 gpr
+vreg 9 gpr8 gpr
+vreg 10 gpr8 gpr
+vreg 11 gpr8 gpr
+vreg 12 gpr32 gpr
+vreg 13 gpr32 gpr
+block 0:
+  copy %v0 $20
+  copy %v1 $4
+  copy %v6 $1
+  cmp %v1 $0
+  setcc %v7 cc=e
+  cmov %v5 %v1 %v6 cc=e
+  copy %v12 $0
+  cmp %v0 $-2147483648
+  setcc %v9 cc=e
+  cmp %v1 $-1
+  setcc %v10 cc=e
+  and %v11 %v9 %v10
+  cmp %v11 $0
+  cmov %v4 %v0 %v12 cc=ne
+  or %v8 %v7 %v11
+  cqo %v4
+  idiv %v13 %v4 %v5
+  copy %v2 %v13
+  xor %v3 %v8 $1
+  jcc ne block 1 block 2
+block 1:
+  return %v2
+block 2:
+  trap
+function main -> i32
+vreg 0 gpr32 gpr
+vreg 1 gpr32 gpr
+vreg 2 gpr8 gpr
+vreg 3 gpr32 gpr
+vreg 4 gpr32 gpr
+block 0:
+  copy %v0 $2
+  copy %v1 $3
+  cmp %v0 %v1
+  setcc %v2 cc=l
+  jcc ne block 1 block 2
+block 1:
+  copy %v4 $5
+  return %v4
+block 2:
+  copy %v3 $1
+  return %v3
+block 3:
+  trap

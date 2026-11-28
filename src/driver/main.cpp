@@ -1,5 +1,6 @@
 #include "langc/analysis/borrow.h"
 #include "langc/analysis/ownership.h"
+#include "langc/backend/x86_64.h"
 #include "langc/frontend/diagnostic.h"
 #include "langc/frontend/frontend.h"
 #include "langc/frontend/package.h"
@@ -78,6 +79,7 @@ struct Options {
     std::string path;
     std::string output;
     std::string emit = "exe";
+    std::string backend = "llvm";
     bool has_output = false;
     bool json = false;
     long timeout_seconds = 0;
@@ -94,16 +96,18 @@ void print_version() {
 }
 
 void print_help() {
-    std::cout << "Usage: langc <command> [options] [inputs...]\n"
-              << "Commands:\n"
-              << "  check <file> [--diagnostic-format=human|json]\n"
-              << "  build <file> [-o PATH] [--emit=exe|llvm-ir] [--backend=llvm]\n"
-              << "  run <file> [--timeout=SECONDS] [--diagnostic-format=human|json]\n"
-              << "  --opt=O0|O1|O2  optimization level for check/build/run (default O0)\n"
-              << "  --dump-passes  print verified IR after every optimization stage\n"
-              << "  --module-root=<dir>  resolve non-bundled module imports under <dir>\n"
-              << "  version, --version\n"
-              << "  --help, -h\n";
+    std::cout
+        << "Usage: langc <command> [options] [inputs...]\n"
+        << "Commands:\n"
+        << "  check <file> [--diagnostic-format=human|json]\n"
+        << "  build <file> [-o PATH] [--emit=exe|llvm-ir|asm|machine-ir] [--backend=llvm|native]\n"
+        << "  run <file> [--backend=llvm|native] [--timeout=SECONDS] "
+           "[--diagnostic-format=human|json]\n"
+        << "  --opt=O0|O1|O2  optimization level for check/build/run (default O0)\n"
+        << "  --dump-passes  print verified IR after every optimization stage\n"
+        << "  --module-root=<dir>  resolve non-bundled module imports under <dir>\n"
+        << "  version, --version\n"
+        << "  --help, -h\n";
 }
 
 std::vector<langc::frontend::Diagnostic> collect_diagnostics(const Compilation& compilation) {
@@ -359,36 +363,73 @@ std::string main_wrapper(const sema::TypeKind result) {
            "}\n";
 }
 
-int build_executable(const Compilation& compilation, const std::string& output,
-                     const fs::path& directory) {
-    const std::string ir = langc::llvm_ir::emit(*compilation.ssa);
-    const fs::path ir_path = directory / "program.ll";
+langc::machine::Program native_program(const Compilation& compilation) {
+    const auto typed = langc::typed_ssa::fromSsa(*compilation.ssa);
+    langc::typed_ssa::verify(typed);
+    return langc::backend::select(typed);
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Call order is backend, then output.
+int build_executable(const Compilation& compilation, const std::string& backend,
+                     const std::string& output, const fs::path& directory) {
     const fs::path object_path = directory / "program.o";
     const fs::path wrapper_path = directory / "wrapper.cpp";
     const fs::path wrapper_object = directory / "wrapper.o";
-    if (!write_file(ir_path, ir) ||
-        !write_file(wrapper_path, main_wrapper(find_main(compilation)->result))) {
+    if (!write_file(wrapper_path, main_wrapper(find_main(compilation)->result))) {
         std::cerr << "langc: could not write temporary build files\n";
         return 3;
     }
     std::string process_output;
-    int status = run_process({LANGC_CLANGXX, "-O0", "-Wno-override-module", "-x", "ir", "-c",
+    int status = 0;
+    if (backend == "native") {
+        try {
+            const auto program = native_program(compilation);
+            langc::machine::verify(program);
+            const fs::path assembly_path = directory / "program.s";
+            if (!write_file(assembly_path, langc::backend::emitAssembly(program, true))) {
+                std::cerr << "langc: could not write native assembly\n";
+                return 3;
+            }
+            status = run_process({LANGC_CXX, "-masm=intel", "-c", assembly_path.string(), "-o",
+                                  object_path.string()},
+                                 process_output);
+        } catch (const langc::backend::Unsupported& error) {
+            std::cerr << "langc: native backend: " << error.what() << '\n';
+            return 2;
+        } catch (const std::runtime_error& error) {
+            std::cerr << "langc: native backend verification failed: " << error.what() << '\n';
+            return 3;
+        }
+    } else {
+        const fs::path ir_path = directory / "program.ll";
+        if (!write_file(ir_path, langc::llvm_ir::emit(*compilation.ssa))) {
+            std::cerr << "langc: could not write temporary build files\n";
+            return 3;
+        }
+        status = run_process({LANGC_CLANGXX, "-O0", "-Wno-override-module", "-x", "ir", "-c",
                               ir_path.string(), "-o", object_path.string()},
                              process_output);
+    }
     if (status != 0) {
         std::cerr << process_output;
         return 4;
     }
-    status = run_process(
-        {LANGC_CXX, "-std=c++20", "-c", wrapper_path.string(), "-o", wrapper_object.string()},
-        process_output);
-    if (status != 0) {
-        std::cerr << process_output;
-        return 4;
+    if (backend == "llvm") {
+        status = run_process(
+            {LANGC_CXX, "-std=c++20", "-c", wrapper_path.string(), "-o", wrapper_object.string()},
+            process_output);
+        if (status != 0) {
+            std::cerr << process_output;
+            return 4;
+        }
     }
-    std::vector<std::string> link = {
-        LANGC_CXX, "-pie", wrapper_object.string(), object_path.string(), LANGC_RUNTIME_LIB,
-        "-o",      output};
+    std::vector<std::string> link = {LANGC_CXX, "-pie"};
+    if (backend == "llvm")
+        link.push_back(wrapper_object.string());
+    link.push_back(object_path.string());
+    link.push_back(LANGC_RUNTIME_LIB);
+    link.push_back("-o");
+    link.push_back(output);
     for (const std::string& flag : split_flags(LANGC_RUNTIME_SANITIZERS)) {
         link.push_back(flag);
     }
@@ -506,8 +547,9 @@ int build_command(const Options& options) {
         std::cerr << "langc: internal error: " << compilation.internal_error << '\n';
         return 3;
     }
-    const bool emit_ir = options.emit == "llvm-ir";
-    if (!emit_ir) {
+    const bool emit_file =
+        options.emit == "llvm-ir" || options.emit == "asm" || options.emit == "machine-ir";
+    if (!emit_file) {
         langc::frontend::Diagnostic entry;
         if (!has_eligible_main(compilation, entry, options.command)) {
             diagnostics.push_back(std::move(entry));
@@ -518,9 +560,36 @@ int build_command(const Options& options) {
     if (!diagnostics.empty()) {
         print_diagnostics(compilation, diagnostics, options.json);
     }
-    const fs::path output =
-        options.has_output ? fs::path(options.output) : fs::path(emit_ir ? "a.ll" : "a.out");
-    if (emit_ir) {
+    const fs::path output = options.has_output ? fs::path(options.output)
+                                               : fs::path(options.emit == "llvm-ir"      ? "a.ll"
+                                                          : options.emit == "asm"        ? "a.s"
+                                                          : options.emit == "machine-ir" ? "a.mir"
+                                                                                         : "a.out");
+    if (options.emit == "machine-ir" || options.emit == "asm") {
+        if (options.backend != "native") {
+            std::cerr << "langc: `--emit=" << options.emit << "` requires `--backend=native`\n";
+            return 2;
+        }
+        try {
+            const auto program = native_program(compilation);
+            langc::machine::verify(program);
+            const std::string text = options.emit == "machine-ir"
+                                         ? langc::machine::text(program)
+                                         : langc::backend::emitAssembly(program, false);
+            if (!write_file(output, text)) {
+                std::cerr << "langc: could not write `" << output.string() << "`\n";
+                return 4;
+            }
+        } catch (const langc::backend::Unsupported& error) {
+            std::cerr << "langc: native backend: " << error.what() << '\n';
+            return 2;
+        } catch (const std::runtime_error& error) {
+            std::cerr << "langc: native backend verification failed: " << error.what() << '\n';
+            return 3;
+        }
+        return 0;
+    }
+    if (emit_file) {
         if (!write_file(output, langc::llvm_ir::emit(*compilation.ssa))) {
             std::cerr << "langc: could not write `" << output.string() << "`\n";
             return 4;
@@ -532,7 +601,7 @@ int build_command(const Options& options) {
         std::cerr << "langc: could not create a temporary build directory\n";
         return 3;
     }
-    const int status = build_executable(compilation, output.string(), directory);
+    const int status = build_executable(compilation, options.backend, output.string(), directory);
     std::error_code error;
     fs::remove_all(directory, error);
     return status;
@@ -569,7 +638,8 @@ int run_command(const Options& options) {
         return 3;
     }
     const fs::path executable = directory / "program";
-    const int build_status = build_executable(compilation, executable.string(), directory);
+    const int build_status =
+        build_executable(compilation, options.backend, executable.string(), directory);
     if (build_status != 0) {
         std::error_code error;
         fs::remove_all(directory, error);
@@ -658,7 +728,7 @@ int parse_options(const int argc, char* argv[], Options& options) {
                 std::cerr << "langc: `--emit` is only valid for build\n";
                 return 2;
             }
-            if (emit != "exe" && emit != "llvm-ir") {
+            if (emit != "exe" && emit != "llvm-ir" && emit != "asm" && emit != "machine-ir") {
                 std::cerr << "langc: unsupported emit kind `" << emit << "`\n";
                 return 2;
             }
@@ -668,10 +738,11 @@ int parse_options(const int argc, char* argv[], Options& options) {
         constexpr std::string_view backend_prefix = "--backend=";
         if (argument.substr(0, backend_prefix.size()) == backend_prefix) {
             const std::string_view backend = argument.substr(backend_prefix.size());
-            if (options.command == "check" || backend != "llvm") {
+            if (options.command == "check" || (backend != "llvm" && backend != "native")) {
                 std::cerr << "langc: unsupported backend `" << backend << "`\n";
                 return 2;
             }
+            options.backend = std::string(backend);
             continue;
         }
         constexpr std::string_view opt_prefix = "--opt=";
@@ -752,6 +823,14 @@ int main(const int argc, char* argv[]) {
     const int parse_status = parse_options(argc, argv, options);
     if (parse_status >= 0) {
         return parse_status;
+    }
+    if (options.backend == "llvm" && (options.emit == "asm" || options.emit == "machine-ir")) {
+        std::cerr << "langc: `--emit=" << options.emit << "` requires `--backend=native`\n";
+        return 2;
+    }
+    if (options.backend == "native" && options.emit == "llvm-ir") {
+        std::cerr << "langc: `--emit=llvm-ir` requires `--backend=llvm`\n";
+        return 2;
     }
     if (options.command == "check") {
         return check_command(options);

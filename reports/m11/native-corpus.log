@@ -1,0 +1,9 @@
+bool_if              build=0   run=7
+divzero              build=3   run=NA
+factorial            build=2   run=NA
+neg_expr             build=0   run=251
+neg_literal          build=0   run=251
+neg_local            build=0   run=251
+overflow             build=0   run=132
+unary_min_trap       build=0   run=132
+unit                 build=0   run=0

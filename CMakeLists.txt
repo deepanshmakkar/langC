@@ -156,11 +156,18 @@ add_library(langc_llvm_ir STATIC
 add_library(langc::llvm_ir ALIAS langc_llvm_ir)
 target_link_libraries(langc_llvm_ir PUBLIC langc::ssa)
 
+add_library(langc_backend STATIC
+    src/backend/machine_ir.cpp
+    src/backend/x86_64.cpp
+)
+target_link_libraries(langc_backend PUBLIC langc::ssa)
+add_library(langc::backend ALIAS langc_backend)
+
 add_executable(langc
     src/driver/main.cpp
 )
 target_link_libraries(langc PRIVATE langc::core langc::frontend langc::sema langc::mir
-                                   langc::analysis langc::ssa langc::llvm_ir)
+                                   langc::analysis langc::ssa langc::llvm_ir langc::backend)
 target_compile_definitions(langc PRIVATE
     LANGC_VERSION="${PROJECT_VERSION}"
     LANGC_BUILD_ID="${LANGC_BUILD_ID}"
@@ -235,6 +242,12 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME langc_ssa_ir_tests COMMAND langc_ssa_ir_tests)
 
+    add_executable(langc_machine_ir_tests
+        tests/unit/machine_ir_test.cpp)
+    target_link_libraries(langc_machine_ir_tests PRIVATE langc::backend)
+    target_compile_options(langc_machine_ir_tests PRIVATE -UNDEBUG)
+    add_test(NAME langc_machine_ir_tests COMMAND langc_machine_ir_tests)
+
     add_executable(langc_ssa_opt_tests
         tests/unit/ssa_opt_test.cpp)
     target_link_libraries(langc_ssa_opt_tests PRIVATE langc::ssa)
@@ -291,6 +304,14 @@ if(BUILD_TESTING)
     add_test(
         NAME langc_m4_e2e
         COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m4/end_to_end_test.sh" "$<TARGET_FILE:langc>"
+    )
+    add_test(
+        NAME langc_m11_native
+        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m11/native_test.sh" "$<TARGET_FILE:langc>"
+    )
+    add_test(
+        NAME langc_m11_no_llvm
+        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m11/no_llvm_test.sh" "$<TARGET_FILE:langc>"
     )
     add_test(
         NAME langc_bridge_contract
