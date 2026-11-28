@@ -71,8 +71,49 @@ std::string comparisonPredicate(const sema::HirExpr::BinaryOp op) {
     }
 }
 
+std::string slotType(const ssa::SsaFunction& function, const ssa::SsaSlot& slot) {
+    if (slot.aggregate == ssa::kNoValue) {
+        return llvmType(slot.element);
+    }
+    std::string text = "{ ";
+    const ssa::SsaAggregate& aggregate = function.aggregates[slot.aggregate];
+    for (std::size_t index = 0; index < aggregate.fields.size(); ++index) {
+        if (index != 0) {
+            text += ", ";
+        }
+        text += llvmType(aggregate.fields[index].type);
+    }
+    text += " }";
+    return text;
+}
+
+std::uint32_t slotAlloca(const ssa::SsaFunction& function, const std::uint32_t slot) {
+    for (const ssa::SsaBlock& block : function.blocks) {
+        for (const ssa::SsaInst& inst : block.instructions) {
+            if (inst.kind == ssa::SsaInst::Kind::Alloca && inst.slot == slot) {
+                return inst.dest;
+            }
+        }
+    }
+    throw std::runtime_error("LLVM lowering of a memory access without an alloca");
+}
+
+std::uint32_t slotField(const ssa::SsaFunction& function, const ssa::SsaInst& inst) {
+    const ssa::SsaSlot& slot = function.slots[inst.slot];
+    if (slot.aggregate == ssa::kNoValue) {
+        return ssa::kNoValue;
+    }
+    const ssa::SsaAggregate& aggregate = function.aggregates[slot.aggregate];
+    for (std::size_t index = 0; index < aggregate.fields.size(); ++index) {
+        if (aggregate.fields[index].offset == inst.offset) {
+            return static_cast<std::uint32_t>(index);
+        }
+    }
+    throw std::runtime_error("LLVM lowering of a non-field memory access");
+}
+
 void emitBlock(std::ostringstream& out, const ssa::SsaFunction& function,
-               const ssa::SsaBlock& block) {
+               const ssa::SsaBlock& block, std::uint32_t& temporaries) {
     out << blockLabel(block.id) << ":\n";
     for (const ssa::SsaPhi& phi : block.phis) {
         out << "  " << value(phi.dest) << " = phi " << llvmType(phi.type) << ' ';
@@ -116,6 +157,42 @@ void emitBlock(std::ostringstream& out, const ssa::SsaFunction& function,
                 out << "  " << value(inst.dest) << " = zext i1 " << value(inst.lhs) << " to i32\n";
             } else {
                 out << "  " << value(inst.dest) << " = icmp ne i32 " << value(inst.lhs) << ", 0\n";
+            }
+        } else if (inst.kind == ssa::SsaInst::Kind::Alloca) {
+            out << "  " << value(inst.dest) << " = alloca "
+                << slotType(function, function.slots[inst.slot]) << ", align "
+                << function.slots[inst.slot].alignment << '\n';
+            // Slots are zero-initialized by construction, so the memory form is written once
+            // here instead of relying on LLVM's undef initial content.
+            out << "  store " << slotType(function, function.slots[inst.slot])
+                << " zeroinitializer, ptr " << value(inst.dest) << ", align "
+                << function.slots[inst.slot].alignment << '\n';
+        } else if (inst.kind == ssa::SsaInst::Kind::Load) {
+            const std::uint32_t alloca_value = slotAlloca(function, inst.slot);
+            const std::uint32_t field = slotField(function, inst);
+            if (field == ssa::kNoValue) {
+                out << "  " << value(inst.dest) << " = load " << llvmType(inst.type) << ", ptr "
+                    << value(alloca_value) << ", align " << inst.width << '\n';
+            } else {
+                out << "  " << value(inst.dest) << "ptr = getelementptr inbounds "
+                    << slotType(function, function.slots[inst.slot]) << ", ptr "
+                    << value(alloca_value) << ", i32 0, i32 " << field << '\n';
+                out << "  " << value(inst.dest) << " = load " << llvmType(inst.type) << ", ptr "
+                    << value(inst.dest) << "ptr, align " << inst.width << '\n';
+            }
+        } else if (inst.kind == ssa::SsaInst::Kind::Store) {
+            const std::uint32_t alloca_value = slotAlloca(function, inst.slot);
+            const std::uint32_t field = slotField(function, inst);
+            if (field == ssa::kNoValue) {
+                out << "  store " << llvmType(function.values[inst.lhs]) << ' ' << value(inst.lhs)
+                    << ", ptr " << value(alloca_value) << ", align " << inst.width << '\n';
+            } else {
+                const std::string temporary = "g" + std::to_string(temporaries++);
+                out << "  %" << temporary << " = getelementptr inbounds "
+                    << slotType(function, function.slots[inst.slot]) << ", ptr "
+                    << value(alloca_value) << ", i32 0, i32 " << field << '\n';
+                out << "  store " << llvmType(function.values[inst.lhs]) << ' ' << value(inst.lhs)
+                    << ", ptr %" << temporary << ", align " << inst.width << '\n';
             }
         } else if (inst.kind == ssa::SsaInst::Kind::Call) {
             out << "  ";
@@ -181,8 +258,9 @@ std::string emit(const ssa::SsaProgram& program) {
             out << llvmType(function.values[id]) << ' ' << value(id);
         }
         out << ") {\n";
+        std::uint32_t temporaries = 0;
         for (const ssa::SsaBlock& block : function.blocks) {
-            emitBlock(out, function, block);
+            emitBlock(out, function, block, temporaries);
         }
         out << "}\n\n";
     }

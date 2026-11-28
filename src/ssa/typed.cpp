@@ -2611,10 +2611,40 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
                 }
             }
         }
+        // M10b: typed aggregate types are built once per SsaAggregate and reused by every access.
+        std::unordered_map<std::uint32_t, TypePtr> aggregate_types;
+        const auto aggregate_type = [&](const std::uint32_t index) -> TypePtr {
+            if (const auto found = aggregate_types.find(index); found != aggregate_types.end()) {
+                return found->second;
+            }
+            std::vector<Type> fields;
+            for (const langc::ssa::SsaField& field : source.aggregates[index].fields) {
+                fields.push_back(*scalarFromSema(field.type));
+            }
+            TypePtr type = aggregate("ssa.aggregate." + std::to_string(index), std::move(fields));
+            aggregate_types.emplace(index, type);
+            return type;
+        };
+        const auto slot_type = [&](const langc::ssa::SsaSlot& slot) -> TypePtr {
+            return slot.aggregate == langc::ssa::kNoValue ? scalarFromSema(slot.element)
+                                                          : aggregate_type(slot.aggregate);
+        };
         function.values.reserve(source.values.size());
         function.blocks.reserve(source.blocks.size() + split_blocks);
         for (const sema::TypeKind type : source.values) {
             function.values.push_back(scalarFromSema(type));
+        }
+        for (const langc::ssa::SsaBlock& source_block : source.blocks) {
+            for (const langc::ssa::SsaInst& source_inst : source_block.instructions) {
+                if (source_inst.kind != langc::ssa::SsaInst::Kind::Alloca) {
+                    continue;
+                }
+                if (source_inst.slot >= source.slots.size()) {
+                    throw std::runtime_error("SSA alloca slot out of range");
+                }
+                function.values[source_inst.dest] =
+                    pointer(slot_type(source.slots[source_inst.slot]), true);
+            }
         }
         function.blocks.resize(source.blocks.size());
         for (std::size_t index = 0; index < source.blocks.size(); ++index) {
@@ -2763,6 +2793,62 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
                     inst.effects = Effect::ReadMemory | Effect::WriteMemory | Effect::MayTrap |
                                    Effect::UnknownExternal;
                     break;
+                case langc::ssa::SsaInst::Kind::Alloca: {
+                    const langc::ssa::SsaSlot& slot = source.slots[source_inst.slot];
+                    inst.opcode = Opcode::StackAddr;
+                    inst.allocation = slot.id;
+                    inst.type = pointer(slot_type(slot), true);
+                    inst.effects = Effect::None;
+                    break;
+                }
+                case langc::ssa::SsaInst::Kind::Load:
+                case langc::ssa::SsaInst::Kind::Store: {
+                    const langc::ssa::SsaSlot& slot = source.slots[source_inst.slot];
+                    std::uint32_t address = source_inst.address;
+                    sema::TypeKind accessed = slot.element;
+                    if (slot.aggregate != langc::ssa::kNoValue) {
+                        const langc::ssa::SsaAggregate& layout = source.aggregates[slot.aggregate];
+                        std::uint32_t field = langc::ssa::kNoValue;
+                        for (std::uint32_t position = 0; position < layout.fields.size();
+                             ++position) {
+                            if (layout.fields[position].offset == source_inst.offset &&
+                                layout.fields[position].byte_size == source_inst.width) {
+                                field = position;
+                                break;
+                            }
+                        }
+                        if (field == langc::ssa::kNoValue) {
+                            throw std::runtime_error("SSA memory access is not an exact field");
+                        }
+                        const TypePtr field_type = scalarFromSema(layout.fields[field].type);
+                        const std::uint32_t projected =
+                            static_cast<std::uint32_t>(function.values.size());
+                        function.values.push_back(pointer(field_type, true));
+                        Instruction project;
+                        project.opcode = Opcode::FieldAddr;
+                        project.results = {projected};
+                        project.type = pointer(field_type, true);
+                        project.operands = {source_inst.address};
+                        project.field_index = field;
+                        project.effects = Effect::None;
+                        insertion->instructions.push_back(std::move(project));
+                        address = projected;
+                        accessed = layout.fields[field].type;
+                    }
+                    if (source_inst.kind == langc::ssa::SsaInst::Kind::Load) {
+                        inst.opcode = Opcode::Load;
+                        inst.type = scalarFromSema(accessed);
+                        inst.effects = Effect::ReadMemory;
+                        inst.operands = {address};
+                    } else {
+                        inst.opcode = Opcode::Store;
+                        // The typed store rule compares the instruction type with the pointee.
+                        inst.type = scalarFromSema(accessed);
+                        inst.effects = Effect::WriteMemory;
+                        inst.operands = {address, source_inst.lhs};
+                    }
+                    break;
+                }
                 case langc::ssa::SsaInst::Kind::Cast: {
                     if (source_inst.cast_target != source_inst.cast_source) {
                         throw std::runtime_error(

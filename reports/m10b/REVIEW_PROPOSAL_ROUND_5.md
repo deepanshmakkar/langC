@@ -1,0 +1,47 @@
+MILESTONE: M10b-proposal
+VERDICT: NEEDS_CHANGES
+CRITICAL: 0  MAJOR: 1  MINOR: 5
+FINDINGS: PIPE-ORDER (MAJOR, §5.2); VERIFIER-GAPS (MINOR, §2.3/§7.2/§6); PROJ-ALLOC (MINOR, §3); T1-ASSERT (MINOR, §2.1); OWNER-CASE-B (MINOR, §5.2/§9.3); REFS (MINOR, §5.2)
+EVIDENCE: `reports/m10b/PROPOSAL.md` (rev 5); `reports/m10b/REVIEW_PROPOSAL_ROUND_4.md`; `src/ssa/opt.cpp:25-155,1160-1165,1767-1832,2149-2170,2221-2256`; `src/ssa/typed.cpp:111-161,249-267,765-786,1042-1049,1364-1368,1649-1652,1712-1733,2663`; `include/langc/ssa/typed_ir.h:56-65`; `include/langc/ssa/ssa.h`; `tests/unit/ssa_test.cpp:41-169`; `tests/unit/ssa_opt_test.cpp:27-90`; `tests/unit/ssa_ir_test.cpp:733-787`; `reports/m10/checks.tsv:46`; `reports/m10/test_counts.tsv`; `reports/m10/TRACEABILITY.md`; `reports/m10/M10_IMPLEMENTATION.md:85-89`; `spec/compiler_toolchain_spec_v2_1/03_IR_AND_OPTIMIZATION_SPEC.md:199-207,285,289,298-299,311-315`; `spec/compiler_toolchain_spec_v2_1/08_EXECUTION_PLAN_AND_QUALITY_GATES.md:76-80`; `SCOPE.md:414-415`; `research/DECISION_LOG.md` D06/D07; HEAD `578c1ae`, `git status --porcelain` = only `?? reports/m10b/`.
+
+Round-4 closure: PROJ-AGGNAME resolved (deterministic `"ssa.aggregate."+id` built once per aggregate satisfies `src/ssa/typed.cpp:257-267`, which compares name, is_enum and field types; V2 id uniqueness removes same-name/different-layout collisions). EFF-DECL resolved (`:70` states four bits **or-ed with** declared, builder must emit declarations, V1 range/unique; matches `src/ssa/typed.cpp:766-775` requiring all four bits and rejecting unknown bits; declared-call fixture at `:215-216`). OWNER-PROP resolved (§7.6 case (a) includes slot promotion; §7.7 1+6 / 1+2 agrees with §7.6/§9.4; §9 marks 4/6 derived). REFS partly resolved (header rev 5, ADCE §9.5, promotion `03:314` correct; SROA line still wrong). VERIFIER-GAPS rules resolved (V2 aggregate-id/slot clauses and V9 biconditional are decidable), fixture/pin naming incomplete. T1-ASSERT fixed at §3:126 but contradicted at §2.1:73. PIPE-ORDER lists are correct and derivable, but the counts are wrong — still open.
+
+**PIPE-ORDER — MAJOR — §5.2:181-200.**
+Evidence: `src/ssa/opt.cpp:2237-2255` is the 18-stage O2 list; the proposal's own list at `reports/m10b/PROPOSAL.md:189-192` contains exactly 25 tokens (the 18 M10a stages, each at its M10a position, plus 7 new), and the seven `m10b.*` contract rows at `:193` are exactly those seven. The cited M10a range `opt.cpp:2222-2253` ends at `constant-fold` (2253) and omits `cfg-prune`/`cfg-prune-final` (2254-2255); the arrays are at `2227-2256`.
+Wrong: "O2 (27 stages)" (`:189`) and "reduces by the four deferred stages (23)" (`:200`) are arithmetically impossible against the list (25; case (b) 21). The acceptance sentence "The 27-stage count … must match `--dump-passes` exactly" (`:198`) therefore cannot be satisfied: with 25 executed stages the regenerated `;; after` pin is 25, so either the doc or the gate fails.
+Correction: change 27→25 and 23→21; cite `opt.cpp:2227-2256`. If 27 was intended, name the two missing stages and their contract rows (which would make 9 new stages, 27), and update §5.2/§7.7/§9 counts accordingly.
+Acceptance: backticked stage tokens per list equal the stated counts (O1 9, O2 25, case (b) 21), the M10a stages each appear exactly as in `opt.cpp:2237-2255`, and the regenerated `checks.tsv:46` `;; after` count equals the executed stage count.
+
+**VERIFIER-GAPS — MINOR — §2.3:106,113; §7.2:231-233; §6:217-219.**
+Evidence: the V2 aggregate-id/slot clauses and V9 "Address ⇔ exactly one Alloca dest" are checkable from `SsaFunction.aggregates`/`slots`/value defs. But §7.2 names only "forged aggregate ids" (undistinguished duplicate vs out-of-range), and the mutation list at §6 omits V2 (and V4, V8, V11), while `tests/unit/ssa_test.cpp:41-169` shows the fixture granularity used today.
+Wrong: the round-4 acceptance asked for forged **duplicate/out-of-range** aggregate id fixtures and a named diagnostic per guard; the new V2 guards (id uniqueness/range, scalar vs aggregate slot consistency) have no explicitly named fixture and no mutation pin, so a weakened V2 could pass with only one clause exercised.
+Correction: name one duplicate-id, one out-of-range-id, one scalar-slot-with-aggregate and one aggregate-slot-without-aggregate fixture, and add V2 (at least the id guard), V4, V8, V11 to the "one mutant per guard" list.
+Acceptance: each fixture fails for its named diagnostic (not another rule); each listed mutant makes exactly its fixture pass and no other.
+
+**PROJ-ALLOC — MINOR — §3:122.**
+Evidence: `src/ssa/typed.cpp:1649-1652` requires for `StackAddr` both `inst.type->kind == Pointer` and `inst.allocation != kNoValue` ("SSA stack.addr malformed"); `:1042-1049` uses `inst.allocation` as the Stack origin id and `layoutOf(pointee)` as the object extent; `:2663` sets `inst.type = scalarFromSema(source_inst.type)` unconditionally before the opcode switch.
+Wrong: the "required algorithm" prescribes the StackAddr pointer type only in prose, never the `allocation` id, and never says the Alloca's `inst.type` (a `sema::TypeKind`) must be replaced by the pointer type; a literal implementation that leaves `allocation = kNoValue` or the scalarFromSema type fails typed verification even though §7.2/§7.3 gate it.
+Correction: prescribe `allocation = slot.id` (unique per V2) and `inst.type = Pointer<element>` for Alloca, as already prescribed for Load/Store at `:122`.
+Acceptance: a two-slot typed projection passes `verify`; both StackAddr results carry distinct non-`kNoValue` allocation ids; no StackAddr retains a scalar/Unit type.
+
+**T1-ASSERT — MINOR — §2.1:73-74 (vs §3:126).**
+Evidence: `tests/unit/ssa_test.cpp:41-169` — each of the six negatives does `bool rejected = false; try { verify(program); } catch (const std::runtime_error&) { rejected = true; } assert(rejected);`, no diagnostic assertion. §3:126 states this correctly and makes strengthening a deliverable; §2.1:73-74 still says the six negatives "must keep asserting their named rule".
+Wrong: "keep" asserts current behaviour that does not exist, contradicting §3:126 and §7.2:232-233.
+Correction: replace the §2.1 parenthetical with the §3:126 wording ("currently only assert that something threw; they must be strengthened …"), or delete it.
+Acceptance: no statement claims the six negatives currently assert a named rule; §2.1 and §3 agree.
+
+**OWNER-CASE-B — MINOR — §5.2:195-196; §9.3:272-275; §7.7:248-249; §7.6:241-245.**
+Evidence: §5.2:196 says alias "serv[es] only the memory rewrites"; §9.3(b) defers all four rewrites but keeps "1 analysis (alias) + 2 transformations"; `SCOPE.md:414` and `08:78` require conservative alias analysis, while `08:80` says "No pass ships solely for checklist completeness".
+Wrong: in case (b) alias has no consumer at all; the proposal neither states the justification for retaining it (the milestone row) nor what its standalone evidence is. An owner choosing (b) is choosing a pass whose only stated purpose in the document has been deferred, i.e. the case invites the 08:80 objection.
+Correction: in §9.3(b) and §7.7 state that alias is retained because `SCOPE.md:414`/`08:78` mandate the analysis, and that case (b) evidences it with standalone fixtures/measurements (no rewrite consumer); or defer alias too as an explicit `08:78` deviation.
+Acceptance: each case's deliverable list is internally consistent, and both cases address `08:80` explicitly.
+
+**REFS — MINOR — §5.2:167.**
+Evidence: `03_IR_AND_OPTIMIZATION_SPEC.md:285` is the SROA table row; `:315` is the SROA contract ("preserve initialization, aliasing, address observability and destructor order"); `:289` is **IV simplification** ("No changed termination or overflow behavior"); `:314` is the stack-slot promotion contract (correctly cited at `:169`).
+Wrong: §5.2:167 cites `03 :289` for SROA preserving initialization/aliasing/address observability; that text is at `03:315` (table row `:285`). Round 4's REFS finding contained the same mis-mapping, so rev 5 propagated it.
+Correction: cite `03:315` (contract) and/or `03:285` (table row).
+Acceptance: every cited line resolves to the claimed text; `03:289` is no longer cited for SROA.
+
+Remaining checks: no other count/cross-reference contradiction — §7.6/§7.7/§9.4 deliverable counts agree (1+6 / 1+2), §9.5 and §9.3 references resolve, the traceability criterion-2/3 mapping is present at `:241-245`, and gate rows match the per-case lists. Decision-readiness: decisions 1 (IR amendment), 2 (evidence basis), 5 (ADCE deviation) and 3(a) are unambiguous and the derived 4/6 follow; 3(b) needs the alias sentence above. Constraints hold: no source-syntax expansion (§4, out-of-scope list), no normative-spec change (`git status`), no M11 start (`:128`, `:282`), ADCE/fatref/pointer-in-memory recorded as limits, HEAD `578c1ae` and only untracked `reports/m10b/`. Other line claims check out (`typed.cpp:249-267,111-161,2663,1364-1368,1712-1733`; `opt.cpp:1160,1767-1832,2149-2161,1024-1078`; `checks.tsv:46`; `M10_IMPLEMENTATION.md:85-89`); only the `opt.cpp:2222-2253` range is imprecise (PIPE-ORDER).
+
+Not checked: no build/tests were run (read-only review); the 25/27 miscount is textual, but it would fail the regenerated `--dump-passes` pin if implemented as written.

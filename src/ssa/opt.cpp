@@ -57,6 +57,67 @@ const std::vector<PassContract>& contractTable() {
          "distribution, double negation "
          "folding or signed-zero/NaN assumptions.",
          "testInstructionCombineIdentities"},
+        {"sroa", "m10b.sroa.1", "valid SSA, aggregate slots have no escaping address",
+         "every aggregate slot with at least two fields has one scalar slot per field and every "
+         "access names a field exactly",
+         "definitions, slot table", "dominators, use-def, value numbering", "slot table, values",
+         "Split aggregate slots into per-field scalar slots, replace the alloca with one alloca "
+         "per field and rewrite every field access to its own slot. Field offsets and widths are "
+         "preserved by construction; no field is reordered and no access is widened or narrowed.",
+         "testSroaSplitsAggregateSlot"},
+        {"slot-promote", "m10b.promote.1",
+         "valid SSA, slots never escape, a slot has one store dominating every load",
+         "loads are replaced by the stored value and the slot's alloca, store and loads are gone",
+         "definitions", "dominators, use-def, value numbering", "slot table, values, instructions",
+         "Promote a slot to an SSA value only when exactly one store reaches every load (same "
+         "block later, or a strictly dominating block). Slots without that proof keep their "
+         "memory form, so the pass is conservative and never invents an initialized value.",
+         "testSlotPromoteSingleStore"},
+        {"alias", "m10b.alias.1", "valid SSA",
+         "identical accesses of one slot are MustAlias, other overlapping accesses of one slot are "
+         "MayAlias, distinct slots and disjoint ranges of one slot are NoAlias, and anything the "
+         "model cannot place is MayAlias",
+         "nothing", "nothing", "nothing",
+         "Conservative alias answer over slots and byte ranges. Addresses only exist as alloca "
+         "results, so two distinct slots cannot denote the same storage; anything the model "
+         "cannot place is MayAlias (the default for non-memory operands). Calls are barriers.",
+         "testAliasModel"},
+        {"store-forward", "m10b.sf.1",
+         "valid SSA, one block, no intervening may-alias write or call",
+         "the load result equals the value stored by the forwarded store", "definitions",
+         "use-def, value numbering", "instructions, values",
+         "A load reading the exact range a preceding store in the same block wrote is replaced by "
+         "the stored value and deleted. Any call or may-alias write between the two stops the "
+         "forwarding.",
+         "testStoreForwardSameBlock"},
+        {"load-cse", "m10b.lcse.1", "valid SSA, one block, no intervening write or call",
+         "the merged loads denote the same value", "definitions", "use-def, value numbering",
+         "instructions, values",
+         "Two loads of the same slot, offset and width in one block, with no intervening write or "
+         "call, become one load. This is the only memory CSE: no load is merged across blocks, "
+         "loops or calls.",
+         "testLoadCseSameBlock,testLoadCseRespectsCall"},
+        {"dse", "m10b.dse.1",
+         "valid SSA, one block, no intervening memory writer, and store-forward already run "
+         "earlier in the O2 pipeline (only load-cse, which removes loads, runs between)",
+         "the eliminated store's value is never observed", "definitions",
+         "use-def, value numbering", "instructions",
+         "A store fully overwritten by a later store to the same range in the same block, with no "
+         "intervening aliasing call or write, is removed. store-forward has already replaced every "
+         "load that reads this exact access anywhere earlier in the block, and load-cse removes "
+         "further loads, so no load reading the killed range survives between the two stores; the "
+         "read case needs no check of its own here.",
+         "testDeadStoreEliminationSameBlock,testDeadStoreRespectsCall"},
+        {"load-licm", "m10b.licm.2",
+         "valid SSA, canonical loop with a preheader, no store to the accessed address and no "
+         "memory-writing call in the loop",
+         "the hoisted load executes at most once per preheader execution and reads the same slot",
+         "definitions", "dominators, use-def", "instructions, values",
+         "Hoist a load out of a natural loop into its preheader only when no store to that address "
+         "and no memory-writing call occurs anywhere in the loop. The alloca is in the entry "
+         "block, so the load stays dominated.",
+         "testLoadLicmHoistsInvariantLoad,testLoadLicmRespectsStore,testLoadLicmRespectsCall"},
+
         {"cfg-prune", "m9.cfg.1", "valid CFG",
          "every remaining block is reachable from entry; "
          "phi inputs reference remaining predecessors",
@@ -73,10 +134,11 @@ const std::vector<PassContract>& contractTable() {
          "testSccpFoldsBranchAndBlocks"},
         {"dce", "m9.dce.1", "use-def, side-effect metadata",
          "every removed instruction was pure "
-         "and unused; all traps, calls and terminators remain",
+         "and unused; all traps, calls, stores and terminators remain",
          "definitions", "use-def, liveness", "instructions only",
-         "Removes unused pure instructions; calls, terminators, phi inputs and every may-trap "
-         "operation (Neg, Add/Subtract/Multiply, Divide, Remainder) are roots.",
+         "Removes unused pure instructions; calls, stores, terminators, phi inputs and every "
+         "may-trap operation (Neg, Add/Subtract/Multiply, Divide, Remainder) are roots; a store "
+         "is a root because it is an observable write (03:311-315).",
          "testDceKeepsCallsAndReturns, testDeadTrapsSurvive, testDeadPhiKeepsIncoming"},
         {"cfg-prune-final", "m9.cfg.3", "valid CFG",
          "every remaining block is reachable from entry; phi inputs reference remaining "
@@ -90,7 +152,8 @@ const std::vector<PassContract>& contractTable() {
          "leader and compute the same expression",
          "definitions", "value numbering, use-def", "instructions only",
          "Dominator-scoped value numbering of pure constants, unary, binary and cast "
-         "instructions. Calls are never merged; memory facts are not involved in this IR.",
+         "instructions. Calls are never merged, and alloca, load and store instructions are "
+         "skipped: they carry memory state (03:313).",
          "testGvnDominatorScoped, testGvnMergesDominatedRuns"},
 
         {"loop-canonicalize", "m10.loop.1", "valid CFG, dominators",
@@ -742,6 +805,11 @@ bool sccp(SsaFunction& function) {
         if (inst.kind == SsaInst::Kind::Call) {
             return Lattice{2, TypeKind::Unit, 0, false};
         }
+        if (inst.kind == SsaInst::Kind::Load || inst.kind == SsaInst::Kind::Alloca) {
+            // Neither a memory read nor a stack address is a pure value: with no memory
+            // lattice the only sound answer is Overdefined, and an address never folds.
+            return Lattice{2, TypeKind::Unit, 0, false};
+        }
         return result;
     };
     const auto update = [&lattice, &join](const std::uint32_t value, const Lattice& candidate) {
@@ -924,13 +992,14 @@ bool dce(SsaFunction& function) {
     };
     for (const SsaBlock& block : function.blocks) {
         for (const SsaInst& inst : block.instructions) {
-            if (mayTrap(inst)) {
-                // Traps are observable: keep the operation and everything it reads.
+            if (mayTrap(inst) || inst.kind == SsaInst::Kind::Store) {
+                // Traps are observable and stores are the memory effects the pass keeps.
                 for (const std::uint32_t argument : inst.arguments) {
                     mark(argument);
                 }
                 mark(inst.lhs);
                 mark(inst.rhs);
+                mark(inst.address);
                 if (inst.dest != kNoValue) {
                     mark(inst.dest);
                 }
@@ -993,6 +1062,7 @@ bool dce(SsaFunction& function) {
         const SsaInst& inst = block.instructions[order];
         mark(inst.lhs);
         mark(inst.rhs);
+        mark(inst.address);
         for (const std::uint32_t argument : inst.arguments) {
             mark(argument);
         }
@@ -1001,8 +1071,10 @@ bool dce(SsaFunction& function) {
     for (SsaBlock& block : function.blocks) {
         for (std::size_t index = 0; index < block.instructions.size();) {
             const SsaInst& inst = block.instructions[index];
-            if (inst.kind != SsaInst::Kind::Call && inst.dest != kNoValue &&
-                inst.dest < live.size() && !live[inst.dest]) {
+            if (inst.kind != SsaInst::Kind::Call && inst.kind != SsaInst::Kind::Alloca &&
+                inst.dest != kNoValue && inst.dest < live.size() && !live[inst.dest]) {
+                // An alloca owns its slot and the zero-initialisation store, so it is never
+                // dropped as a dead value definition.
                 block.instructions.erase(block.instructions.begin() +
                                          static_cast<std::ptrdiff_t>(index));
                 changed = true;
@@ -1045,7 +1117,10 @@ bool gvn(SsaFunction& function) {
         }
         for (std::size_t index = 0; index < block.instructions.size(); ++index) {
             const SsaInst& inst = block.instructions[index];
-            if (inst.kind == SsaInst::Kind::Call || inst.dest == kNoValue) {
+            if (inst.kind == SsaInst::Kind::Call || inst.kind == SsaInst::Kind::Alloca ||
+                inst.kind == SsaInst::Kind::Load || inst.kind == SsaInst::Kind::Store ||
+                inst.dest == kNoValue) {
+                // Memory operations carry state: basic GVN must not merge them (03:313).
                 continue;
             }
             Key key;
@@ -1237,6 +1312,11 @@ std::vector<Loop> naturalLoops(const SsaFunction& function,
                 const std::uint32_t node = stack.back();
                 stack.pop_back();
                 if (seen[node]) {
+                    continue;
+                }
+                // Only nodes the header dominates belong to the natural loop; walking past the
+                // header into its other predecessors would pull in unrelated blocks.
+                if (node != block.id && (node >= dom.size() || !dom[node][block.id])) {
                     continue;
                 }
                 seen[node] = true;
@@ -1690,24 +1770,23 @@ bool strengthReduce(SsaFunction& function) {
                     continue;
                 }
                 const std::uint32_t accumulator =
-                    static_cast<std::uint32_t>(function.values.size());
-                function.values.push_back(TypeKind::I32);
-                const std::uint32_t initial = static_cast<std::uint32_t>(function.values.size());
-                function.values.push_back(TypeKind::I32);
+                    newValue(function, TypeKind::I32, SsaValueClass::Scalar);
+                const std::uint32_t initial =
+                    newValue(function, TypeKind::I32, SsaValueClass::Scalar);
                 function.blocks[induction.preheader].instructions.push_back(
                     makeInt(initial, init_product));
                 const std::uint32_t increment_value =
-                    static_cast<std::uint32_t>(function.values.size());
-                function.values.push_back(TypeKind::I32);
+                    newValue(function, TypeKind::I32, SsaValueClass::Scalar);
                 function.blocks[induction.latch].instructions.push_back(
                     makeInt(increment_value, step_scale));
-                const std::uint32_t increment = static_cast<std::uint32_t>(function.values.size());
-                function.values.push_back(TypeKind::I32);
+                const std::uint32_t increment =
+                    newValue(function, TypeKind::I32, SsaValueClass::Scalar);
                 SsaInst add;
                 add.kind = SsaInst::Kind::Binary;
                 add.dest = increment;
                 add.type = TypeKind::I32;
                 add.binary_op = sema::HirExpr::BinaryOp::Add;
+                add.effects = SsaEffect::MayTrap;
                 add.lhs = accumulator;
                 add.rhs = increment_value;
                 function.blocks[induction.latch].instructions.push_back(add);
@@ -1832,6 +1911,11 @@ bool adce(SsaFunction& function) {
 }
 
 bool inlineOneCall(SsaFunction& caller, const SsaFunction& callee, const bool only_tail) {
+    if (!callee.slots.empty()) {
+        // A slot is zero-initialized per call and lives in the callee's entry block; inlining
+        // would move it into the caller's entry block and change its lifetime.
+        return false;
+    }
     if (!callee.blocks.empty() && callee.entry < callee.blocks.size() &&
         !callee.blocks[callee.entry].phis.empty()) {
         // Cloning a phi in the entry block would need a value for the split edge that does not
@@ -1861,6 +1945,9 @@ bool inlineOneCall(SsaFunction& caller, const SsaFunction& callee, const bool on
                 if (remap[value] == kNoValue) {
                     remap[value] = static_cast<std::uint32_t>(caller.values.size());
                     caller.values.push_back(callee.values[value]);
+                    caller.value_class.push_back(value < callee.value_class.size()
+                                                     ? callee.value_class[value]
+                                                     : SsaValueClass::Scalar);
                 }
             }
             const auto mapped = [&](const std::uint32_t value) {
@@ -1903,6 +1990,7 @@ bool inlineOneCall(SsaFunction& caller, const SsaFunction& callee, const bool on
                 // A single call site only pays for inlining as an in-place tail splice; the
                 // general path adds a continuation block and can duplicate the body.
                 caller.values.resize(original_values);
+                caller.value_class.resize(original_values);
                 return false;
             }
             const std::uint32_t base = static_cast<std::uint32_t>(caller.blocks.size());
@@ -1963,6 +2051,7 @@ bool inlineOneCall(SsaFunction& caller, const SsaFunction& callee, const bool on
                 // No Return reaches the caller, so the split tail could only use an undefined
                 // value: leaving the call in place is the sound rewrite.
                 caller.values.resize(original_values);
+                caller.value_class.resize(original_values);
                 return false;
             }
             const std::uint32_t continuation =
@@ -2158,6 +2247,14 @@ std::string print(const SsaFunction& function) {
             } else if (inst.kind == SsaInst::Kind::Cast) {
                 out << "cast " << typeText(inst.cast_source) << " -> " << typeText(inst.cast_target)
                     << ' ' << valueName(inst.lhs);
+            } else if (inst.kind == SsaInst::Kind::Alloca) {
+                out << "alloca slot" << inst.slot << ' ' << typeText(inst.type);
+            } else if (inst.kind == SsaInst::Kind::Load) {
+                out << "load " << typeText(inst.type) << " slot" << inst.slot << " +" << inst.offset
+                    << " w" << inst.width << " from " << valueName(inst.address);
+            } else if (inst.kind == SsaInst::Kind::Store) {
+                out << "store slot" << inst.slot << " +" << inst.offset << " w" << inst.width
+                    << " from " << valueName(inst.address) << " value " << valueName(inst.lhs);
             } else if (inst.kind == SsaInst::Kind::Call) {
                 out << "call " << inst.callee << '(';
                 for (std::size_t index = 0; index < inst.arguments.size(); ++index) {
@@ -2207,6 +2304,507 @@ std::string print(const SsaProgram& program) {
     return out.str();
 }
 
+// ---------------------------------------------------------------- M10b: memory passes
+
+bool isMemoryAccess(const SsaInst& inst) {
+    return inst.kind == SsaInst::Kind::Load || inst.kind == SsaInst::Kind::Store;
+}
+
+// Conservative alias analysis (m10b.alias.1): addresses exist only as alloca results, so two
+// distinct slots never denote the same storage (verifier V4/V9). The memory passes below call
+// this query directly; no alias pipeline stage exists, because the answer is O(1) and carries
+// no state that a stage could compute once and cache.
+Alias aliasOf(const SsaInst& left, const SsaInst& right) {
+    if (!isMemoryAccess(left) || !isMemoryAccess(right)) {
+        return Alias::MayAlias;
+    }
+    if (left.slot != right.slot) {
+        return Alias::NoAlias;
+    }
+    const bool overlap =
+        left.offset < right.offset + right.width && right.offset < left.offset + left.width;
+    if (!overlap) {
+        return Alias::NoAlias;
+    }
+    if (left.slot == right.slot && left.offset == right.offset && left.width == right.width) {
+        return Alias::MustAlias;
+    }
+    return Alias::MayAlias;
+}
+
+bool memoryWriter(const SsaInst& inst) {
+    return inst.kind == SsaInst::Kind::Call || hasEffect(inst.effects, SsaEffect::WriteMemory) ||
+           hasEffect(inst.effects, SsaEffect::UnknownExternal);
+}
+
+// Drop values that are neither defined nor used and renumber the rest. Address values only
+// exist as alloca results (V9), so removing the alloca removes the value.
+void compactValues(SsaFunction& function) {
+    std::vector<bool> defined(function.values.size(), false);
+    for (const std::uint32_t parameter : function.parameters) {
+        if (parameter < defined.size()) {
+            defined[parameter] = true;
+        }
+    }
+    std::vector<bool> used(function.values.size(), false);
+    const auto use = [&](const std::uint32_t value) {
+        if (value != kNoValue && value < used.size()) {
+            used[value] = true;
+        }
+    };
+    for (const SsaBlock& block : function.blocks) {
+        for (const SsaPhi& phi : block.phis) {
+            defined[phi.dest] = true;
+            for (const auto& incoming : phi.incoming) {
+                use(incoming.second);
+            }
+        }
+        for (const SsaInst& inst : block.instructions) {
+            if (inst.dest != kNoValue && inst.dest < defined.size()) {
+                defined[inst.dest] = true;
+            }
+            use(inst.lhs);
+            use(inst.rhs);
+            use(inst.address);
+            for (const std::uint32_t argument : inst.arguments) {
+                use(argument);
+            }
+        }
+        if (block.terminator.has_value) {
+            use(block.terminator.value);
+        }
+        use(block.terminator.condition);
+    }
+    std::vector<std::uint32_t> remap(function.values.size(), kNoValue);
+    std::vector<TypeKind> values;
+    std::vector<SsaValueClass> classes;
+    for (std::size_t value = 0; value < function.values.size(); ++value) {
+        if (!defined[value] && !used[value]) {
+            continue;
+        }
+        remap[value] = static_cast<std::uint32_t>(values.size());
+        values.push_back(function.values[value]);
+        classes.push_back(function.value_class[value]);
+    }
+    if (values.size() == function.values.size()) {
+        return;
+    }
+    const auto move = [&](std::uint32_t& value) {
+        if (value != kNoValue && value < remap.size()) {
+            value = remap[value];
+        }
+    };
+    for (std::uint32_t& parameter : function.parameters) {
+        move(parameter);
+    }
+    for (SsaBlock& block : function.blocks) {
+        for (SsaPhi& phi : block.phis) {
+            move(phi.dest);
+            for (auto& incoming : phi.incoming) {
+                move(incoming.second);
+            }
+        }
+        for (SsaInst& inst : block.instructions) {
+            move(inst.dest);
+            move(inst.lhs);
+            move(inst.rhs);
+            move(inst.address);
+            for (std::uint32_t& argument : inst.arguments) {
+                move(argument);
+            }
+        }
+        if (block.terminator.has_value) {
+            move(block.terminator.value);
+        }
+        if (block.terminator.condition != kNoValue) {
+            move(block.terminator.condition);
+        }
+    }
+    function.values = std::move(values);
+    function.value_class = std::move(classes);
+}
+
+bool storeForward(SsaFunction& function) {
+    bool changed = false;
+    for (SsaBlock& block : function.blocks) {
+        for (std::size_t index = 0; index < block.instructions.size();) {
+            const SsaInst& load = block.instructions[index];
+            if (load.kind != SsaInst::Kind::Load || load.dest == kNoValue) {
+                ++index;
+                continue;
+            }
+            bool forwarded = false;
+            for (std::size_t back = index; back-- > 0;) {
+                const SsaInst& prior = block.instructions[back];
+                if (prior.kind == SsaInst::Kind::Store && prior.slot == load.slot &&
+                    prior.offset == load.offset && prior.width == load.width) {
+                    const std::uint32_t stored = prior.lhs;
+                    const std::uint32_t dest = load.dest;
+                    block.instructions.erase(block.instructions.begin() +
+                                             static_cast<std::ptrdiff_t>(index));
+                    replaceValue(function, dest, stored);
+                    changed = true;
+                    forwarded = true;
+                    break;
+                }
+                // aliasOf answers MayAlias for a call, so one test covers both barriers.
+                if (memoryWriter(prior) && aliasOf(prior, load) != Alias::NoAlias) {
+                    break;
+                }
+            }
+            if (!forwarded) {
+                ++index;
+            }
+        }
+    }
+    return changed;
+}
+
+bool loadCse(SsaFunction& function) {
+    bool changed = false;
+    for (SsaBlock& block : function.blocks) {
+        for (std::size_t index = 0; index < block.instructions.size();) {
+            const SsaInst& load = block.instructions[index];
+            if (load.kind != SsaInst::Kind::Load || load.dest == kNoValue) {
+                ++index;
+                continue;
+            }
+            bool merged = false;
+            for (std::size_t back = index; back-- > 0;) {
+                const SsaInst& prior = block.instructions[back];
+                if (prior.kind == SsaInst::Kind::Load && prior.slot == load.slot &&
+                    prior.offset == load.offset && prior.width == load.width) {
+                    const std::uint32_t earlier = prior.dest;
+                    const std::uint32_t dest = load.dest;
+                    block.instructions.erase(block.instructions.begin() +
+                                             static_cast<std::ptrdiff_t>(index));
+                    replaceValue(function, dest, earlier);
+                    changed = true;
+                    merged = true;
+                    break;
+                }
+                // aliasOf answers MayAlias for a call, so one test covers both barriers.
+                if (memoryWriter(prior) && aliasOf(prior, load) != Alias::NoAlias) {
+                    break;
+                }
+            }
+            if (!merged) {
+                ++index;
+            }
+        }
+    }
+    return changed;
+}
+
+bool deadStoreElimination(SsaFunction& function) {
+    bool changed = false;
+    for (SsaBlock& block : function.blocks) {
+        for (std::size_t index = 0; index < block.instructions.size();) {
+            const SsaInst& store = block.instructions[index];
+            if (store.kind != SsaInst::Kind::Store) {
+                ++index;
+                continue;
+            }
+            bool dead = false;
+            for (std::size_t ahead = index + 1; ahead < block.instructions.size(); ++ahead) {
+                const SsaInst& later = block.instructions[ahead];
+                if (later.kind == SsaInst::Kind::Store && later.slot == store.slot &&
+                    later.offset == store.offset && later.width == store.width) {
+                    dead = true;
+                    break;
+                }
+                // No load barrier is needed: store-forward has already replaced every load that
+                // reads this exact access (load-cse, between them, only removes more loads), and
+                // V5/V6/V11 admit no other overlapping access to one slot. The memory writers
+                // that remain (calls, unknown effects) are covered here.
+                if (memoryWriter(later) && aliasOf(later, store) != Alias::NoAlias) {
+                    break;
+                }
+            }
+            if (dead) {
+                block.instructions.erase(block.instructions.begin() +
+                                         static_cast<std::ptrdiff_t>(index));
+                changed = true;
+                continue;
+            }
+            ++index;
+        }
+    }
+    return changed;
+}
+
+bool sroa(SsaFunction& function) {
+    bool changed = false;
+    for (std::size_t slot_index = 0; slot_index < function.slots.size(); ++slot_index) {
+        const SsaSlot slot = function.slots[slot_index];
+        if (slot.aggregate == kNoValue) {
+            continue;
+        }
+        const SsaAggregate& aggregate = function.aggregates[slot.aggregate];
+        if (aggregate.fields.size() < 2) {
+            continue;
+        }
+        std::uint32_t alloca_value = kNoValue;
+        std::uint32_t alloca_block = kNoValue;
+        std::size_t alloca_index = 0;
+        for (const SsaBlock& block : function.blocks) {
+            for (std::size_t index = 0; index < block.instructions.size(); ++index) {
+                const SsaInst& inst = block.instructions[index];
+                if (inst.kind == SsaInst::Kind::Alloca && inst.slot == slot.id) {
+                    alloca_value = inst.dest;
+                    alloca_block = block.id;
+                    alloca_index = index;
+                }
+            }
+        }
+        if (alloca_value == kNoValue || alloca_block >= function.blocks.size()) {
+            continue;
+        }
+        std::vector<std::uint32_t> field_slots;
+        std::vector<std::uint32_t> field_addresses;
+        std::vector<SsaInst> allocas;
+        for (const SsaField& field : aggregate.fields) {
+            SsaSlot created;
+            created.id = static_cast<std::uint32_t>(function.slots.size());
+            created.byte_size = field.byte_size;
+            created.alignment = field.byte_size;
+            created.element = field.type;
+            const std::uint32_t address = newValue(function, field.type, SsaValueClass::Address);
+            field_slots.push_back(created.id);
+            field_addresses.push_back(address);
+            function.slots.push_back(created);
+            SsaInst alloca_inst;
+            alloca_inst.kind = SsaInst::Kind::Alloca;
+            alloca_inst.dest = address;
+            alloca_inst.type = field.type;
+            alloca_inst.slot = created.id;
+            allocas.push_back(std::move(alloca_inst));
+        }
+        SsaBlock& owner = function.blocks[alloca_block];
+        owner.instructions.erase(owner.instructions.begin() +
+                                 static_cast<std::ptrdiff_t>(alloca_index));
+        owner.instructions.insert(owner.instructions.begin() +
+                                      static_cast<std::ptrdiff_t>(alloca_index),
+                                  allocas.begin(), allocas.end());
+        for (SsaBlock& block : function.blocks) {
+            for (SsaInst& inst : block.instructions) {
+                if (!isMemoryAccess(inst) || inst.address != alloca_value) {
+                    continue;
+                }
+                for (std::size_t field = 0; field < aggregate.fields.size(); ++field) {
+                    if (aggregate.fields[field].offset == inst.offset &&
+                        aggregate.fields[field].byte_size == inst.width) {
+                        inst.address = field_addresses[field];
+                        inst.slot = field_slots[field];
+                        inst.offset = 0;
+                        break;
+                    }
+                }
+            }
+        }
+        changed = true;
+    }
+    if (changed) {
+        // Rebuild the slot table: the aggregate slot and any slot without an alloca disappear.
+        std::vector<std::uint32_t> remap(function.slots.size(), kNoValue);
+        std::vector<SsaSlot> kept;
+        for (std::size_t index = 0; index < function.slots.size(); ++index) {
+            bool used = false;
+            for (const SsaBlock& block : function.blocks) {
+                for (const SsaInst& inst : block.instructions) {
+                    used = used || (inst.kind == SsaInst::Kind::Alloca && inst.slot == index);
+                }
+            }
+            if (!used) {
+                continue;
+            }
+            SsaSlot slot = function.slots[index];
+            slot.id = static_cast<std::uint32_t>(kept.size());
+            remap[index] = slot.id;
+            kept.push_back(slot);
+        }
+        for (SsaBlock& block : function.blocks) {
+            for (SsaInst& inst : block.instructions) {
+                if (inst.kind == SsaInst::Kind::Alloca || isMemoryAccess(inst)) {
+                    if (inst.slot < remap.size()) {
+                        inst.slot = remap[inst.slot];
+                    }
+                }
+            }
+        }
+        function.slots = std::move(kept);
+        compactValues(function);
+    }
+    return changed;
+}
+
+bool slotPromote(SsaFunction& function) {
+    if (function.slots.empty()) {
+        return false;
+    }
+    recomputePredecessors(function);
+    const std::vector<std::vector<bool>> dom = dominators(function);
+    struct Access {
+        std::uint32_t block = kNoValue;
+        std::size_t index = 0;
+    };
+    bool changed = false;
+    for (std::size_t slot_index = 0; slot_index < function.slots.size(); ++slot_index) {
+        std::vector<Access> loads;
+        std::vector<Access> stores;
+        std::uint32_t alloca_value = kNoValue;
+        std::uint32_t alloca_block = kNoValue;
+        std::size_t alloca_index = 0;
+        for (const SsaBlock& block : function.blocks) {
+            for (std::size_t index = 0; index < block.instructions.size(); ++index) {
+                const SsaInst& inst = block.instructions[index];
+                if (inst.kind == SsaInst::Kind::Alloca && inst.slot == slot_index) {
+                    alloca_value = inst.dest;
+                    alloca_block = block.id;
+                    alloca_index = index;
+                } else if (inst.slot == slot_index && inst.kind == SsaInst::Kind::Load) {
+                    loads.push_back({block.id, index});
+                } else if (inst.slot == slot_index && inst.kind == SsaInst::Kind::Store) {
+                    stores.push_back({block.id, index});
+                }
+            }
+        }
+        // A store-only slot's write has no observer under the no-escape substrate, but removing
+        // slot writes belongs to DCE, so promotion declines instead of erasing it.
+        // Promotion models one scalar value per slot; aggregate slots are SROA's job (05 §2(2)).
+        if (function.slots[slot_index].aggregate != kNoValue) {
+            continue;
+        }
+        if (alloca_value == kNoValue || stores.size() != 1 || loads.empty()) {
+            continue;
+        }
+        const Access store = stores.front();
+        bool dominated = true;
+        for (const Access& load : loads) {
+            const bool same_block = load.block == store.block && load.index > store.index;
+            // dominators() is indexed dom[block][dominator]: the store's block must dominate.
+            const bool later_block = load.block != store.block && dom[load.block][store.block];
+            if (!same_block && !later_block) {
+                dominated = false;
+                break;
+            }
+        }
+        if (!dominated) {
+            continue;
+        }
+        const std::uint32_t stored = function.blocks[store.block].instructions[store.index].lhs;
+        for (const Access& load : loads) {
+            replaceValue(function, function.blocks[load.block].instructions[load.index].dest,
+                         stored);
+        }
+        // Erase from the highest index down within each block so positions stay valid.
+        std::vector<std::pair<std::uint32_t, std::size_t>> erased;
+        erased.reserve(loads.size() + 2);
+        for (const Access& load : loads) {
+            erased.emplace_back(load.block, load.index);
+        }
+        erased.emplace_back(store.block, store.index);
+        erased.emplace_back(alloca_block, alloca_index);
+        std::sort(erased.begin(), erased.end(), [](const auto& left, const auto& right) {
+            return left.first != right.first ? left.first > right.first
+                                             : left.second > right.second;
+        });
+        for (const auto& [block_id, index] : erased) {
+            SsaBlock& block = function.blocks[block_id];
+            block.instructions.erase(block.instructions.begin() +
+                                     static_cast<std::ptrdiff_t>(index));
+        }
+        changed = true;
+    }
+    if (changed) {
+        compactValues(function);
+        // The slot table must match the remaining allocas.
+        std::vector<std::uint32_t> remap(function.slots.size(), kNoValue);
+        std::vector<SsaSlot> kept;
+        for (std::size_t index = 0; index < function.slots.size(); ++index) {
+            bool used = false;
+            for (const SsaBlock& block : function.blocks) {
+                for (const SsaInst& inst : block.instructions) {
+                    used = used || (inst.kind == SsaInst::Kind::Alloca && inst.slot == index);
+                }
+            }
+            if (!used) {
+                continue;
+            }
+            SsaSlot slot = function.slots[index];
+            slot.id = static_cast<std::uint32_t>(kept.size());
+            remap[index] = slot.id;
+            kept.push_back(slot);
+        }
+        for (SsaBlock& block : function.blocks) {
+            for (SsaInst& inst : block.instructions) {
+                if (inst.kind == SsaInst::Kind::Alloca || isMemoryAccess(inst)) {
+                    if (inst.slot < remap.size()) {
+                        inst.slot = remap[inst.slot];
+                    }
+                }
+            }
+        }
+        function.slots = std::move(kept);
+    }
+    return changed;
+}
+
+bool loadLicm(SsaFunction& function) {
+    bool changed = false;
+    const std::vector<Loop> loops = naturalLoops(function, dominators(function));
+    for (const Loop& loop : loops) {
+        const std::uint32_t preheader = loopPreheader(function, loop);
+        if (preheader == kNoValue) {
+            continue;
+        }
+        std::vector<std::uint32_t> written;
+        for (std::size_t member = 0; member < loop.members.size(); ++member) {
+            if (!loop.members[member]) {
+                continue;
+            }
+            for (const SsaInst& inst : function.blocks[member].instructions) {
+                if (inst.kind == SsaInst::Kind::Call && memoryWriter(inst)) {
+                    written.push_back(kNoValue);
+                }
+                if (inst.kind == SsaInst::Kind::Store) {
+                    written.push_back(inst.address);
+                }
+            }
+        }
+        for (std::size_t member = 0; member < loop.members.size(); ++member) {
+            if (!loop.members[member]) {
+                continue;
+            }
+            SsaBlock& block = function.blocks[member];
+            for (std::size_t index = 0; index < block.instructions.size();) {
+                const SsaInst& load = block.instructions[index];
+                if (load.kind != SsaInst::Kind::Load) {
+                    ++index;
+                    continue;
+                }
+                bool blocked = false;
+                for (const std::uint32_t address : written) {
+                    if (address == kNoValue || (isMemoryAccess(load) && address == load.address)) {
+                        blocked = true;
+                        break;
+                    }
+                }
+                if (blocked) {
+                    ++index;
+                    continue;
+                }
+                SsaInst moved = load;
+                block.instructions.erase(block.instructions.begin() +
+                                         static_cast<std::ptrdiff_t>(index));
+                function.blocks[preheader].instructions.push_back(std::move(moved));
+                changed = true;
+            }
+        }
+    }
+    return changed;
+}
+
 Report optimize(SsaProgram& program, const Options& options) {
     Report report;
     report.instructions_before = instructionCount(program);
@@ -2225,6 +2823,7 @@ Report optimize(SsaProgram& program, const Options& options) {
         bool program_level;
     };
     static const Stage o1_pipeline[] = {
+        {"slot-promote", slotPromote, nullptr, false},
         {"sccp", sccp, nullptr, false},
         {"constant-fold", constantFold, nullptr, false},
         {"instruction-combine", instructionCombine, nullptr, false},
@@ -2235,6 +2834,11 @@ Report optimize(SsaProgram& program, const Options& options) {
         {"cfg-prune-final", removeUnreachable, nullptr, false},
     };
     static const Stage o2_pipeline[] = {
+        {"sroa", sroa, nullptr, false},
+        {"slot-promote", slotPromote, nullptr, false},
+        {"store-forward", storeForward, nullptr, false},
+        {"load-cse", loadCse, nullptr, false},
+        {"dse", deadStoreElimination, nullptr, false},
         {"sccp", sccp, nullptr, false},
         {"constant-fold", constantFold, nullptr, false},
         {"instruction-combine", instructionCombine, nullptr, false},
@@ -2244,6 +2848,7 @@ Report optimize(SsaProgram& program, const Options& options) {
         {"licm", licm, nullptr, false},
         {"iv-simplify", ivSimplify, nullptr, false},
         {"strength-reduce", strengthReduce, nullptr, false},
+        {"load-licm", loadLicm, nullptr, false},
         {"gvn", gvn, nullptr, false},
         {"adce", adce, nullptr, false},
         {"dce", dce, nullptr, false},

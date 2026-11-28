@@ -5,7 +5,36 @@
 #endif
 
 #include <cassert>
+#include <cstdio>
 #include <stdexcept>
+#include <string>
+
+namespace {
+
+void expect_reject(langc::ssa::SsaProgram& program, const std::string& expected) {
+    // These fixtures target value/dominance rules, so they carry valid effect declarations.
+    for (langc::ssa::SsaFunction& function : program.functions) {
+        for (langc::ssa::SsaBlock& block : function.blocks) {
+            for (langc::ssa::SsaInst& inst : block.instructions) {
+                inst.effects = langc::ssa::effectsFor(program, inst);
+            }
+        }
+    }
+    try {
+        langc::ssa::verify(program);
+    } catch (const std::runtime_error& error) {
+        const std::string message = error.what();
+        if (message.find(expected) == std::string::npos) {
+            std::fprintf(stderr, "unexpected diagnostic in %s: expected '%s', got '%s'\n",
+                         program.functions.front().name.c_str(), expected.c_str(), message.c_str());
+            assert(false);
+        }
+        return;
+    }
+    assert(false && "verifier accepted malformed IR");
+}
+
+} // namespace
 
 int main() {
     using langc::sema::TypeKind;
@@ -21,6 +50,8 @@ int main() {
     function.name = "invalid";
     function.result = TypeKind::I32;
     function.values = {TypeKind::I32, TypeKind::I32};
+
+    function.value_class.assign(function.values.size(), langc::ssa::SsaValueClass::Scalar);
     function.blocks.emplace_back();
     SsaBlock& block = function.blocks.back();
     block.id = 0;
@@ -36,13 +67,7 @@ int main() {
     block.terminator.has_value = true;
     block.terminator.value = 1;
 
-    bool rejected = false;
-    try {
-        langc::ssa::verify(program);
-    } catch (const std::runtime_error&) {
-        rejected = true;
-    }
-    assert(rejected);
+    expect_reject(program, "SSA use of undefined value");
 
     // The entry block id must be in range.
     SsaProgram entry_program;
@@ -51,19 +76,16 @@ int main() {
     entry_function.name = "entry_out_of_range";
     entry_function.result = TypeKind::I32;
     entry_function.values = {TypeKind::I32};
+
+    entry_function.value_class.assign(entry_function.values.size(),
+                                      langc::ssa::SsaValueClass::Scalar);
     entry_function.blocks.emplace_back();
     entry_function.blocks[0].id = 0;
     entry_function.blocks[0].terminator.kind = SsaTerminator::Kind::Return;
     entry_function.blocks[0].terminator.has_value = true;
     entry_function.blocks[0].terminator.value = 0;
     entry_function.entry = 1;
-    rejected = false;
-    try {
-        langc::ssa::verify(entry_program);
-    } catch (const std::runtime_error&) {
-        rejected = true;
-    }
-    assert(rejected);
+    expect_reject(entry_program, "SSA entry block out of range");
 
     // A phi input must be defined and dominate its predecessor.
     SsaProgram phi_program;
@@ -72,6 +94,8 @@ int main() {
     phi_function.name = "phi_undefined";
     phi_function.result = TypeKind::I32;
     phi_function.values = {TypeKind::I32, TypeKind::I32};
+
+    phi_function.value_class.assign(phi_function.values.size(), langc::ssa::SsaValueClass::Scalar);
     phi_function.blocks.resize(2);
     phi_function.blocks[0].id = 0;
     phi_function.blocks[0].terminator.kind = SsaTerminator::Kind::Jump;
@@ -82,13 +106,7 @@ int main() {
     phi_function.blocks[1].terminator.kind = SsaTerminator::Kind::Return;
     phi_function.blocks[1].terminator.has_value = true;
     phi_function.blocks[1].terminator.value = 0;
-    rejected = false;
-    try {
-        langc::ssa::verify(phi_program);
-    } catch (const std::runtime_error&) {
-        rejected = true;
-    }
-    assert(rejected);
+    expect_reject(phi_program, "SSA use of undefined value");
 
     // A phi value id must be in range.
     SsaProgram phi_range_program;
@@ -97,6 +115,9 @@ int main() {
     phi_range_function.name = "phi_out_of_range";
     phi_range_function.result = TypeKind::I32;
     phi_range_function.values = {TypeKind::I32};
+
+    phi_range_function.value_class.assign(phi_range_function.values.size(),
+                                          langc::ssa::SsaValueClass::Scalar);
     phi_range_function.blocks.resize(2);
     phi_range_function.blocks[0].id = 0;
     phi_range_function.blocks[0].terminator.kind = SsaTerminator::Kind::Jump;
@@ -107,13 +128,7 @@ int main() {
     phi_range_function.blocks[1].terminator.kind = SsaTerminator::Kind::Return;
     phi_range_function.blocks[1].terminator.has_value = true;
     phi_range_function.blocks[1].terminator.value = 0;
-    rejected = false;
-    try {
-        langc::ssa::verify(phi_range_program);
-    } catch (const std::runtime_error&) {
-        rejected = true;
-    }
-    assert(rejected);
+    expect_reject(phi_range_program, "SSA value id out of range");
 
     // An instruction may not use a value defined later in the same block.
     SsaProgram order_program;
@@ -122,6 +137,9 @@ int main() {
     order_function.name = "use_before_def";
     order_function.result = TypeKind::I32;
     order_function.values = {TypeKind::I32};
+
+    order_function.value_class.assign(order_function.values.size(),
+                                      langc::ssa::SsaValueClass::Scalar);
     order_function.blocks.emplace_back();
     order_function.blocks[0].id = 0;
     order_function.blocks[0].instructions.emplace_back();
@@ -133,13 +151,7 @@ int main() {
     order_function.blocks[0].terminator.kind = SsaTerminator::Kind::Return;
     order_function.blocks[0].terminator.has_value = true;
     order_function.blocks[0].terminator.value = 0;
-    rejected = false;
-    try {
-        langc::ssa::verify(order_program);
-    } catch (const std::runtime_error&) {
-        rejected = true;
-    }
-    assert(rejected);
+    expect_reject(order_program, "SSA use before definition in block");
 
     // Undefined uses in an unreachable block are still rejected.
     SsaProgram unreachable_program;
@@ -148,6 +160,9 @@ int main() {
     unreachable_function.name = "unreachable_undefined";
     unreachable_function.result = TypeKind::Unit;
     unreachable_function.values = {TypeKind::I32, TypeKind::I32};
+
+    unreachable_function.value_class.assign(unreachable_function.values.size(),
+                                            langc::ssa::SsaValueClass::Scalar);
     unreachable_function.blocks.resize(2);
     unreachable_function.blocks[0].id = 0;
     unreachable_function.blocks[0].terminator.kind = SsaTerminator::Kind::Return;
@@ -160,12 +175,6 @@ int main() {
     unreachable_inst.lhs = 0;
     unreachable_inst.rhs = 0;
     unreachable_function.blocks[1].terminator.kind = SsaTerminator::Kind::Unreachable;
-    rejected = false;
-    try {
-        langc::ssa::verify(unreachable_program);
-    } catch (const std::runtime_error&) {
-        rejected = true;
-    }
-    assert(rejected);
+    expect_reject(unreachable_program, "SSA use of undefined value");
     return 0;
 }

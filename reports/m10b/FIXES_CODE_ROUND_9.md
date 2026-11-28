@@ -1,0 +1,16 @@
+# M10b code review — fixes for round 9
+
+Review under repair (`/tmp/acp-delegate/del_mwyz2dqp_imiw.out`): verdict `NEEDS_CHANGES`,
+0 CRITICAL / 0 MAJOR / 3 MINOR. The reviewer independently rebuilt from the frozen diff
+(`d6034147d86d11…`), ran ctest 21/21, probed the verifier, disproved a slot-promotion
+use-before-def hypothesis and re-ran the byte-equality/mutation evidence.
+
+| # | Finding (round 9) | Fix | Evidence |
+| --- | --- | --- | --- |
+| R9-1 MINOR | `PROPOSAL.md:193` still described O2 as 25 stages with an `alias` stage, while the implementation note below it and the executed pipeline say 24 | the O2 bullet now lists the executed 24 stages (`sroa, slot-promote, store-forward, load-cse, dse, …`), says "24 stages … plus 6 new ones" with the six named, and the implementation note is reworded as the design→implementation delta (the design list carried a 25th, inert `alias` stage). The `O2 25` sentence in the same section is now `O2 24` | `grep -c "25 stages" reports/m10b/PROPOSAL.md` → `0`; the bullet's stage tokens equal `reports/m10b/pipeline-O2.txt` (24 lines); `opt-dump-contract-o2` gate row |
+| R9-2 MINOR | the round-8 randomized generator was structurally incapable of reaching `load-licm` (forward-only diamond chain → `naturalLoops` always empty), emitted no calls, executed nothing and never asserted that any memory pass fired; `RESEARCH_RECORD.md:167` and the test comment called it "randomized differential evidence" | generator now also emits one fixed canonical loop (`loopMemoryFunction`): an invariant slot with two stores outside the loop (so promotion declines), a load in the header, and a store to a *different* slot inside the loop. The test asserts, for every seed, that the loop's loads sit in a block that jumps into the loop header (the existing `testLoadLicmHoistsInvariantLoad` discriminator), that every `Alloca` still carries an in-range slot id after the final stage, and that across the 200 seeds slots, loads and stores each drop at least once. The comment, `RESEARCH_RECORD.md` round-9 bullet, `M10B_IMPLEMENTATION.md` §5 and `TRACEABILITY.md` gap 9 now state exactly what is covered and what is not (no calls, no execution, fixed loop) | `./build/debug/langc_ssa_opt_tests` green; with `loadLicm` returning early the same binary aborts at `memory iteration 0: loop load not hoisted` (mutation re-checked by hand); `no-load-licm` mutant still killed |
+| R9-3 MINOR | `PROPOSAL.md:250-254` promised "after the final stage, no alloca has zero uses", which the test never asserted and which contradicts the proposal's own §6/§7 rule that a never-accessed aggregate field keeps its alloca (slot pruning is deferred) | the promise is replaced by the invariant actually asserted — after the final stage every `Alloca`'s slot id is inside `slots` (`compactValues` renumbers slots, so a stale id is a miscompile) — and the clause now names the dead-alloca rule explicitly instead of promising its absence | `tests/unit/ssa_opt_test.cpp` `testRandomizedMemoryInvariants` (the `assert(inst.slot < …slots.size())` loop); `PROPOSAL.md` §6 evidence bullet |
+
+Not changed: no transformation semantics, no verification rules, no contract texts, no pipeline
+order, no spec or `SCOPE.md` edits, no M10a commit movement. O2 stays at 24 stages and emitted IR is
+unchanged (48/48 byte equality re-verified by the gate).

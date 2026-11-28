@@ -241,6 +241,13 @@ if(BUILD_TESTING)
     target_compile_options(langc_ssa_opt_tests PRIVATE -UNDEBUG)
     add_test(NAME langc_ssa_opt_tests COMMAND langc_ssa_opt_tests)
 
+    add_executable(langc_llvm_memory_tests
+        tests/unit/llvm_memory_test.cpp
+    )
+    target_link_libraries(langc_llvm_memory_tests PRIVATE langc::llvm_ir)
+    target_compile_options(langc_llvm_memory_tests PRIVATE -UNDEBUG)
+    add_test(NAME langc_llvm_memory_tests COMMAND langc_llvm_memory_tests)
+
     add_executable(langc_ssa_tests
         tests/unit/ssa_test.cpp
     )

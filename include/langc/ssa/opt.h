@@ -11,6 +11,12 @@ namespace langc::ssa::opt {
 
 enum class Level : std::uint8_t { O0, O1, O2 };
 
+// Conservative alias answer for two memory accesses of one verified function.
+enum class Alias : std::uint8_t { NoAlias, MustAlias, MayAlias };
+
+// Distinct slots never alias; accesses to one slot alias when their ranges overlap.
+[[nodiscard]] Alias aliasOf(const SsaInst& left, const SsaInst& right);
+
 // Declared contract of one pipeline stage (spec 03 §8).
 struct PassContract {
     std::string name;

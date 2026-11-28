@@ -201,8 +201,7 @@ class Builder final {
 
   private:
     std::uint32_t newValue(const sema::TypeKind type) {
-        const std::uint32_t id = static_cast<std::uint32_t>(out_.values.size());
-        out_.values.push_back(type);
+        const std::uint32_t id = langc::ssa::newValue(out_, type, SsaValueClass::Scalar);
         return id;
     }
 
@@ -221,13 +220,156 @@ std::string typeName(const sema::TypeKind type) {
     return sema::typeName(type);
 }
 
+const char* kindName(const SsaInst::Kind kind) {
+    switch (kind) {
+    case SsaInst::Kind::ConstInt:
+        return "ConstInt";
+    case SsaInst::Kind::ConstBool:
+        return "ConstBool";
+    case SsaInst::Kind::Unary:
+        return "Unary";
+    case SsaInst::Kind::Binary:
+        return "Binary";
+    case SsaInst::Kind::Call:
+        return "Call";
+    case SsaInst::Kind::Cast:
+        return "Cast";
+    case SsaInst::Kind::Alloca:
+        return "Alloca";
+    case SsaInst::Kind::Load:
+        return "Load";
+    case SsaInst::Kind::Store:
+        return "Store";
+    }
+    return "unknown";
+}
+
+std::string effectName(const SsaEffect effects) {
+    const std::uint32_t mask = static_cast<std::uint32_t>(effects);
+    if (mask == 0) {
+        return "None";
+    }
+    const std::pair<SsaEffect, const char*> parts[] = {
+        {SsaEffect::ReadMemory, "ReadMemory"},
+        {SsaEffect::WriteMemory, "WriteMemory"},
+        {SsaEffect::Allocate, "Allocate"},
+        {SsaEffect::Free, "Free"},
+        {SsaEffect::MayTrap, "MayTrap"},
+        {SsaEffect::NoReturn, "NoReturn"},
+        {SsaEffect::UnknownExternal, "UnknownExternal"},
+    };
+    std::string text;
+    for (const auto& [bit, name] : parts) {
+        if ((mask & static_cast<std::uint32_t>(bit)) != 0) {
+            text += text.empty() ? name : std::string("|") + name;
+        }
+    }
+    return text;
+}
+
+std::uint64_t byteWidth(const sema::TypeKind type) {
+    switch (type) {
+    case sema::TypeKind::I32:
+        return 4;
+    case sema::TypeKind::Bool:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+std::uint64_t alignUp(const std::uint64_t value, const std::uint64_t alignment) {
+    return ((value + alignment - 1) / alignment) * alignment;
+}
+
 } // namespace
+
+std::uint32_t newValue(SsaFunction& function, const sema::TypeKind type,
+                       const SsaValueClass value_class) {
+    const std::uint32_t id = static_cast<std::uint32_t>(function.values.size());
+    function.values.push_back(type);
+    function.value_class.push_back(value_class);
+    return id;
+}
+
+SsaEffect effectsFor(const SsaProgram& program, const SsaInst& inst) {
+    switch (inst.kind) {
+    case SsaInst::Kind::ConstInt:
+    case SsaInst::Kind::ConstBool:
+    case SsaInst::Kind::Cast:
+    case SsaInst::Kind::Alloca:
+        return SsaEffect::None;
+    case SsaInst::Kind::Load:
+        return SsaEffect::ReadMemory;
+    case SsaInst::Kind::Store:
+        return SsaEffect::WriteMemory;
+    case SsaInst::Kind::Unary:
+        return inst.unary_op == sema::HirExpr::UnaryOp::Negate ? SsaEffect::MayTrap
+                                                               : SsaEffect::None;
+    case SsaInst::Kind::Binary:
+        switch (inst.binary_op) {
+        case sema::HirExpr::BinaryOp::Add:
+        case sema::HirExpr::BinaryOp::Subtract:
+        case sema::HirExpr::BinaryOp::Multiply:
+        case sema::HirExpr::BinaryOp::Divide:
+        case sema::HirExpr::BinaryOp::Remainder:
+            return SsaEffect::MayTrap;
+        default:
+            return SsaEffect::None;
+        }
+    case SsaInst::Kind::Call: {
+        std::size_t index = 0;
+        bool found = false;
+        for (std::size_t candidate = 0; candidate < program.functions.size(); ++candidate) {
+            if (program.functions[candidate].name == inst.callee) {
+                index = candidate;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            throw std::runtime_error("SSA call to unknown function");
+        }
+        SsaEffect declared = SsaEffect::None;
+        bool has_declaration = false;
+        for (const SsaFunctionEffects& entry : program.call_effects) {
+            if (entry.function == index) {
+                // Duplicates are rejected once, program-wide, at the top of verify().
+                has_declaration = true;
+                declared = entry.effects;
+            }
+        }
+        if (!has_declaration) {
+            throw std::runtime_error("SSA call to " + inst.callee + " has no effect declaration");
+        }
+        return SsaEffect::ReadMemory | SsaEffect::WriteMemory | SsaEffect::MayTrap |
+               SsaEffect::UnknownExternal | declared;
+    }
+    }
+    return SsaEffect::None;
+}
 
 SsaProgram build(const mir::MirProgram& program) {
     SsaProgram result;
     result.functions.reserve(program.functions.size());
     for (const mir::MirFunction& function : program.functions) {
         result.functions.push_back(Builder(function).run());
+    }
+    // Lowering emits no memory operations; every callee gets the conservative declaration M10b
+    // requires.
+    result.call_effects.reserve(result.functions.size());
+    for (std::size_t index = 0; index < result.functions.size(); ++index) {
+        result.call_effects.push_back(
+            SsaFunctionEffects{static_cast<std::uint32_t>(index),
+                               SsaEffect::ReadMemory | SsaEffect::WriteMemory | SsaEffect::MayTrap |
+                                   SsaEffect::UnknownExternal});
+    }
+    for (SsaFunction& function : result.functions) {
+        for (SsaBlock& block : function.blocks) {
+            for (SsaInst& inst : block.instructions) {
+                inst.effects = effectsFor(result, inst);
+            }
+        }
     }
     return result;
 }
@@ -236,6 +378,19 @@ void verify(const SsaProgram& program) {
     std::unordered_map<std::string, const SsaFunction*> functions;
     for (const SsaFunction& function : program.functions) {
         functions.emplace(function.name, &function);
+    }
+    // Effect declarations are metadata (V1): an out-of-range index or a second entry for the
+    // same function makes the table ambiguous even when no call reads it. A function that is
+    // never called may have no entry; a call without one is rejected in effectsFor.
+    std::vector<bool> declared(program.functions.size(), false);
+    for (const SsaFunctionEffects& entry : program.call_effects) {
+        if (entry.function >= program.functions.size()) {
+            throw std::runtime_error("SSA effect declaration function out of range");
+        }
+        if (declared[entry.function]) {
+            throw std::runtime_error("SSA duplicate effect declaration");
+        }
+        declared[entry.function] = true;
     }
 
     for (const SsaFunction& function : program.functions) {
@@ -312,6 +467,203 @@ void verify(const SsaProgram& program) {
             }
             definitions[value] = Definition{block, order, true};
         };
+
+        // M10b: the slot/aggregate substrate (V1, V2, V5-V11).
+        if (function.value_class.size() != function.values.size()) {
+            throw std::runtime_error("SSA value class table size mismatch");
+        }
+        for (const SsaValueClass value_class : function.value_class) {
+            if (value_class != SsaValueClass::Scalar && value_class != SsaValueClass::Address) {
+                throw std::runtime_error("SSA value class out of range");
+            }
+        }
+        std::vector<bool> seen_aggregate(function.aggregates.size(), false);
+        for (std::size_t index = 0; index < function.aggregates.size(); ++index) {
+            const SsaAggregate& aggregate = function.aggregates[index];
+            if (aggregate.id >= function.aggregates.size()) {
+                throw std::runtime_error("SSA aggregate id out of range");
+            }
+            if (seen_aggregate[aggregate.id]) {
+                throw std::runtime_error("SSA duplicate aggregate id");
+            }
+            if (aggregate.id != index) {
+                throw std::runtime_error("SSA aggregate id must match its position");
+            }
+            seen_aggregate[aggregate.id] = true;
+            if (aggregate.fields.empty()) {
+                throw std::runtime_error("SSA aggregate has no fields");
+            }
+            std::uint64_t offset = 0;
+            std::uint64_t alignment = 1;
+            for (const SsaField& field : aggregate.fields) {
+                const std::uint64_t width = byteWidth(field.type);
+                if (width == 0) {
+                    throw std::runtime_error("SSA aggregate field type has no width");
+                }
+                offset = alignUp(offset, width);
+                if (field.offset != offset) {
+                    throw std::runtime_error("SSA aggregate layout is not canonical");
+                }
+                if (field.byte_size != width) {
+                    throw std::runtime_error("SSA aggregate field size mismatch");
+                }
+                offset += width;
+                alignment = std::max(alignment, width);
+            }
+            if (aggregate.alignment != alignment) {
+                throw std::runtime_error("SSA aggregate alignment mismatch");
+            }
+            if (aggregate.byte_size != alignUp(offset, alignment)) {
+                throw std::runtime_error("SSA aggregate size mismatch");
+            }
+        }
+        std::vector<bool> seen_slot(function.slots.size(), false);
+        for (std::size_t index = 0; index < function.slots.size(); ++index) {
+            const SsaSlot& slot = function.slots[index];
+            if (slot.id >= function.slots.size()) {
+                throw std::runtime_error("SSA slot id out of range");
+            }
+            if (seen_slot[slot.id]) {
+                throw std::runtime_error("SSA duplicate slot id");
+            }
+            if (slot.id != index) {
+                throw std::runtime_error("SSA slot id must match its position");
+            }
+            seen_slot[slot.id] = true;
+            if (slot.aggregate == kNoValue) {
+                const std::uint64_t width = byteWidth(slot.element);
+                if (width == 0) {
+                    throw std::runtime_error("SSA scalar slot element has no width");
+                }
+                if (slot.byte_size != width || slot.alignment != width) {
+                    throw std::runtime_error("SSA scalar slot size mismatch");
+                }
+            } else {
+                if (slot.aggregate >= function.aggregates.size()) {
+                    throw std::runtime_error("SSA slot aggregate out of range");
+                }
+                const SsaAggregate& aggregate = function.aggregates[slot.aggregate];
+                if (slot.byte_size != aggregate.byte_size ||
+                    slot.alignment != aggregate.alignment) {
+                    throw std::runtime_error("SSA slot aggregate layout mismatch");
+                }
+            }
+        }
+        std::vector<std::uint32_t> alloca_slot(function.values.size(), kNoValue);
+        std::vector<bool> slot_allocated(function.slots.size(), false);
+        for (const SsaBlock& block : function.blocks) {
+            for (const SsaInst& inst : block.instructions) {
+                if (inst.effects != effectsFor(program, inst)) {
+                    std::string where =
+                        "SSA instruction effect declaration mismatch in " + function.name;
+                    if (inst.kind == SsaInst::Kind::Call) {
+                        where += " calling " + inst.callee;
+                    }
+                    throw std::runtime_error(where + ", " + kindName(inst.kind) + ": declared " +
+                                             effectName(inst.effects) + " expected " +
+                                             effectName(effectsFor(program, inst)));
+                }
+                if (inst.kind != SsaInst::Kind::Alloca) {
+                    continue;
+                }
+                if (block.id != function.entry) {
+                    throw std::runtime_error("SSA alloca outside the entry block");
+                }
+                if (inst.dest == kNoValue) {
+                    throw std::runtime_error("SSA alloca requires a result");
+                }
+                if (inst.slot >= function.slots.size()) {
+                    throw std::runtime_error("SSA alloca slot out of range");
+                }
+                if (slot_allocated[inst.slot]) {
+                    throw std::runtime_error("SSA duplicate alloca for slot");
+                }
+                if (inst.dest >= function.values.size()) {
+                    throw std::runtime_error("SSA alloca destination out of range");
+                }
+                if (function.value_class[inst.dest] != SsaValueClass::Address) {
+                    throw std::runtime_error("SSA alloca result must be an address");
+                }
+                slot_allocated[inst.slot] = true;
+                alloca_slot[inst.dest] = inst.slot;
+            }
+        }
+        for (std::size_t slot = 0; slot < function.slots.size(); ++slot) {
+            if (!slot_allocated[slot]) {
+                throw std::runtime_error("SSA slot has no alloca");
+            }
+        }
+        for (std::size_t value = 0; value < function.values.size(); ++value) {
+            const bool is_address = function.value_class[value] == SsaValueClass::Address;
+            if (is_address != (alloca_slot[value] != kNoValue)) {
+                throw std::runtime_error("SSA address values must be alloca results");
+            }
+        }
+        for (const SsaBlock& block : function.blocks) {
+            for (const SsaInst& inst : block.instructions) {
+                if (inst.kind != SsaInst::Kind::Load && inst.kind != SsaInst::Kind::Store) {
+                    continue;
+                }
+                if (inst.address == kNoValue || inst.address >= function.values.size()) {
+                    throw std::runtime_error("SSA memory access address out of range");
+                }
+                if (alloca_slot[inst.address] == kNoValue) {
+                    throw std::runtime_error("SSA memory access address is not an alloca");
+                }
+                if (inst.slot != alloca_slot[inst.address]) {
+                    throw std::runtime_error("SSA memory access slot mismatch");
+                }
+                if (inst.width == 0 || (inst.width & (inst.width - 1)) != 0) {
+                    throw std::runtime_error("SSA memory access width is not a power of two");
+                }
+                const SsaSlot& slot = function.slots[inst.slot];
+                if (inst.offset > slot.byte_size || inst.width > slot.byte_size - inst.offset) {
+                    throw std::runtime_error("SSA memory access out of bounds");
+                }
+                sema::TypeKind accessed = sema::TypeKind::Error;
+                if (slot.aggregate == kNoValue) {
+                    if (inst.offset != 0 || inst.width != slot.byte_size ||
+                        inst.width != slot.alignment || inst.width != byteWidth(slot.element)) {
+                        throw std::runtime_error("SSA scalar access must cover the whole slot");
+                    }
+                    accessed = slot.element;
+                } else {
+                    const SsaAggregate& aggregate = function.aggregates[slot.aggregate];
+                    bool found = false;
+                    for (const SsaField& field : aggregate.fields) {
+                        if (field.offset == inst.offset && field.byte_size == inst.width) {
+                            accessed = field.type;
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found) {
+                        throw std::runtime_error("SSA aggregate access is not an exact field");
+                    }
+                }
+                if (inst.kind == SsaInst::Kind::Load) {
+                    if (inst.dest == kNoValue) {
+                        throw std::runtime_error("SSA load requires a result");
+                    }
+                    if (inst.type != accessed) {
+                        throw std::runtime_error("SSA load result type mismatch");
+                    }
+                } else {
+                    if (inst.dest != kNoValue) {
+                        throw std::runtime_error("SSA store has no result");
+                    }
+                    if (inst.lhs == kNoValue || inst.lhs >= function.values.size()) {
+                        throw std::runtime_error("SSA store value out of range");
+                    }
+                    if (function.value_class[inst.lhs] != SsaValueClass::Scalar) {
+                        throw std::runtime_error("SSA store value is an address");
+                    }
+                    if (type_of(inst.lhs) != accessed) {
+                        throw std::runtime_error("SSA store value type mismatch");
+                    }
+                }
+            }
+        }
 
         for (const SsaBlock& block : function.blocks) {
             {
@@ -413,6 +765,10 @@ void verify(const SsaProgram& program) {
                     }
                     break;
                 }
+                case SsaInst::Kind::Alloca:
+                case SsaInst::Kind::Load:
+                case SsaInst::Kind::Store:
+                    break;
                 case SsaInst::Kind::Call: {
                     const auto found = functions.find(inst.callee);
                     if (found == functions.end()) {
@@ -490,9 +846,17 @@ void verify(const SsaProgram& program) {
         for (const SsaBlock& block : function.blocks) {
             const bool reachable_block = reachable[block.id];
             for (const SsaPhi& phi : block.phis) {
+                if (phi.dest < function.values.size() &&
+                    function.value_class[phi.dest] != SsaValueClass::Scalar) {
+                    throw std::runtime_error("SSA phi result is an address");
+                }
                 for (const auto& [predecessor, value] : phi.incoming) {
                     if (predecessor >= function.blocks.size()) {
                         throw std::runtime_error("SSA phi predecessor out of range");
+                    }
+                    if (value < function.values.size() &&
+                        function.value_class[value] != SsaValueClass::Scalar) {
+                        throw std::runtime_error("SSA phi operand is an address");
                     }
                     require_defined(value, predecessor, std::numeric_limits<std::size_t>::max(),
                                     reachable_block);
@@ -502,14 +866,30 @@ void verify(const SsaProgram& program) {
                  ++instruction_index) {
                 const SsaInst& inst = block.instructions[instruction_index];
                 const std::size_t order = instruction_index + 1;
+                if (inst.address != kNoValue) {
+                    require_defined(inst.address, block.id, order, reachable_block);
+                    if (function.value_class[inst.address] != SsaValueClass::Address) {
+                        throw std::runtime_error("SSA memory access address is not an address");
+                    }
+                }
                 if (inst.lhs != kNoValue) {
                     require_defined(inst.lhs, block.id, order, reachable_block);
+                    if (inst.kind != SsaInst::Kind::Store &&
+                        function.value_class[inst.lhs] == SsaValueClass::Address) {
+                        throw std::runtime_error("SSA address value used as a scalar operand");
+                    }
                 }
                 if (inst.rhs != kNoValue) {
                     require_defined(inst.rhs, block.id, order, reachable_block);
+                    if (function.value_class[inst.rhs] == SsaValueClass::Address) {
+                        throw std::runtime_error("SSA address value used as a scalar operand");
+                    }
                 }
                 for (const std::uint32_t argument : inst.arguments) {
                     require_defined(argument, block.id, order, reachable_block);
+                    if (function.value_class[argument] == SsaValueClass::Address) {
+                        throw std::runtime_error("SSA address value passed to a call");
+                    }
                 }
             }
             const SsaTerminator& terminator = block.terminator;
@@ -519,6 +899,9 @@ void verify(const SsaProgram& program) {
             if (terminator.has_value) {
                 require_defined(terminator.value, block.id, std::numeric_limits<std::size_t>::max(),
                                 reachable_block);
+                if (function.value_class[terminator.value] == SsaValueClass::Address) {
+                    throw std::runtime_error("SSA address value returned");
+                }
                 if (type_of(terminator.value) != function.result) {
                     throw std::runtime_error("SSA return type mismatch");
                 }
@@ -527,6 +910,10 @@ void verify(const SsaProgram& program) {
                 throw std::runtime_error("SSA missing return value");
             }
             if (terminator.kind == SsaTerminator::Kind::Branch) {
+                if (terminator.condition < function.values.size() &&
+                    function.value_class[terminator.condition] == SsaValueClass::Address) {
+                    throw std::runtime_error("SSA address value used as a branch condition");
+                }
                 require_defined(terminator.condition, block.id,
                                 std::numeric_limits<std::size_t>::max(), reachable_block);
                 if (type_of(terminator.condition) != sema::TypeKind::Bool) {
