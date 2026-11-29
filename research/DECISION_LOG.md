@@ -116,3 +116,18 @@ before the typed projection (`src/driver/main.cpp`).
 - Rationale: V2 promises exactly one alloca per slot and the proposal promises a validated effect table; a verifier gap that no fixture reaches is still a gap, and keeping a second unreachable duplicate check would be the same dead-guard defect rounds 8–10 already fixed twice.
 - Consequence: `reports/m10b/mutations.log` has no `no diagnostic captured` lines — the reason grep now also accepts the randomized test's `memory iteration`, the `missing diagnostic` line and any `SSA ` diagnostic.
 - Evidence: `reports/m10b/FIXES_CODE_ROUND_11.md`, `tests/unit/ssa_opt_test.cpp` (`testVerifierMemoryRules`, the call-effect test), `reports/m10b/mutations.log`.
+
+## D11 — alternative reviewer route: M11 and M12 (2026-11-28, extended 2026-11-29)
+
+- Decision: after three provider-funded `reviewer` attempts failed with HTTP 402 before tool use, the owner approved `opencode-go/beam-free` Reflection Beam 1.0 501B A23B at accepted `xhigh` reasoning as an M11-only fresh, read-only, independent reviewer route. Acceptance criteria were unchanged.
+- Rationale: preserve the required independent review gate without treating a failed delegate as a verdict.
+- Outcome: M11 round 5 PASS, 0 findings, after round 4 defects were fixed; recorded in `reports/m11/review-round-5.md` and `PROJECT_LEDGER.md`. M12 PASS with 0 findings in fresh round `del_mx1w9b0i_zbb2`, recorded in `reports/m12/reviewer-final.txt` and `PROJECT_LEDGER.md`.
+- M12 extension (owner `m07945`): the same alternative route is explicitly authorized for M12 only. Provider OpenCode Go, model `opencode-go/beam-free`, strongest supported reasoning (`xhigh`), fresh context, read-only and independent of the implementer. The reviewer must verify amended scope/acceptance criteria, implementation/integration/regressions, automated evidence correspondence, unresolved defects, and issue an explicit PASS or NEEDS_CHANGES. Acceptance and independence requirements are unchanged; `m07911` source-level deferrals remain in force. This does not authorize Beam Free for subsequent milestones.
+- Evidence: owner messages `m04022` and `m07945`; `reports/m12/OWNER_BLOCKER.md`; `PROJECT_LEDGER.md` D11/B03.
+
+## D12 — M12 source-level expansion explicitly deferred (2026-11-29)
+
+- Decision: owner `m07085`, reaffirmed by owner `m07911`, explicitly deferred floating-point source support, non-i32 integer-width source support, `extern "C"`, `unsafe`, bundled modules and their canonical language-side fixtures from M12. M12 remains inside the frozen source subset in `SCOPE.md` §3.
+- Rationale: `SCOPE.md` §3 freezes those constructs out; §12 had no M12 amendment. §9.2's full-milestone table cannot by itself expand the approved subset.
+- Consequence: deferred features must not be implemented or used as M12 acceptance criteria without a separate owner decision. No milestone number is assigned. Existing M12 backend/runtime implementation and evidence are preserved; all remaining in-scope acceptance and independent review requirements stand.
+- Evidence: `SCOPE.md` §12, `PROJECT_LEDGER.md` D12 and event log, owner messages `m07085` and `m07911`.

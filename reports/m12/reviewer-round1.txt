@@ -1,0 +1,5 @@
+MILESTONE: M12
+VERDICT: NEEDS_CHANGES
+CRITICAL: 0  MAJOR: 1  MINOR: 0
+FINDINGS: M12-H1 tests/m12/abi_call_harness.c:6 — undeclared `i8` in `probe` integer sum; harness does not compile, so `langc_m12_call_abi` evidence is invalid. Correction: sum only declared integer parameters `i0..i7` (or add the missing parameter and update native_call_test.cpp/call site and expected 161).
+EVIDENCE: reports/m12/reviewer-packet-ctest-list.log; reports/m12/native_call_test? compile check; SHA256 tracked diff ec0b9a5c870451912a4977244e477db91d7572ee3a844ba205b49d6b2e4f4e4b.

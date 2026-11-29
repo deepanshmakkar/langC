@@ -2,6 +2,7 @@
 #include "langc/backend/x86_64.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -68,33 +69,61 @@ Operand validOperand(const Descriptor& desc, unsigned position, Function& fn) {
 Function validInstruction(const Descriptor& desc) {
     Function fn = emptyFunction();
     fn.frame.push_back(FrameObject{0, 8, 8});
-    virtualRegister(fn, RegClass::Gpr,
+    const bool floating = desc.opcode >= Opcode::Fmov && desc.opcode <= Opcode::Fselect;
+    virtualRegister(fn, floating ? RegClass::Xmm : RegClass::Gpr,
                     desc.opcode == Opcode::Mul || desc.opcode == Opcode::Trunc ? Width::B64
                                                                                : Width::B32);
     fn.blocks[0].instructions.push_back(
         Instruction{Opcode::Copy, {0}, {Operand{Operand::Kind::Immediate, 0, 0}}});
     // Every definition gets its own width-compatible virtual register.
     for (std::uint32_t i = 0; i < desc.defs; ++i) {
+        const bool integer_conversion = desc.opcode == Opcode::Cvttss2si ||
+                                       desc.opcode == Opcode::Cvttsd2si;
         Width width = Width::B32;
         if (desc.opcode == Opcode::Mul || desc.opcode == Opcode::FrameAddr ||
-            desc.opcode == Opcode::Lea || desc.opcode == Opcode::FatCopy)
+            desc.opcode == Opcode::Lea || desc.opcode == Opcode::FatCopy ||
+            desc.opcode == Opcode::Cvtss2sd)
             width = Width::B64;
         if (desc.opcode == Opcode::Setcc || desc.opcode == Opcode::Cqo)
             width = Width::B8;
-        virtualRegister(fn, RegClass::Gpr, width);
+        virtualRegister(fn, floating && !integer_conversion ? RegClass::Xmm : RegClass::Gpr,
+                        width);
     }
     fn.bundles.push_back(FatBundle{0, virtualRegister(fn, RegClass::Gpr, Width::B64),
                                    virtualRegister(fn, RegClass::Gpr, Width::B64)});
     Instruction inst;
     inst.opcode = desc.opcode;
     if (desc.opcode == Opcode::Cmp || desc.opcode == Opcode::Test || desc.opcode == Opcode::Cqo ||
-        desc.opcode == Opcode::Store) {
+        desc.opcode == Opcode::Store || desc.opcode == Opcode::Fcmp ||
+        desc.opcode == Opcode::Cvtsi2ss || desc.opcode == Opcode::Cvtsi2sd ||
+        desc.opcode == Opcode::Cvttss2si || desc.opcode == Opcode::Cvttsd2si ||
+        desc.opcode == Opcode::Cvtss2sd || desc.opcode == Opcode::Cvtsd2ss) {
         inst.width = Width::B32;
     }
     for (std::uint32_t i = 0; i < desc.defs; ++i)
         inst.defs.push_back(i + 1);
     for (std::uint32_t i = 0; i < desc.uses; ++i) {
         inst.operands.push_back(validOperand(desc, i, fn));
+    }
+    if (desc.opcode == Opcode::Cvtsi2ss || desc.opcode == Opcode::Cvtsi2sd) {
+        const auto source = virtualRegister(fn, RegClass::Gpr, Width::B32);
+        fn.blocks[0].instructions.push_back(Instruction{
+            Opcode::Copy, {source}, {Operand{Operand::Kind::Immediate, 0, 0}}});
+        inst.operands[0] = Operand{Operand::Kind::VReg, source, 0, 0, 0, 0, Width::B32};
+    }
+    if (desc.opcode == Opcode::Cvtss2sd)
+        inst.width = Width::B64;
+    if (desc.opcode == Opcode::Cvtsd2ss) {
+        const auto source = virtualRegister(fn, RegClass::Xmm, Width::B64);
+        fn.blocks[0].instructions.push_back(Instruction{
+            Opcode::Copy, {source}, {Operand{Operand::Kind::Immediate, 0, 0}}});
+        inst.operands[0] = Operand{Operand::Kind::VReg, source, 0, 0, 0, 0, Width::B64};
+    }
+    if (desc.opcode == Opcode::Fselect) {
+        const auto condition = virtualRegister(fn, RegClass::Gpr, Width::B8);
+        fn.blocks[0].instructions.push_back(Instruction{
+            Opcode::Copy, {condition}, {Operand{Operand::Kind::Immediate, 0, 0}}});
+        inst.operands[0] = Operand{Operand::Kind::VReg, condition, 0, 0, 0, 0, Width::B8};
     }
     if (desc.opcode == Opcode::Load) {
         inst.operands[0] = Operand{Operand::Kind::Memory, 0, 0, 0, 0, 0, Width::B32};
@@ -131,6 +160,10 @@ Function validInstruction(const Descriptor& desc) {
             fn.blocks[0].instructions.push_back(
                 Instruction{Opcode::Copy, {component}, {Operand{Operand::Kind::Immediate, 0, 0}}});
         }
+    }
+    if (desc.opcode == Opcode::Call) {
+        inst.call = CallDesc{};
+        inst.call->symbol = "external";
     }
     fn.blocks[0].instructions.push_back(std::move(inst));
     fn.blocks[0].terminator = Terminator{Terminator::Kind::Return, 0, 0, 0,
@@ -199,7 +232,10 @@ void descriptorTests() {
                 operand.kind = static_cast<Operand::Kind>(kind);
                 if (kind == static_cast<unsigned>(Operand::Kind::VReg) &&
                     opcode != Opcode::FatMake && opcode != Opcode::FatStore &&
-                    opcode != Opcode::FatCopy) {
+                    opcode != Opcode::FatCopy && opcode != Opcode::Cvtsi2ss &&
+                    opcode != Opcode::Cvtsi2sd && opcode != Opcode::Cvttss2si &&
+                    opcode != Opcode::Cvttsd2si && opcode != Opcode::Cvtss2sd &&
+                    opcode != Opcode::Cvtsd2ss && opcode != Opcode::Fselect) {
                     operand.reg = 0;
                     operand.width = fn.vregs.at(operand.reg).width;
                 } else if (kind == static_cast<unsigned>(Operand::Kind::Memory)) {
@@ -717,6 +753,143 @@ void checkedArithmeticTests() {
     }
 }
 
+std::uint32_t floatingConstant(Function& fn, Type::Kind kind, double number) {
+    const auto id = value(fn, scalar(kind));
+    Instruction inst;
+    inst.opcode = Opcode::Fconst;
+    inst.results = {id};
+    inst.type = scalar(kind);
+    if (kind == Type::Kind::F32) {
+        const auto bits = std::bit_cast<std::uint32_t>(static_cast<float>(number));
+        inst.immediate = bits;
+    } else {
+        inst.immediate = static_cast<std::uint64_t>(std::bit_cast<std::uint64_t>(number));
+    }
+    fn.blocks[0].instructions.push_back(std::move(inst));
+    return id;
+}
+
+void floatingSelectorTest() {
+    Function source;
+    source.name = "floating";
+    source.result = scalar(Type::Kind::F64);
+    source.signature = function_type({}, *source.result);
+    source.blocks.resize(1);
+    const auto lhs = floatingConstant(source, Type::Kind::F64, 1.0);
+    const auto rhs = floatingConstant(source, Type::Kind::F64, 2.0);
+    const auto add = value(source, source.result);
+    const auto mul = value(source, source.result);
+    const auto div = value(source, source.result);
+    const auto equal = value(source, scalar(Type::Kind::Bool));
+    const auto selected = value(source, source.result);
+    const auto integer = constant(source, Type::Kind::I32, 7);
+    const auto unsigned_integer = constant(source, Type::Kind::U32, 9);
+    const auto from_i32 = value(source, source.result);
+    const auto from_u32 = value(source, scalar(Type::Kind::F32));
+    const auto widened = value(source, source.result);
+    const auto narrowed = value(source, scalar(Type::Kind::F32));
+    const auto result = value(source, source.result);
+    const auto instruction = [](Opcode opcode, std::vector<std::uint32_t> results,
+                                  std::vector<std::uint32_t> operands, TypePtr type) {
+        Instruction built;
+        built.opcode = opcode;
+        built.results = std::move(results);
+        built.operands = std::move(operands);
+        built.type = std::move(type);
+        return built;
+    };
+    for (auto inst : {instruction(Opcode::Fadd, {add}, {lhs, rhs}, source.result),
+                      instruction(Opcode::Fmul, {mul}, {lhs, rhs}, source.result),
+                      instruction(Opcode::Fdiv, {div}, {lhs, rhs}, source.result),
+                      instruction(Opcode::Fcmp, {equal}, {add, mul}, scalar(Type::Kind::Bool)),
+                      instruction(Opcode::Select, {selected}, {equal, add, mul}, source.result),
+                      instruction(Opcode::Sitofp, {from_i32}, {integer}, source.result),
+                      instruction(Opcode::Uitofp, {from_u32}, {unsigned_integer},
+                                  scalar(Type::Kind::F32)),
+                      instruction(Opcode::Fpext, {widened}, {from_u32}, source.result),
+                      instruction(Opcode::Fptrunc, {narrowed}, {from_i32},
+                                  scalar(Type::Kind::F32)),
+                      instruction(Opcode::Fadd, {result}, {selected, from_i32}, source.result)}) {
+        if (inst.opcode == Opcode::Fcmp)
+            inst.predicate = Predicate::Oeq;
+        source.blocks[0].instructions.push_back(std::move(inst));
+    }
+    Terminator ret;
+    ret.kind = TerminatorKind::Ret;
+    ret.value = result;
+    source.blocks[0].terminator = ret;
+    try {
+        const Program program{{source}};
+        verify(program);
+        const auto machine = backend::select(program);
+        try {
+            machine::verify(machine);
+        } catch (const std::runtime_error& error) {
+            fail(std::string("floating machine verification failed: ") + error.what() + "\n" +
+                 text(machine));
+        }
+        const auto assembly = backend::emitAssembly(machine, false);
+        for (const auto* mnemonic : {"addsd", "mulsd", "divsd", "ucomisd", "cvtsi2sd",
+                                       "cvtsi2ss", "cvtss2sd", "cvtsd2ss", "movss",
+                                       "movsd xmm0, xmm1"}) {
+            if (assembly.find(mnemonic) == std::string::npos)
+                fail(std::string("floating lowering omitted ") + mnemonic);
+        }
+    } catch (const std::runtime_error& error) {
+        fail(std::string("floating lowering failed: ") + error.what());
+    }
+}
+
+void checkedFloatConversionTest() {
+    Function source;
+    source.name = "float_to_integer";
+    source.result = scalar(Type::Kind::U32);
+    source.signature = function_type({}, *source.result);
+    source.blocks.resize(3);
+    for (std::uint32_t id = 0; id < 3; ++id)
+        source.blocks[id].id = id;
+    const auto number = floatingConstant(source, Type::Kind::F64, 3.0);
+    const auto result = value(source, source.result);
+    const auto valid = value(source, scalar(Type::Kind::Bool));
+    Instruction conversion;
+    conversion.opcode = Opcode::FptouiChecked;
+    conversion.results = {result, valid};
+    conversion.operands = {number};
+    conversion.type = source.result;
+    conversion.effects = Effect::MayTrap;
+    conversion.may_trap = true;
+    conversion.guard = 0;
+    source.blocks[0].instructions.push_back(std::move(conversion));
+    source.guards.push_back(Guard{0, GuardKind::InvalidCast, valid, 0, 1});
+    Terminator branch;
+    branch.kind = TerminatorKind::CondBr;
+    branch.condition = valid;
+    branch.true_target = 1;
+    branch.false_target = 2;
+    source.blocks[0].terminator = branch;
+    Terminator ret;
+    ret.kind = TerminatorKind::Ret;
+    ret.value = result;
+    source.blocks[1].terminator = ret;
+    Terminator trap;
+    trap.kind = TerminatorKind::Trap;
+    trap.trap_kind = GuardKind::InvalidCast;
+    source.blocks[2].terminator = trap;
+    try {
+        const Program program{{source}};
+        verify(program);
+        const auto machine = backend::select(program);
+        machine::verify(machine);
+        const auto assembly = backend::emitAssembly(machine, false);
+        if (assembly.find("cvttsd2si") == std::string::npos ||
+            assembly.find("ucomisd") == std::string::npos ||
+            assembly.find("langc_rt_trap") == std::string::npos)
+            fail("checked floating conversion omitted conversion, range check, or trap");
+    } catch (const std::runtime_error& error) {
+        fail(std::string("checked floating conversion failed: ") + error.what());
+    }
+}
+
 void boolNotTest() {
     Function source;
     source.name = "bool_not";
@@ -818,6 +991,8 @@ int main(int argc, char** argv) {
         descriptorTests();
         verifierTests();
         typed_tests::boolNotTest();
+        typed_tests::floatingSelectorTest();
+        typed_tests::checkedFloatConversionTest();
         typed_tests::selectorTests();
         typed_tests::checkedDivisionTests();
         typed_tests::checkedArithmeticTests();

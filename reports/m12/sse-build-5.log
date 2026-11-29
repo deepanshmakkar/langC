@@ -1,0 +1,11 @@
+[1/2] Building CXX object CMakeFiles/langc_machine_ir_tests.dir/tests/unit/machine_ir_test.cpp.o
+FAILED: CMakeFiles/langc_machine_ir_tests.dir/tests/unit/machine_ir_test.cpp.o 
+/usr/bin/clang++  -I/home/debianuser/projects/compiler/include -g -std=c++20 -UNDEBUG -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Werror -MD -MT CMakeFiles/langc_machine_ir_tests.dir/tests/unit/machine_ir_test.cpp.o -MF CMakeFiles/langc_machine_ir_tests.dir/tests/unit/machine_ir_test.cpp.o.d -o CMakeFiles/langc_machine_ir_tests.dir/tests/unit/machine_ir_test.cpp.o -c /home/debianuser/projects/compiler/tests/unit/machine_ir_test.cpp
+/home/debianuser/projects/compiler/tests/unit/machine_ir_test.cpp:821:26: error: declaration shadows a local variable [-Werror,-Wshadow]
+  821 |         for (const auto* instruction : {"addsd", "mulsd", "divsd", "ucomisd", "cvtsi2sd",
+      |                          ^
+/home/debianuser/projects/compiler/tests/unit/machine_ir_test.cpp:786:16: note: previous declaration is here
+  786 |     const auto instruction = [](Opcode opcode, std::vector<std::uint32_t> results,
+      |                ^
+1 error generated.
+ninja: build stopped: subcommand failed.

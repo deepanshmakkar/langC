@@ -1,0 +1,2 @@
+child exited 0 but produced NO final reply text — likely a thinking-only stop (thinking budget exhausted) or a no-op termination. Treat the task as NOT delivered: inspect the activity log and session file, then re-dispatch if needed.
+

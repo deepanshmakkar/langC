@@ -1,0 +1,19 @@
+Preset CMake variables:
+
+  CMAKE_BUILD_TYPE="Debug"
+  CMAKE_EXPORT_COMPILE_COMMANDS="ON"
+
+-- langc 0.1.0
+-- C++ compiler: Clang 19.1.7
+-- Target: x86_64-unknown-linux-gnu
+-- Build ID: 84dbee0c9623-dirty
+-- Build type: Debug
+-- ASan: OFF; UBSan: OFF
+-- Configuring done (1.7s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/debianuser/projects/compiler/build/debug
+[1/5] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_abi.cpp.o
+[2/5] Building CXX object CMakeFiles/langc_runtime_abi_tests.dir/tests/unit/runtime_abi_test.cpp.o
+[3/5] Linking CXX static library runtime/liblangc_runtime.a
+[4/5] Linking CXX executable langc_runtime_abi_tests
+[5/5] Linking CXX executable langc_runtime_tests

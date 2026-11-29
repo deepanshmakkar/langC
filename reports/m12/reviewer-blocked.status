@@ -1,0 +1,20 @@
+ M CMakeLists.txt
+ M PROJECT_LEDGER.md
+ M SCOPE.md
+ M include/langc/backend/machine_ir.h
+ M include/langc/ssa/typed_ir.h
+ M research/DECISION_LOG.md
+ M runtime/CMakeLists.txt
+ M src/backend/machine_ir.cpp
+ M src/backend/x86_64.cpp
+ M src/ssa/typed.cpp
+ M tests/m11/native_test.sh
+ M tests/unit/machine_ir_test.cpp
+?? .opencode/
+?? include/langc/runtime_abi.h
+?? reports/m12/
+?? runtime/src/runtime_abi.cpp
+?? tests/m12/
+?? tests/unit/native_call_test.cpp
+?? tests/unit/native_fat_test.cpp
+?? tests/unit/runtime_abi_test.cpp

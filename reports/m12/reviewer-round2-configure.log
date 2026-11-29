@@ -1,0 +1,15 @@
+-- langc 0.1.0
+-- C++ compiler: Clang 19.1.7
+-- Target: x86_64-unknown-linux-gnu
+-- Build ID: 84dbee0c9623-dirty
+-- Build type: Debug
+-- ASan: OFF; UBSan: OFF
+-- Configuring done (1.2s)
+-- Generating done (0.1s)
+CMake Warning:
+  Manually-specified variables were not used by the project:
+
+    CMAKE_C_COMPILER
+
+
+-- Build files have been written to: /home/debianuser/projects/compiler/build/debug

@@ -1,0 +1,13 @@
+ CMakeLists.txt                     |  24 +
+ PROJECT_LEDGER.md                  |  18 +-
+ SCOPE.md                           |  13 +
+ include/langc/backend/machine_ir.h |  41 +-
+ include/langc/ssa/typed_ir.h       |   3 +
+ research/DECISION_LOG.md           |  14 +
+ runtime/CMakeLists.txt             |   1 +
+ src/backend/machine_ir.cpp         | 237 ++++++++-
+ src/backend/x86_64.cpp             | 965 +++++++++++++++++++++++++++++++++++--
+ src/ssa/typed.cpp                  | 117 +++--
+ tests/m11/native_test.sh           |   8 +-
+ tests/unit/machine_ir_test.cpp     | 185 ++++++-
+ 12 files changed, 1516 insertions(+), 110 deletions(-)

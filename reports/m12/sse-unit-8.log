@@ -1,0 +1,2 @@
+descriptor tests passed (52 opcodes, 139 legal forms, 353 illegal forms)
+machine IR test failed: floating lowering failed: machine definition width disagrees with operation

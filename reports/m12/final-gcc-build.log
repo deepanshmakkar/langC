@@ -1,0 +1,13 @@
+[1/13] Building CXX object CMakeFiles/langc_machine_ir_tests.dir/tests/unit/machine_ir_test.cpp.o
+[2/13] Linking CXX static library runtime/liblangc_runtime.a
+[3/13] Building CXX object CMakeFiles/langc_ssa_opt_tests.dir/tests/unit/ssa_opt_test.cpp.o
+[4/13] Linking CXX executable langc_runtime_tests
+[5/13] Linking CXX executable langc
+[6/13] Linking CXX executable langc_runtime_abi_tests
+[7/13] Linking CXX executable langc_ssa_ir_tests
+[8/13] Linking CXX executable langc_machine_ir_tests
+[9/13] Linking CXX executable langc_native_call_tests
+[10/13] Linking CXX executable langc_native_fat_tests
+[11/13] Linking CXX executable langc_ssa_opt_tests
+[12/13] Linking CXX executable langc_llvm_memory_tests
+[13/13] Linking CXX executable langc_ssa_tests

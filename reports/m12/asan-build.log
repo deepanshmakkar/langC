@@ -1,0 +1,26 @@
+[1/26] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/token.cpp.o
+[2/26] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/source.cpp.o
+[3/26] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/ast.cpp.o
+[4/26] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/diagnostic.cpp.o
+[5/26] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/lexer.cpp.o
+[6/26] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/parser.cpp.o
+[7/26] Building CXX object CMakeFiles/langc_sema.dir/src/sema/hir.cpp.o
+[8/26] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/frontend.cpp.o
+[9/26] Building CXX object CMakeFiles/langc_sema.dir/src/sema/evaluator.cpp.o
+[10/26] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/package.cpp.o
+[11/26] Linking CXX static library liblangc_frontend.a
+[12/26] Building CXX object CMakeFiles/langc_sema.dir/src/sema/analyzer.cpp.o
+[13/26] Building CXX object CMakeFiles/langc_sema.dir/src/sema/generics.cpp.o
+[14/26] Building CXX object CMakeFiles/langc_mir.dir/src/mir/mir.cpp.o
+[15/26] Linking CXX static library liblangc_sema.a
+[16/26] Linking CXX static library liblangc_mir.a
+[17/26] Building CXX object CMakeFiles/langc_ssa.dir/src/ssa/ssa.cpp.o
+[18/26] Building CXX object CMakeFiles/langc_ssa.dir/src/ssa/provenance.cpp.o
+[19/26] Building CXX object CMakeFiles/langc_backend.dir/src/backend/machine_ir.cpp.o
+[20/26] Building CXX object CMakeFiles/langc_ssa.dir/src/ssa/opt.cpp.o
+[21/26] Building CXX object CMakeFiles/langc_ssa.dir/src/ssa/typed.cpp.o
+[22/26] Linking CXX static library liblangc_ssa.a
+[23/26] Building CXX object CMakeFiles/langc_backend.dir/src/backend/x86_64.cpp.o
+[24/26] Linking CXX static library liblangc_backend.a
+[25/26] Building CXX object CMakeFiles/langc_native_call_tests.dir/tests/unit/native_call_test.cpp.o
+[26/26] Linking CXX executable langc_native_call_tests

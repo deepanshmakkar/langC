@@ -195,6 +195,12 @@ if(BUILD_TESTING)
     target_link_libraries(langc_runtime_tests PRIVATE langc::runtime langc_options)
     add_test(NAME langc_runtime_tests COMMAND langc_runtime_tests)
 
+    add_executable(langc_runtime_abi_tests
+        tests/unit/runtime_abi_test.cpp
+    )
+    target_link_libraries(langc_runtime_abi_tests PRIVATE langc::runtime langc_options)
+    add_test(NAME langc_runtime_abi_tests COMMAND langc_runtime_abi_tests)
+
     add_executable(langc_frontend_tests
         tests/unit/frontend_test.cpp
     )
@@ -247,6 +253,24 @@ if(BUILD_TESTING)
     target_link_libraries(langc_machine_ir_tests PRIVATE langc::backend)
     target_compile_options(langc_machine_ir_tests PRIVATE -UNDEBUG)
     add_test(NAME langc_machine_ir_tests COMMAND langc_machine_ir_tests)
+
+    add_executable(langc_native_call_tests tests/unit/native_call_test.cpp)
+    target_link_libraries(langc_native_call_tests PRIVATE langc::backend)
+    target_compile_options(langc_native_call_tests PRIVATE -UNDEBUG)
+    add_test(
+        NAME langc_m12_call_abi
+        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m12/native_call_test.sh"
+                "$<TARGET_FILE:langc_native_call_tests>"
+    )
+
+    add_executable(langc_native_fat_tests tests/unit/native_fat_test.cpp)
+    target_link_libraries(langc_native_fat_tests PRIVATE langc::backend)
+    target_compile_options(langc_native_fat_tests PRIVATE -UNDEBUG)
+    add_test(
+        NAME langc_m12_fat_abi
+        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m12/native_fat_test.sh"
+                "$<TARGET_FILE:langc_native_fat_tests>"
+    )
 
     add_executable(langc_ssa_opt_tests
         tests/unit/ssa_opt_test.cpp)

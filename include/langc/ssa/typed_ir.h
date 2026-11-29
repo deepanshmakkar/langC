@@ -335,7 +335,10 @@ struct Function {
 };
 
 struct Program {
+    Program() = default;
+    explicit Program(std::vector<Function> function_list) : functions(std::move(function_list)) {}
     std::vector<Function> functions;
+    std::vector<Function> externals;
 };
 
 struct CfgAnalysis {

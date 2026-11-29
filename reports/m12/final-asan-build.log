@@ -1,0 +1,65 @@
+[0/1] Re-running CMake...
+-- langc 0.1.0
+-- C++ compiler: Clang 19.1.7
+-- Target: x86_64-unknown-linux-gnu
+-- Build ID: 84dbee0c9623-dirty
+-- Build type: Debug
+-- ASan: ON; UBSan: OFF
+-- Configuring done (1.2s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/debianuser/projects/compiler/build/asan
+[1/56] Building CXX object CMakeFiles/langc_core.dir/src/support/error.cpp.o
+[2/56] Building CXX object CMakeFiles/langc_analysis.dir/src/analysis/ownership.cpp.o
+[3/56] Building CXX object CMakeFiles/langc_analysis.dir/src/analysis/borrow.cpp.o
+[4/56] Building CXX object CMakeFiles/langc_ssa.dir/src/ssa/typed.cpp.o
+[5/56] Linking CXX static library liblangc_ssa.a
+[6/56] Building CXX object CMakeFiles/langc_analysis.dir/src/analysis/closure.cpp.o
+[7/56] Building CXX object CMakeFiles/langc_llvm_ir.dir/src/llvm/llvm_ir.cpp.o
+[8/56] Building CXX object CMakeFiles/langc_backend.dir/src/backend/machine_ir.cpp.o
+[9/56] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_anchor.cpp.o
+[10/56] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_abi.cpp.o
+[11/56] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_math.cpp.o
+[12/56] Linking CXX static library liblangc_core.a
+[13/56] Linking CXX static library liblangc_analysis.a
+[14/56] Linking CXX static library liblangc_llvm_ir.a
+[15/56] Building CXX object CMakeFiles/langc_backend.dir/src/backend/x86_64.cpp.o
+[16/56] Linking CXX static library liblangc_backend.a
+[17/56] Building CXX object CMakeFiles/langc_support_tests.dir/tests/unit/support_test.cpp.o
+[18/56] Building CXX object CMakeFiles/langc_runtime_tests.dir/tests/unit/runtime_link_test.cpp.o
+[19/56] Building CXX object CMakeFiles/langc_runtime_abi_tests.dir/tests/unit/runtime_abi_test.cpp.o
+[20/56] Building CXX object CMakeFiles/langc_frontend_tests.dir/tests/unit/frontend_test.cpp.o
+[21/56] Building CXX object CMakeFiles/langc_frontend_fuzz_smoke.dir/tests/fuzz/frontend_fuzz_smoke.cpp.o
+[22/56] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
+[23/56] Building CXX object CMakeFiles/langc_sema_tests.dir/tests/unit/sema_test.cpp.o
+[24/56] Building CXX object CMakeFiles/langc_machine_ir_tests.dir/tests/unit/machine_ir_test.cpp.o
+[25/56] Building CXX object CMakeFiles/langc_ssa_ir_tests.dir/tests/unit/ssa_ir_test.cpp.o
+[26/56] Building CXX object CMakeFiles/langc_native_call_tests.dir/tests/unit/native_call_test.cpp.o
+[27/56] Building CXX object CMakeFiles/langc_native_fat_tests.dir/tests/unit/native_fat_test.cpp.o
+[28/56] Building CXX object CMakeFiles/langc_llvm_memory_tests.dir/tests/unit/llvm_memory_test.cpp.o
+[29/56] Building CXX object CMakeFiles/langc_ssa_opt_tests.dir/tests/unit/ssa_opt_test.cpp.o
+[30/56] Building CXX object CMakeFiles/langc_ssa_tests.dir/tests/unit/ssa_test.cpp.o
+[31/56] Building CXX object CMakeFiles/langc_ownership_tests.dir/tests/unit/ownership_test.cpp.o
+[32/56] Building CXX object CMakeFiles/langc_borrow_tests.dir/tests/unit/borrow_test.cpp.o
+[33/56] Building CXX object CMakeFiles/langc_closure_tests.dir/tests/unit/closure_test.cpp.o
+[34/56] Building CXX object CMakeFiles/langc_generics_tests.dir/tests/unit/generics_test.cpp.o
+[35/56] Linking CXX static library runtime/liblangc_runtime.a
+[36/56] Building CXX object CMakeFiles/langc_evaluator_driver.dir/tests/m4/evaluator_driver.cpp.o
+[37/56] Linking CXX executable langc_support_tests
+[38/56] Linking CXX executable langc
+[39/56] Linking CXX executable langc_runtime_tests
+[40/56] Linking CXX executable langc_runtime_abi_tests
+[41/56] Linking CXX executable langc_frontend_tests
+[42/56] Linking CXX executable langc_frontend_fuzz_smoke
+[43/56] Linking CXX executable langc_sema_tests
+[44/56] Linking CXX executable langc_ssa_ir_tests
+[45/56] Linking CXX executable langc_machine_ir_tests
+[46/56] Linking CXX executable langc_native_call_tests
+[47/56] Linking CXX executable langc_native_fat_tests
+[48/56] Linking CXX executable langc_ssa_opt_tests
+[49/56] Linking CXX executable langc_llvm_memory_tests
+[50/56] Linking CXX executable langc_ssa_tests
+[51/56] Linking CXX executable langc_ownership_tests
+[52/56] Linking CXX executable langc_borrow_tests
+[53/56] Linking CXX executable langc_generics_tests
+[54/56] Linking CXX executable langc_closure_tests
+[55/56] Linking CXX executable langc_evaluator_driver

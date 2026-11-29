@@ -1289,17 +1289,39 @@ void verify(const Function& function) {
     std::vector<bool> carrier_data_defined(function.values.size(), false);
     for (const FatCarrier& carrier : function.fat_carriers) {
         require(carrier.id < function.fat_carriers.size(), "SSA carrier id out of range");
-        require(carrier.data < function.values.size() && carrier.length < function.values.size(),
-                "SSA carrier component out of range");
-        const Type& data = type_of(carrier.data);
-        require(data.kind == Type::Kind::Pointer,
-                "SSA fat reference data component is not a pointer");
-        require(data.pointee && carrier.element && sameType(*data.pointee, *carrier.element),
-                "SSA fat reference element type mismatch");
-        require(data.mutable_qualifier == carrier.mutable_reference,
-                "SSA fat reference mutability mismatch");
-        require(type_of(carrier.length).kind == Type::Kind::Usize,
-                "SSA fat reference length is not usize");
+        const bool incoming_parameter =
+            (carrier.data == kNoValue && carrier.length == kNoValue) &&
+            (std::any_of(function.parameters.begin(), function.parameters.end(),
+                        [&](const Parameter& parameter) {
+                            return parameter.value < function.values.size() &&
+                                   function.values[parameter.value]->kind == Type::Kind::FatRef &&
+                                   function.values[parameter.value]->pointee && carrier.element &&
+                                   sameType(*function.values[parameter.value]->pointee,
+                                            *carrier.element) &&
+                                   function.values[parameter.value]->mutable_qualifier ==
+                                       carrier.mutable_reference;
+                        }) ||
+             std::any_of(function.blocks.begin(), function.blocks.end(),
+                         [&](const Block& block) {
+                             return std::any_of(block.instructions.begin(), block.instructions.end(),
+                                                [&](const Instruction& instruction) {
+                                                    return instruction.opcode == Opcode::FatrefLoad &&
+                                                           instruction.carrier == carrier.id;
+                                                });
+                         }));
+        if (!incoming_parameter) {
+            require(carrier.data < function.values.size() && carrier.length < function.values.size(),
+                    "SSA carrier component out of range");
+            const Type& data = type_of(carrier.data);
+            require(data.kind == Type::Kind::Pointer,
+                    "SSA fat reference data component is not a pointer");
+            require(data.pointee && carrier.element && sameType(*data.pointee, *carrier.element),
+                    "SSA fat reference element type mismatch");
+            require(data.mutable_qualifier == carrier.mutable_reference,
+                    "SSA fat reference mutability mismatch");
+            require(type_of(carrier.length).kind == Type::Kind::Usize,
+                    "SSA fat reference length is not usize");
+        }
         if (carrier.is_string) {
             require(carrier.element->kind == Type::Kind::U8,
                     "SSA string literal must point to u8-encoded data");
@@ -1335,7 +1357,8 @@ void verify(const Function& function) {
                         "SSA fat reference phi edges differ");
             }
         }
-        carrier_data_defined[carrier.data] = true;
+        if (carrier.data != kNoValue)
+            carrier_data_defined[carrier.data] = true;
     }
     (void)carrier_data_defined;
 
@@ -1782,10 +1805,13 @@ void verify(const Function& function) {
                     require(!inst.operands.empty() && inst.callee.empty(),
                             "SSA indirect call has no callee value");
                     const Type& callee_type = operand_type(0);
-                    require(callee_type.kind == Type::Kind::Pointer && callee_type.pointee &&
-                                callee_type.pointee->kind == Type::Kind::Function,
-                            "SSA indirect call callee is not a function pointer");
-                    const Type& signature = *callee_type.pointee;
+                    require((callee_type.kind == Type::Kind::Pointer && callee_type.pointee &&
+                             callee_type.pointee->kind == Type::Kind::Function) ||
+                                callee_type.kind == Type::Kind::Function,
+                            "SSA indirect call callee is not a function pointer or function value");
+                    const Type& signature = callee_type.kind == Type::Kind::Function
+                                                ? callee_type
+                                                : *callee_type.pointee;
                     require(inst.operands.size() - 1 == signature.parameters.size(),
                             "SSA indirect call arity mismatch");
                     for (std::size_t index = 0; index < signature.parameters.size(); ++index) {
@@ -1977,15 +2003,20 @@ void verify(const Function& function) {
             }
             case Opcode::FatrefLoad: {
                 const FatCarrier* carrier = findCarrier(function, inst.carrier);
-                require(hasOneResult(inst) && inst.operands.size() == 1 &&
-                            type_of(inst.operands[0]).kind == Type::Kind::Pointer &&
-                            type_of(inst.operands[0]).pointee &&
-                            type_of(inst.operands[0]).pointee->kind == Type::Kind::FatRef &&
-                            inst.type->kind == Type::Kind::FatRef && carrier != nullptr &&
-                            inst.type->pointee != nullptr && carrier->element != nullptr &&
-                            sameType(*inst.type->pointee, *carrier->element) &&
-                            inst.type->mutable_qualifier == carrier->mutable_reference,
-                        "SSA fatref.load malformed, uninitialized, or type-mismatched descriptor");
+                require(hasOneResult(inst) && inst.operands.size() == 1,
+                        "SSA fatref.load operand count malformed");
+                const Type& slot = type_of(inst.operands[0]);
+                require(slot.kind == Type::Kind::Pointer && slot.pointee &&
+                            slot.pointee->kind == Type::Kind::FatRef,
+                        "SSA fatref.load descriptor slot malformed");
+                require(inst.type->kind == Type::Kind::FatRef && inst.type->pointee,
+                        "SSA fatref.load result type malformed");
+                require(carrier != nullptr && carrier->element != nullptr,
+                        "SSA fatref.load descriptor carrier missing");
+                require(sameType(*inst.type->pointee, *carrier->element),
+                        "SSA fatref.load malformed: carrier element mismatch");
+                require(inst.type->mutable_qualifier == carrier->mutable_reference,
+                        "SSA fatref.load carrier mutability mismatch");
                 require(sameType(*type_of(inst.operands[0]).pointee, *inst.type),
                         "SSA fatref.load slot type mismatch");
                 break;
@@ -2014,12 +2045,17 @@ void verify(const Function& function) {
                             type_of(inst.operands[0]).kind == Type::Kind::FatRef &&
                             sameType(operand_type(0), *fat_reference(carrier->element,
                                                                      carrier->mutable_reference)) &&
-                            carrier_identity(inst.operands[0], inst.carrier) &&
-                            (inst.opcode == Opcode::FatrefData
-                                 ? inst.type->kind == Type::Kind::Pointer && carrier->element &&
-                                       sameType(*inst.type, *pointer(carrier->element,
-                                                                     carrier->mutable_reference))
-                                 : inst.type->kind == Type::Kind::Usize),
+                            (carrier_identity(inst.operands[0], inst.carrier) ||
+                             ((carrier->data == kNoValue && carrier->length == kNoValue) &&
+                              std::any_of(function.parameters.begin(), function.parameters.end(),
+                                          [&](const Parameter& parameter) {
+                                              return parameter.value == inst.operands[0];
+                                          }))) &&
+                            ((inst.opcode == Opcode::FatrefData
+                                  ? inst.type->kind == Type::Kind::Pointer && carrier->element &&
+                                        sameType(*inst.type, *pointer(carrier->element,
+                                                                      carrier->mutable_reference))
+                                  : inst.type->kind == Type::Kind::Usize)),
                         "SSA fat-reference component extraction malformed");
                 break;
             }
@@ -2292,6 +2328,12 @@ void verify(const Program& program) {
         require(!function.name.empty(), "SSA function has no name");
         require(functions.emplace(function.name, &function).second, "SSA duplicate function name");
     }
+    for (const Function& external : program.externals) {
+        require(!external.name.empty(), "SSA external function has no name");
+        require(external.signature != nullptr && external.signature->kind == Type::Kind::Function,
+                "SSA external function has no signature");
+        require(functions.emplace(external.name, &external).second, "SSA duplicate external name");
+    }
     for (const Function& function : program.functions) {
         verify(function);
     }
@@ -2347,10 +2389,13 @@ void verify(const Program& program) {
                         require(inst.callee.empty(), "SSA indirect call has a callee name");
                         require(!inst.operands.empty(), "SSA indirect call has no callee value");
                         const Type& callee_type = *function.values[inst.operands.front()];
-                        require(callee_type.kind == Type::Kind::Pointer && callee_type.pointee &&
-                                    callee_type.pointee->kind == Type::Kind::Function,
-                                "SSA indirect call callee is not a function pointer");
-                        signature = callee_type.pointee.get();
+                        require((callee_type.kind == Type::Kind::Pointer && callee_type.pointee &&
+                                 callee_type.pointee->kind == Type::Kind::Function) ||
+                                    callee_type.kind == Type::Kind::Function,
+                                "SSA indirect call callee is not a function pointer or function value");
+                        signature = callee_type.kind == Type::Kind::Function
+                                        ? &callee_type
+                                        : callee_type.pointee.get();
                         first_argument = 1;
                     }
                     const bool indirect_result =
@@ -2378,7 +2423,7 @@ void verify(const Program& program) {
                     require(signature != nullptr && signature->result != nullptr,
                             "SSA call signature has no result");
                     require(inst.operands.size() - first_argument == signature->parameters.size(),
-                            "SSA call arity mismatch");
+                            "SSA call arity mismatch for " + inst.callee);
                     for (std::size_t index = 0; index < signature->parameters.size(); ++index) {
                         require(sameType(*function.values[inst.operands[index + first_argument]],
                                          signature->parameters[index]),

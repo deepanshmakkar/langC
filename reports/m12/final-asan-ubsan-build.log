@@ -1,0 +1,35 @@
+[0/1] Re-running CMake...
+-- langc 0.1.0
+-- C++ compiler: Clang 19.1.7
+-- Target: x86_64-unknown-linux-gnu
+-- Build ID: 84dbee0c9623-dirty
+-- Build type: Debug
+-- ASan: ON; UBSan: ON
+-- Configuring done (1.2s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/debianuser/projects/compiler/build/asan-ubsan
+[1/26] Building CXX object CMakeFiles/langc_ssa.dir/src/ssa/provenance.cpp.o
+[2/26] Building CXX object CMakeFiles/langc_backend.dir/src/backend/machine_ir.cpp.o
+[3/26] Building CXX object CMakeFiles/langc_ssa.dir/src/ssa/typed.cpp.o
+[4/26] Linking CXX static library liblangc_ssa.a
+[5/26] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_abi.cpp.o
+[6/26] Building CXX object CMakeFiles/langc_backend.dir/src/backend/x86_64.cpp.o
+[7/26] Linking CXX static library liblangc_backend.a
+[8/26] Building CXX object CMakeFiles/langc_runtime_abi_tests.dir/tests/unit/runtime_abi_test.cpp.o
+[9/26] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
+[10/26] Building CXX object CMakeFiles/langc_machine_ir_tests.dir/tests/unit/machine_ir_test.cpp.o
+[11/26] Building CXX object CMakeFiles/langc_ssa_ir_tests.dir/tests/unit/ssa_ir_test.cpp.o
+[12/26] Building CXX object CMakeFiles/langc_native_call_tests.dir/tests/unit/native_call_test.cpp.o
+[13/26] Building CXX object CMakeFiles/langc_native_fat_tests.dir/tests/unit/native_fat_test.cpp.o
+[14/26] Linking CXX static library runtime/liblangc_runtime.a
+[15/26] Linking CXX executable langc
+[16/26] Linking CXX executable langc_runtime_tests
+[17/26] Linking CXX executable langc_runtime_abi_tests
+[18/26] Building CXX object CMakeFiles/langc_ssa_opt_tests.dir/tests/unit/ssa_opt_test.cpp.o
+[19/26] Linking CXX executable langc_ssa_ir_tests
+[20/26] Linking CXX executable langc_machine_ir_tests
+[21/26] Linking CXX executable langc_native_call_tests
+[22/26] Linking CXX executable langc_native_fat_tests
+[23/26] Linking CXX executable langc_ssa_opt_tests
+[24/26] Linking CXX executable langc_llvm_memory_tests
+[25/26] Linking CXX executable langc_ssa_tests

@@ -1,0 +1,12 @@
+[1/12] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_abi.cpp.o
+[2/12] Building CXX object CMakeFiles/langc_runtime_abi_tests.dir/tests/unit/runtime_abi_test.cpp.o
+[3/12] Building CXX object CMakeFiles/langc_backend.dir/src/backend/x86_64.cpp.o
+[4/12] Building CXX object CMakeFiles/langc_native_call_tests.dir/tests/unit/native_call_test.cpp.o
+[5/12] Linking CXX static library liblangc_backend.a
+[6/12] Linking CXX static library runtime/liblangc_runtime.a
+[7/12] Linking CXX executable langc_machine_ir_tests
+[8/12] Linking CXX executable langc_runtime_tests
+[9/12] Linking CXX executable langc_runtime_abi_tests
+[10/12] Linking CXX executable langc
+[11/12] Linking CXX executable langc_native_call_tests
+[12/12] Linking CXX executable langc_native_fat_tests

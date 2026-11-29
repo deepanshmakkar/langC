@@ -1,0 +1,16 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/asan
+Test project /home/debianuser/projects/compiler/build/asan
+    Start  3: langc_runtime_abi_tests
+1/5 Test  #3: langc_runtime_abi_tests ..........   Passed    0.06 sec
+    Start 10: langc_ssa_ir_tests
+2/5 Test #10: langc_ssa_ir_tests ...............   Passed    0.14 sec
+    Start 11: langc_machine_ir_tests
+3/5 Test #11: langc_machine_ir_tests ...........   Passed    0.20 sec
+    Start 12: langc_m12_call_abi
+4/5 Test #12: langc_m12_call_abi ...............   Passed    0.37 sec
+    Start 13: langc_m12_fat_abi
+5/5 Test #13: langc_m12_fat_abi ................   Passed    0.28 sec
+
+100% tests passed, 0 tests failed out of 5
+
+Total Test time (real) =   1.05 sec

@@ -1,0 +1,165 @@
+[1/7] Building CXX object CMakeFiles/langc_backend.dir/src/backend/machine_ir.cpp.o
+FAILED: CMakeFiles/langc_backend.dir/src/backend/machine_ir.cpp.o 
+/usr/bin/clang++  -I/home/debianuser/projects/compiler/include -g -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Werror -MD -MT CMakeFiles/langc_backend.dir/src/backend/machine_ir.cpp.o -MF CMakeFiles/langc_backend.dir/src/backend/machine_ir.cpp.o.d -o CMakeFiles/langc_backend.dir/src/backend/machine_ir.cpp.o -c /home/debianuser/projects/compiler/src/backend/machine_ir.cpp
+/home/debianuser/projects/compiler/src/backend/machine_ir.cpp:48:14: error: no member named 'Fmov' in 'langc::machine::Opcode'; did you mean 'Cmov'?
+   48 |     {Opcode::Fmov, "fmov", 1, 1, R, 0, 0, false, false, false, false, false, false},
+      |      ~~~~~~~~^~~~
+      |              Cmov
+/home/debianuser/projects/compiler/include/langc/backend/machine_ir.h:105:5: note: 'Cmov' declared here
+  105 |     Cmov,
+      |     ^
+/home/debianuser/projects/compiler/src/backend/machine_ir.cpp:98:15: error: static assertion failed due to requirement 'sizeof (kDescriptors) / sizeof (kDescriptors[0]) == static_cast<unsigned long>(Opcode::Trap) + 1'
+   98 | static_assert(sizeof(kDescriptors) / sizeof(kDescriptors[0]) ==
+      |               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   99 |               static_cast<std::size_t>(Opcode::Trap) + 1);
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/debianuser/projects/compiler/src/backend/machine_ir.cpp:98:62: note: expression evaluates to '52 == 51'
+   98 | static_assert(sizeof(kDescriptors) / sizeof(kDescriptors[0]) ==
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~
+   99 |               static_cast<std::size_t>(Opcode::Trap) + 1);
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/debianuser/projects/compiler/src/backend/machine_ir.cpp:469:26: error: no member named 'Fmov' in 'langc::machine::Opcode'; did you mean 'Cmov'?
+  469 |             case Opcode::Fmov:
+      |                  ~~~~~~~~^~~~
+      |                          Cmov
+/home/debianuser/projects/compiler/include/langc/backend/machine_ir.h:105:5: note: 'Cmov' declared here
+  105 |     Cmov,
+      |     ^
+/home/debianuser/projects/compiler/src/backend/machine_ir.cpp:547:18: error: duplicate case value 'Cmov'
+  547 |             case Opcode::Cmov:
+      |                  ^
+/home/debianuser/projects/compiler/src/backend/machine_ir.cpp:469:18: note: previous case defined here
+  469 |             case Opcode::Fmov:
+      |                  ^
+4 errors generated.
+[2/7] Building CXX object CMakeFiles/langc_backend.dir/src/backend/x86_64.cpp.o
+FAILED: CMakeFiles/langc_backend.dir/src/backend/x86_64.cpp.o 
+/usr/bin/clang++  -I/home/debianuser/projects/compiler/include -g -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Werror -MD -MT CMakeFiles/langc_backend.dir/src/backend/x86_64.cpp.o -MF CMakeFiles/langc_backend.dir/src/backend/x86_64.cpp.o.d -o CMakeFiles/langc_backend.dir/src/backend/x86_64.cpp.o -c /home/debianuser/projects/compiler/src/backend/x86_64.cpp
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:996:49: error: no member named 'Fmov' in 'langc::machine::Opcode'; did you mean 'Cmov'?
+  996 |                                       ? Opcode::Fmov
+      |                                         ~~~~~~~~^~~~
+      |                                                 Cmov
+/home/debianuser/projects/compiler/include/langc/backend/machine_ir.h:105:5: note: 'Cmov' declared here
+  105 |     Cmov,
+      |     ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1154:13: error: use of undeclared identifier 'store'; did you mean 'storeX'?
+ 1154 |             store(inst.defs.at(0), w);
+      |             ^~~~~
+      |             storeX
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:10: note: 'storeX' declared here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |          ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1154:36: error: cannot initialize a parameter of type 'unsigned int' with an lvalue of type 'const Width'
+ 1154 |             store(inst.defs.at(0), w);
+      |                                    ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:46: note: passing argument to parameter 'scratch' here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |                                              ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1156:22: error: no member named 'Fmov' in 'langc::machine::Opcode'; did you mean 'Cmov'?
+ 1156 |         case Opcode::Fmov:
+      |              ~~~~~~~~^~~~
+      |                      Cmov
+/home/debianuser/projects/compiler/include/langc/backend/machine_ir.h:105:5: note: 'Cmov' declared here
+  105 |     Cmov,
+      |     ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1168:13: error: use of undeclared identifier 'store'; did you mean 'storeX'?
+ 1168 |             store(inst.defs.at(0), w);
+      |             ^~~~~
+      |             storeX
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:10: note: 'storeX' declared here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |          ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1168:36: error: cannot initialize a parameter of type 'unsigned int' with an lvalue of type 'const Width'
+ 1168 |             store(inst.defs.at(0), w);
+      |                                    ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:46: note: passing argument to parameter 'scratch' here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |                                              ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1173:13: error: use of undeclared identifier 'store'; did you mean 'storeX'?
+ 1173 |             store(inst.defs.at(0), w);
+      |             ^~~~~
+      |             storeX
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:10: note: 'storeX' declared here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |          ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1173:36: error: cannot initialize a parameter of type 'unsigned int' with an lvalue of type 'const Width'
+ 1173 |             store(inst.defs.at(0), w);
+      |                                    ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:46: note: passing argument to parameter 'scratch' here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |                                              ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1181:17: error: use of undeclared identifier 'store'; did you mean 'storeX'?
+ 1181 |                 store(inst.defs.at(0), w);
+      |                 ^~~~~
+      |                 storeX
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:10: note: 'storeX' declared here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |          ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1181:40: error: cannot initialize a parameter of type 'unsigned int' with an lvalue of type 'const Width'
+ 1181 |                 store(inst.defs.at(0), w);
+      |                                        ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:46: note: passing argument to parameter 'scratch' here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |                                              ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1212:13: error: use of undeclared identifier 'store'; did you mean 'storeX'?
+ 1212 |             store(inst.defs.at(0), w);
+      |             ^~~~~
+      |             storeX
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:10: note: 'storeX' declared here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |          ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1212:36: error: cannot initialize a parameter of type 'unsigned int' with an lvalue of type 'const Width'
+ 1212 |             store(inst.defs.at(0), w);
+      |                                    ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:46: note: passing argument to parameter 'scratch' here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |                                              ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1219:13: error: use of undeclared identifier 'store'; did you mean 'storeX'?
+ 1219 |             store(inst.defs.at(0), w);
+      |             ^~~~~
+      |             storeX
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:10: note: 'storeX' declared here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |          ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1219:36: error: cannot initialize a parameter of type 'unsigned int' with an lvalue of type 'const Width'
+ 1219 |             store(inst.defs.at(0), w);
+      |                                    ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:46: note: passing argument to parameter 'scratch' here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |                                              ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1236:13: error: use of undeclared identifier 'store'; did you mean 'storeX'?
+ 1236 |             store(inst.defs.at(0), w);
+      |             ^~~~~
+      |             storeX
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:10: note: 'storeX' declared here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |          ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1236:36: error: cannot initialize a parameter of type 'unsigned int' with an lvalue of type 'const Width'
+ 1236 |             store(inst.defs.at(0), w);
+      |                                    ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:46: note: passing argument to parameter 'scratch' here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |                                              ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1292:13: error: use of undeclared identifier 'store'; did you mean 'storeX'?
+ 1292 |             store(inst.defs.at(0), w);
+      |             ^~~~~
+      |             storeX
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:10: note: 'storeX' declared here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |          ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1292:36: error: cannot initialize a parameter of type 'unsigned int' with an lvalue of type 'const Width'
+ 1292 |             store(inst.defs.at(0), w);
+      |                                    ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:46: note: passing argument to parameter 'scratch' here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |                                              ^
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1317:13: error: use of undeclared identifier 'store'; did you mean 'storeX'?
+ 1317 |             store(inst.defs.at(0), w);
+      |             ^~~~~
+      |             storeX
+/home/debianuser/projects/compiler/src/backend/x86_64.cpp:1092:10: note: 'storeX' declared here
+ 1092 |     void storeX(std::uint32_t dest, unsigned scratch) {
+      |          ^
+fatal error: too many errors emitted, stopping now [-ferror-limit=]
+20 errors generated.
+ninja: build stopped: subcommand failed.

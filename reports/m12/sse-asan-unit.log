@@ -1,0 +1,22 @@
+AddressSanitizer:DEADLYSIGNAL
+=================================================================
+==49==ERROR: AddressSanitizer: SEGV on unknown address 0x000000000028 (pc 0x5617b6d82a7e bp 0x7ffd9a90f2f0 sp 0x7ffd9a90f290 T0)
+==49==The signal is caused by a READ memory access.
+==49==Hint: address points to the zero page.
+    #0 0x5617b6d82a7e in langc::typed_ssa::Instruction& std::vector<langc::typed_ssa::Instruction, std::allocator<langc::typed_ssa::Instruction>>::emplace_back<langc::typed_ssa::Instruction>(langc::typed_ssa::Instruction&&) /usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/vector.tcc:114:20
+    #1 0x5617b6d7beac in std::vector<langc::typed_ssa::Instruction, std::allocator<langc::typed_ssa::Instruction>>::push_back(langc::typed_ssa::Instruction&&) /usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/stl_vector.h:1301:9
+    #2 0x5617b6d5e39e in (anonymous namespace)::typed_tests::floatingConstant(langc::typed_ssa::Function&, langc::typed_ssa::Type::Kind, double) /home/debianuser/projects/compiler/tests/unit/machine_ir_test.cpp:764:31
+    #3 0x5617b6d471fd in (anonymous namespace)::typed_tests::floatingSelectorTest() /home/debianuser/projects/compiler/tests/unit/machine_ir_test.cpp:773:22
+    #4 0x5617b6d3b1f1 in main /home/debianuser/projects/compiler/tests/unit/machine_ir_test.cpp:981:9
+    #5 0x7dd579c35ca7  (/lib/x86_64-linux-gnu/libc.so.6+0x29ca7) (BuildId: 5e5b51f4c39af9ac589408c1dc432ba390a273cc)
+    #6 0x7dd579c35d64 in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x29d64) (BuildId: 5e5b51f4c39af9ac589408c1dc432ba390a273cc)
+    #7 0x5617b6c57600 in _start (/home/debianuser/projects/compiler/build/asan/langc_machine_ir_tests+0x3e600) (BuildId: 583509048e772f3a6a18c1870e33b921bbad24c3)
+
+==49==Register values:
+rax = 0x0000000000000020  rbx = 0x00007ffd9a90f320  rcx = 0x0000000000000028  rdx = 0xf5f5f5f5f5f5f5f5  
+rdi = 0x0000000000000020  rsi = 0x00007dd577e60e60  rbp = 0x00007ffd9a90f2f0  rsp = 0x00007ffd9a90f290  
+ r8 = 0x0000000000000000   r9 = 0x00007fffffffff01  r10 = 0xffffffffffffff01  r11 = 0x0000000000000000  
+r12 = 0x0000000000000000  r13 = 0x00007ffd9a910128  r14 = 0x000000f2f20000f2  r15 = 0x00f2f8f2f2f2f8f2  
+AddressSanitizer can not provide additional info.
+SUMMARY: AddressSanitizer: SEGV /home/debianuser/projects/compiler/tests/unit/machine_ir_test.cpp:764:31 in (anonymous namespace)::typed_tests::floatingConstant(langc::typed_ssa::Function&, langc::typed_ssa::Type::Kind, double)
+==49==ABORTING

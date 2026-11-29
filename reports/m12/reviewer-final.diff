@@ -1,0 +1,2285 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f912371..db4d95f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -195,6 +195,12 @@ if(BUILD_TESTING)
+     target_link_libraries(langc_runtime_tests PRIVATE langc::runtime langc_options)
+     add_test(NAME langc_runtime_tests COMMAND langc_runtime_tests)
+ 
++    add_executable(langc_runtime_abi_tests
++        tests/unit/runtime_abi_test.cpp
++    )
++    target_link_libraries(langc_runtime_abi_tests PRIVATE langc::runtime langc_options)
++    add_test(NAME langc_runtime_abi_tests COMMAND langc_runtime_abi_tests)
++
+     add_executable(langc_frontend_tests
+         tests/unit/frontend_test.cpp
+     )
+@@ -248,6 +254,24 @@ if(BUILD_TESTING)
+     target_compile_options(langc_machine_ir_tests PRIVATE -UNDEBUG)
+     add_test(NAME langc_machine_ir_tests COMMAND langc_machine_ir_tests)
+ 
++    add_executable(langc_native_call_tests tests/unit/native_call_test.cpp)
++    target_link_libraries(langc_native_call_tests PRIVATE langc::backend)
++    target_compile_options(langc_native_call_tests PRIVATE -UNDEBUG)
++    add_test(
++        NAME langc_m12_call_abi
++        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m12/native_call_test.sh"
++                "$<TARGET_FILE:langc_native_call_tests>"
++    )
++
++    add_executable(langc_native_fat_tests tests/unit/native_fat_test.cpp)
++    target_link_libraries(langc_native_fat_tests PRIVATE langc::backend)
++    target_compile_options(langc_native_fat_tests PRIVATE -UNDEBUG)
++    add_test(
++        NAME langc_m12_fat_abi
++        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m12/native_fat_test.sh"
++                "$<TARGET_FILE:langc_native_fat_tests>"
++    )
++
+     add_executable(langc_ssa_opt_tests
+         tests/unit/ssa_opt_test.cpp)
+     target_link_libraries(langc_ssa_opt_tests PRIVATE langc::ssa)
+diff --git a/PROJECT_LEDGER.md b/PROJECT_LEDGER.md
+index f48db70..f1fd90a 100755
+--- a/PROJECT_LEDGER.md
++++ b/PROJECT_LEDGER.md
+@@ -6,10 +6,10 @@
+ - Normative contract: `spec/compiler_toolchain_spec_v2_1/` (v2.1, read-only).
+ - Objective: four-day executable MVP, then incremental expansion to the full flagship.
+ - MVP: **APPROVED 2026-11-13**; root `SCOPE.md` is authoritative.
+-- Stage: M1–M11 accepted; **M11 independently PASSed and committed as `98bb11cab8d7856ae92e848f35608c6f2ab56f61`; clean post-commit verification passed**.
++- Stage: M1–M11 accepted and committed; **M12 started under owner authorization `m04367`**. M11 implementation is `98bb11cab8d7856ae92e848f35608c6f2ab56f61`; acceptance records are `84dbee0c96232e649c6553a45c551357d9fe568d`.
+ - Host: Debian GNU/Linux 13 (trixie) under WSL 2, 14 CPUs, 7.5 GiB RAM; `/tmp` read-only, so builds use `.tmp/`.
+ - Toolchain: CMake 3.31.6, Ninja 1.12.1, GCC 14.2.0, Clang/LLVM 19.1.7, clang-format 19.1.7, clang-tidy 19.1.7, Git 2.47.3, Python 3.13.5, binutils 2.44, bubblewrap 0.12.0.
+-- Next: commit the M11 acceptance records. M12 is not started under the current finish-M11 request.
++- Next: BLOCKED on authorized independent M12 review; see `reports/m12/OWNER_BLOCKER.md`. No M12 stage or commit before an authorized independent PASS.
+ - Last accepted implementation commit: `98bb11cab8d7856ae92e848f35608c6f2ab56f61` (M11); prior accepted base `b542756adbdac5b17e70e6ef660e31f7873dc2fd` (M10b review verdicts 8–18 and ledger), implementation `1456f68`; prior accepted milestones are recorded below.
+ 
+ ## Decisions
+@@ -25,7 +25,8 @@
+ | D08 | Automatic implementer ↔ reviewer loop until `PASS` or genuine `OWNER_BLOCKER`; no fixed retry limit. | APPROVED |
+ | D09 | Implementer: `deepseek/deepseek-flash` / `high`; reviewer: same model / `max` in fresh `reviewer` delegates. | APPROVED; owner-verified routing and model settings. |
+ | D10 | One delegate at a time; delegate depth 1. | APPROVED |
+-| D11 | M11-only alternative reviewer route: Reflection Beam 1.0 501B A23B, `opencode-go/beam-free`, accepted `xhigh` reasoning, fresh read-only independent context; acceptance criteria unchanged. | APPROVED 2026-11-28; owner decision `m04022`; round 5 PASS, 0 findings |
++| D12 | M12 source-level expansion explicitly deferred; frozen §3 source subset retained; backend/runtime work preserved. | APPROVED 2026-11-29; owner `m07085`, reaffirmed `m07911`; see `SCOPE.md` §12 |
++| D11 | Alternative reviewer route: Reflection Beam 1.0 501B A23B, `opencode-go/beam-free`, accepted `xhigh` reasoning, fresh read-only independent context; acceptance criteria unchanged. | APPROVED 2026-11-28 for M11 (`m04022`); explicitly EXTENDED to M12 only 2026-11-29 (`m07945`); no authorization for later milestones. |
+ 
+ ## Configuration Verified
+ - `.pi/settings.json`: `defaultProvider: deepseek`, `defaultModel: deepseek-flash`, `defaultThinkingLevel: high`.
+@@ -91,13 +92,14 @@
+ | M6 — Borrow checker and NLL | PASS — independent round-13 review, 0 findings; 62/62 checks, 9 × 16/16 | `reports/m6/REVIEW_ROUND_13.md`; `reports/m6/checks.tsv`; `reports/m6/test_counts.tsv` | `2511b8d07d5e` |
+ | M7 — Generics, traits, closures | PASS — independent round-12 review, 0 findings; typed-model engine boundary approved 2026-11-15; source-frontend integration deferred | `reports/m7/REVIEW_ROUND_12.md`; `reports/m7/checks.tsv`; `reports/m7/TRACEABILITY.md` | `32a68b684dcf` |
+ | M8 — Typed SSA and verifier | PASS — independent round-23 review; committed; source pipeline retains project SSA/verifier | `reports/m8/REVIEW_CODE_ROUND_23.md`; `reports/m8/TRACEABILITY.md` | see event log |
+-| M11 — x86-64 integer backend | OWNER_BLOCKER — implementation and automated gates complete; two reviewer deliveries failed with provider HTTP 402 insufficient balance; no verdict, no commit | `reports/m11/REVIEW_OWNER_BLOCKER.md`; `reports/m11/GATE_RESULTS.tsv`; `reports/m11/PRE_REVIEW_AUDIT.md` | — |
++| M11 — x86-64 integer backend | PASS — independent round 5, 0 findings; committed `98bb11cab8d7856ae92e848f35608c6f2ab56f61`; post-commit 24/24, native 42, no-LLVM 8 PASS | `reports/m11/review-round-5.md`; `reports/m11/FINAL_REPORT.md`; `reports/m11/postcommit/summary.md` | `98bb11cab8d7856ae92e848f35608c6f2ab56f61` |
++| M12 — SSE2, calls/ABI, runtime and standard library | IN PROGRESS — owner authorized start `m04367`; normative audit and read-only dependency map underway | `reports/m12/IMPLEMENTATION_PLAN.md`; spec/compiler_toolchain_spec_v2_1/08_EXECUTION_PLAN_AND_QUALITY_GATES.md:88-92 | — |
+ 
+ ## Blockers
+ | ID | Stage | Symptom → cause → fix | Evidence | Status |
+ |---|---|---|---|---|
+ | B01 | Setup | Reviewer is not an enforced read-only principal → reviewer allowlist includes Bash → owner-verified bubblewrap read-only repository; write isolation PASS. Bash remains a soft allowlist, so no confidentiality claim is made. | `reports/setup/ORCHESTRATION_AND_SANDBOX_VERIFICATION.md` | RESOLVED 2026-11-13 |
+-| B02 | M11 | Three fresh reviewer requests failed before tool use with provider HTTP 402 `insufficient_balance_error` and zero tokens. Owner approved equivalent `opencode-go/beam-free` / accepted `xhigh`; round 4 returned NEEDS_CHANGES, all fixes passed full gates, round 5 returned PASS. | `reports/m11/REVIEW_OWNER_BLOCKER.md`; `reports/m11/REVIEW_ROUTE_DECISION.md`; `reports/m11/review-round-4.md`; `reports/m11/review-round-5.md` | CLOSED 2026-11-28 |
++| B03 | M12 | Configured reviewer `deepseek/deepseek-flash` returned exit 0 with no final text/no tool activity in three fresh contexts (`del_mx1somaj_d62a`, `del_mx1sprry_mks5`, `del_mx1ug8hy_pj42`); M11-only D11 route needed extension. | `reports/m12/OWNER_BLOCKER.md`; owner `m07945` | RESOLVED 2026-11-29 by D11 M12-only extension. |
+ 
+ ## Evidence Rules
+ - Store milestone logs, exact diffs, test results and full review rounds in `reports/<milestone>/`.
+@@ -218,8 +220,20 @@
+ - Operational note: the `langc_version_contract` test compares `langc version` against `git rev-parse --short=12 HEAD`, and the stamp is baked at CMake configure time — after any commit, re-run `cmake --preset <cfg>` before `ctest`, otherwise that one test fails on the stale stamp (observed after committing `1456f68`; green 21/21 after re-configuring).
+ - M10b committed after PASS; next authorized milestone per `SCOPE.md`.
+ 
+-| 2026-11-28 | M11 accepted | Independent round 5 PASS (0 findings), exact reviewed tree verified, committed `98bb11cab8d7856ae92e848f35608c6f2ab56f61`. Clean post-commit Debug configure/build and CTest 24/24; native 42, no-LLVM 8, version contract and clean build ID `98bb11cab8d7` passed. No spec/SCOPE changes; M12 not started. | `reports/m11/FINAL_REPORT.md`; `reports/m11/postcommit/summary.md`; `98bb11cab8d7856ae92e848f35608c6f2ab56f61` |
++| 2026-11-28 | M12 | Owner authorized start immediately. Normative M12 gate and supporting specs audited; cumulative implementation plan/register opened at `reports/m12/IMPLEMENTATION_PLAN.md`. Read-only dependency investigation `del_mx0gzlgb_dp3f` dispatched. No M12 stage/commit. | `reports/m12/IMPLEMENTATION_PLAN.md`; `m04367` |
+ | 2026-11-28 | M11/B02 | Three fresh reviewer contexts, including the owner-requested retry, failed before tool use with provider HTTP 402 `insufficient_balance_error`, zero tokens and no verdict. Independent review remains pending; no stage/commit or M12 start. Owner must restore reviewer balance or approve an equivalent available route preserving fresh-context/read-only/independent/`max` review. | `reports/m11/REVIEW_OWNER_BLOCKER.md`; `reports/m11/review-round-1-failed.md`; `reports/m11/review-round-2-failed.md`; `reports/m11/review-round-3-failed.md` |
+-| 2026-11-28 | M11/D11 | Owner approved M11-only alternative reviewer Reflection Beam 1.0 501B A23B (`opencode-go/beam-free`) at highest supported reasoning, fresh/read-only/independent; criteria unchanged and no acceptance before PASS. Requested `xhigh`; actual configuration to be recorded from the delegate session. | `reports/m11/REVIEW_ROUTE_DECISION.md`; owner `m04022` |
++| 2026-11-28 | M11/D11 | Owner approved M11-only alternative reviewer Reflection Beam 1.0 501B A23B (`opencode-go/beam-free`) at highest supported reasoning, fresh/read-only/independent; criteria unchanged and no acceptance before PASS. Requested and actual accepted `xhigh`. | `reports/m11/REVIEW_ROUTE_DECISION.md`; owner `m04022` |
+ | 2026-11-28 | M11/review4 | Fresh Beam reviewer at accepted `xhigh` independently inspected the exact packet and returned NEEDS_CHANGES: unsigned RDX initialization (F1), unsigned add/sub validity polarity (F2), and narrow unsigned multiply width/truncation (F3). Implementer fixed all three plus related narrow division, added regressions, full gates passed, and requested fresh round 5. | `reports/m11/review-round-4.md`; `reports/m11/unit-round4-fixes.log`; `reports/m11/ctest-round4-fixes.log` |
+ | 2026-11-28 | M11/review5 | Fresh Beam reviewer at accepted `xhigh` returned PASS: 0 critical, 0 major, 0 minor, FINDINGS NONE. Independently closed round 4 F1–F3 and rechecked prior closures/new code. Reviewed 146-file packet, diff SHA256 `ae8c31ac6c979d4204a26d3f8acbf2cdeb68232cec080d8d0e92dfd82b94d21b`; all 146 post-images matched at verdict time. Full gates `failed_checks 0`, 24/24 in six configurations. | `reports/m11/review-round-5.md`; `reports/m11/review-round-5-tree.log`; `reports/m11/GATE_RESULTS.tsv` |
++| 2026-11-28 | M11 accepted | Independent round 5 PASS (0 findings), exact reviewed tree verified, committed `98bb11cab8d7856ae92e848f35608c6f2ab56f61`. Clean post-commit Debug configure/build and CTest 24/24; native 42, no-LLVM 8, version contract and clean build ID `98bb11cab8d7` passed. Acceptance records committed `84dbee0c96232e649c6553a45c551357d9fe568d`; final 24/24. No spec/SCOPE changes. | `reports/m11/FINAL_REPORT.md`; `reports/m11/postcommit/summary.md`; `98bb11cab8d7856ae92e848f35608c6f2ab56f61`; `84dbee0c96232e649c6553a45c551357d9fe568d` |
++
++## 2026-11-29 — M12 owner deferral and continuation
++- Owner `m07085` explicitly deferred floating-point source support, non-i32 integer-width source support, `extern "C"`, `unsafe`, bundled modules and their canonical language-side fixtures from M12; recorded in `SCOPE.md` §12, D12 above and `research/DECISION_LOG.md` D12. M12 remains inside frozen §3. Owner `m07911` reaffirmed the same decision and prohibited treating the deferred work as acceptance; no existing in-scope criterion was waived.
++- No M12 stage or commit before independent PASS. Preserved implementation/evidence: `reports/m12/final-*.log`; Debug/Release/UBSan/ASan+UBSan/GCC full CTest 27/27 and focused 5/5.
++- Owner `m07945` extended D11's `opencode-go/beam-free` route to M12 only at `xhigh`, fresh/read-only/independent; B03 resolved, no acceptance criteria weakened, deferred source work unchanged.
++
++## M12 owner blocker — authorized reviewer unavailable (2026-11-29)
++- Configured `deepseek/deepseek-flash` reviewer returned exit 0 with no final verdict and zero tool activity in three fresh contexts: `del_mx1somaj_d62a`, `del_mx1sprry_mks5`, `del_mx1ug8hy_pj42` (`reports/m12/reviewer-failure-*.txt`).
++- D11's `opencode-go/beam-free` route was M11-only; owner `m07945` explicitly extended it to M12 only at strongest supported reasoning (`xhigh`), fresh/read-only/independent, with acceptance criteria unchanged. Source-level deferrals from `m07911` remain in force.
++- Current diff `reports/m12/reviewer-blocked.diff` has Debug/Release/UBSan/ASan+UBSan/GCC 27/27 regressions and targeted 4/4; no authorized independent PASS and no M12 commit.
++- Owner input needed was: restore the configured reviewer's final-verdict capability, or explicitly extend D11 to M12 for `opencode-go/beam-free` with acceptance criteria unchanged. RESOLVED by owner `m07945`; M12 remains unaccepted until an authorized independent PASS is saved. See `reports/m12/OWNER_BLOCKER.md`.
+diff --git a/SCOPE.md b/SCOPE.md
+index 56c6070..759fbef 100644
+--- a/SCOPE.md
++++ b/SCOPE.md
+@@ -476,6 +476,21 @@ acceptance remains an owner decision.
+ 
+ ## 12. Owner-approved milestone amendments
+ 
++### M12 owner decision — source-level expansion explicitly deferred (2026-11-29)
++
++The owner explicitly deferred the following source-level language and semantic features
++from M12: floating-point source support and canonical fixtures, non-i32 integer-width
++source support and canonical fixtures, `extern "C"` source support, `unsafe` source
++support, and bundled modules and their canonical language-side fixtures.
++
++M12 must remain inside the frozen source subset in §3. The deferred items are future
++work only; no milestone number or scope is assigned by this amendment, and they must
++not be implemented or counted as M12 acceptance criteria without a separate owner
++decision. Existing M12 backend/runtime implementation and evidence are preserved.
++No applicable in-scope acceptance criterion or independent review gate is waived.
++
++This decision was reaffirmed by owner message `m07911`; no deferred feature is implemented or counted as M12 acceptance.
++
+ ### 2026-11-15 — M7 typed-model engine boundary
+ 
+ The owner explicitly approved option 1: M7 is delivered at the typed-model engine
+diff --git a/include/langc/backend/machine_ir.h b/include/langc/backend/machine_ir.h
+index 5fe7367..0a4f693 100644
+--- a/include/langc/backend/machine_ir.h
++++ b/include/langc/backend/machine_ir.h
+@@ -1,13 +1,14 @@
+ #pragma once
+ 
+ #include <cstdint>
++#include <optional>
+ #include <string>
+ #include <utility>
+ #include <vector>
+ 
+ namespace langc::machine {
+ 
+-enum class RegClass : std::uint8_t { Gpr };
++enum class RegClass : std::uint8_t { Gpr, Xmm };
+ enum class Width : std::uint8_t { None, B8, B16, B32, B64 };
+ 
+ constexpr Width scalarWidth(const std::uint8_t bytes) {
+@@ -73,6 +74,22 @@ enum class Opcode : std::uint8_t {
+     Movzx,
+     Movsx,
+     Trunc,
++    Fmov,
++    Fconst,
++    Fadd,
++    Fsub,
++    Fmul,
++    Fdiv,
++    Fsqrt,
++    Fneg,
++    Fcmp,
++    Cvtsi2ss,
++    Cvtsi2sd,
++    Cvttss2si,
++    Cvttsd2si,
++    Cvtss2sd,
++    Cvtsd2ss,
++    Fselect,
+     Load,
+     Store,
+     FrameAddr,
+@@ -99,6 +116,8 @@ enum class Opcode : std::uint8_t {
+     FatLoad,
+     FatStore,
+     FatCopy,
++    Param,
++    Call,
+     Jmp,
+     Jcc,
+     Ret,
+@@ -139,6 +158,25 @@ enum OperandForm : std::uint8_t {
+     Any = Reg | Imm | Mem | Sym | Frame,
+ };
+ 
++struct CallArgument {
++    RegClass reg_class = RegClass::Gpr;
++    std::uint8_t register_index = 0;
++    std::int32_t stack_offset = 0;
++    bool on_stack = false;
++    bool omitted = false;
++    bool fat_descriptor = false;
++};
++
++struct CallDesc {
++    std::string symbol;
++    std::vector<CallArgument> arguments;
++    RegClass result_class = RegClass::Gpr;
++    bool has_result = false;
++    bool has_sret = false;
++    bool private_linkage = false;
++    bool indirect = false;
++};
++
+ struct Instruction {
+     Instruction() = default;
+     Instruction(Opcode op, std::vector<std::uint32_t> definitions, std::vector<Operand> uses,
+@@ -154,6 +192,7 @@ struct Instruction {
+     std::uint32_t call_clobbers = 0;
+     std::string source_location;
+     Width width = Width::None;
++    std::optional<CallDesc> call;
+ };
+ 
+ struct Terminator {
+diff --git a/include/langc/ssa/typed_ir.h b/include/langc/ssa/typed_ir.h
+index f2403d0..25e912f 100644
+--- a/include/langc/ssa/typed_ir.h
++++ b/include/langc/ssa/typed_ir.h
+@@ -335,7 +335,10 @@ struct Function {
+ };
+ 
+ struct Program {
++    Program() = default;
++    explicit Program(std::vector<Function> function_list) : functions(std::move(function_list)) {}
+     std::vector<Function> functions;
++    std::vector<Function> externals;
+ };
+ 
+ struct CfgAnalysis {
+diff --git a/research/DECISION_LOG.md b/research/DECISION_LOG.md
+index 367d098..ca9aa0a 100644
+--- a/research/DECISION_LOG.md
++++ b/research/DECISION_LOG.md
+@@ -116,3 +116,18 @@ before the typed projection (`src/driver/main.cpp`).
+ - Rationale: V2 promises exactly one alloca per slot and the proposal promises a validated effect table; a verifier gap that no fixture reaches is still a gap, and keeping a second unreachable duplicate check would be the same dead-guard defect rounds 8–10 already fixed twice.
+ - Consequence: `reports/m10b/mutations.log` has no `no diagnostic captured` lines — the reason grep now also accepts the randomized test's `memory iteration`, the `missing diagnostic` line and any `SSA ` diagnostic.
+ - Evidence: `reports/m10b/FIXES_CODE_ROUND_11.md`, `tests/unit/ssa_opt_test.cpp` (`testVerifierMemoryRules`, the call-effect test), `reports/m10b/mutations.log`.
++
++## D11 — alternative reviewer route: M11 and M12 (2026-11-28, extended 2026-11-29)
++
++- Decision: after three provider-funded `reviewer` attempts failed with HTTP 402 before tool use, the owner approved `opencode-go/beam-free` Reflection Beam 1.0 501B A23B at accepted `xhigh` reasoning as an M11-only fresh, read-only, independent reviewer route. Acceptance criteria were unchanged.
++- Rationale: preserve the required independent review gate without treating a failed delegate as a verdict.
++- Outcome: M11 round 5 PASS, 0 findings, after round 4 defects were fixed; recorded in `reports/m11/review-round-5.md` and `PROJECT_LEDGER.md`.
++- M12 extension (owner `m07945`): the same alternative route is explicitly authorized for M12 only. Provider OpenCode Go, model `opencode-go/beam-free`, strongest supported reasoning (`xhigh`), fresh context, read-only and independent of the implementer. The reviewer must verify amended scope/acceptance criteria, implementation/integration/regressions, automated evidence correspondence, unresolved defects, and issue an explicit PASS or NEEDS_CHANGES. Acceptance and independence requirements are unchanged; `m07911` source-level deferrals remain in force. This does not authorize Beam Free for subsequent milestones.
++- Evidence: owner messages `m04022` and `m07945`; `reports/m12/OWNER_BLOCKER.md`; `PROJECT_LEDGER.md` D11/B03.
++
++## D12 — M12 source-level expansion explicitly deferred (2026-11-29)
++
++- Decision: owner `m07085`, reaffirmed by owner `m07911`, explicitly deferred floating-point source support, non-i32 integer-width source support, `extern "C"`, `unsafe`, bundled modules and their canonical language-side fixtures from M12. M12 remains inside the frozen source subset in `SCOPE.md` §3.
++- Rationale: `SCOPE.md` §3 freezes those constructs out; §12 had no M12 amendment. §9.2's full-milestone table cannot by itself expand the approved subset.
++- Consequence: deferred features must not be implemented or used as M12 acceptance criteria without a separate owner decision. No milestone number is assigned. Existing M12 backend/runtime implementation and evidence are preserved; all remaining in-scope acceptance and independent review requirements stand.
++- Evidence: `SCOPE.md` §12, `PROJECT_LEDGER.md` D12 and event log, owner messages `m07085` and `m07911`.
+diff --git a/runtime/CMakeLists.txt b/runtime/CMakeLists.txt
+index 20bb688..5e95d32 100644
+--- a/runtime/CMakeLists.txt
++++ b/runtime/CMakeLists.txt
+@@ -1,5 +1,6 @@
+ add_library(langc_runtime STATIC
+     src/runtime_anchor.cpp
++    src/runtime_abi.cpp
+     src/runtime_math.cpp
+ )
+ add_library(langc::runtime ALIAS langc_runtime)
+diff --git a/src/backend/machine_ir.cpp b/src/backend/machine_ir.cpp
+index c558321..a5db22d 100644
+--- a/src/backend/machine_ir.cpp
++++ b/src/backend/machine_ir.cpp
+@@ -40,11 +40,27 @@ constexpr Descriptor kDescriptors[] = {
+      false, "copy"},
+     {Opcode::Mov, "mov", 1, 1, R | I | M, 0, 0, false, false, false, false, false, false, 0, false,
+      "none"},
+-    {Opcode::Lea, "lea", 1, 1, F, 0, 0, false, false, false, false, false, false, 0, false, "lea"},
++    {Opcode::Lea, "lea", 1, 1, F | S, 0, 0, false, false, false, false, false, false, 0, false, "lea"},
+     {Opcode::Movzx, "movzx", 1, 1, R | M, 0, 0, false, true, false, false, false, false},
+     {Opcode::Movsx, "movsx", 1, 1, R | M, 0, 0, false, true, false, false, false, false},
+     {Opcode::Trunc, "trunc", 1, 1, R, 0, 0, false, false, false, false, false, false, 1, false,
+      "narrow_store"},
++    {Opcode::Fmov, "fmov", 1, 1, R, 0, 0, false, false, false, false, false, false},
++    {Opcode::Fconst, "fconst", 1, 1, I, 0, 0, false, false, false, false, false, false},
++    {Opcode::Fadd, "fadd", 1, 2, R | R2, 0, 0, false, false, false, false, false, false, 1, false},
++    {Opcode::Fsub, "fsub", 1, 2, R | R2, 0, 0, false, false, false, false, false, false, 1, false},
++    {Opcode::Fmul, "fmul", 1, 2, R | R2, 0, 0, false, false, false, false, false, false, 1, false},
++    {Opcode::Fdiv, "fdiv", 1, 2, R | R2, 0, 0, false, false, false, false, false, false, 1, false},
++    {Opcode::Fsqrt, "fsqrt", 1, 1, R, 0, 0, false, false, false, false, false, false, 1, false},
++    {Opcode::Fneg, "fneg", 1, 1, R, 0, 0, false, false, false, false, false, false, 1, false},
++    {Opcode::Fcmp, "fcmp", 0, 2, R | R2, 0, 0, false, false, false, false, true, false},
++    {Opcode::Cvtsi2ss, "cvtsi2ss", 1, 1, R, 0, 0, false, false, false, false, false, false},
++    {Opcode::Cvtsi2sd, "cvtsi2sd", 1, 1, R, 0, 0, false, false, false, false, false, false},
++    {Opcode::Cvttss2si, "cvttss2si", 1, 1, R, 0, 0, false, false, false, false, false, false},
++    {Opcode::Cvttsd2si, "cvttsd2si", 1, 1, R, 0, 0, false, false, false, false, false, false},
++    {Opcode::Cvtss2sd, "cvtss2sd", 1, 1, R, 0, 0, false, false, false, false, false, false, 1, false},
++    {Opcode::Cvtsd2ss, "cvtsd2ss", 1, 1, R, 0, 0, false, false, false, false, false, 1, false},
++    {Opcode::Fselect, "fselect", 1, 3, R | R2 | (R << 12U), 0, 0, false, false, false, false, false, false},
+     {Opcode::Load, "load", 1, 1, M, 0, 0, false, true, false, false, false, false},
+     {Opcode::Store, "store", 0, 2, R | M2, 0, 0, false, false, true, false, false, false},
+     {Opcode::FrameAddr, "frame_addr", 1, 1, F, 0, 0, false, false, false, false, false, false},
+@@ -74,6 +90,9 @@ constexpr Descriptor kDescriptors[] = {
+     {Opcode::FatStore, "fat_store", 0, 3, R | R2 | M4, 0, 0, false, false, true, false, false,
+      false},
+     {Opcode::FatCopy, "fat_copy", 2, 2, R | R2, 0, 0, false, false, false, false, false, false},
++    {Opcode::Param, "param", 1, 1, I, 0, 0, false, false, false, false, false, false},
++    {Opcode::Call, "call", 0, 1, R | S, 0, 0, true, true, true, false, true, false, 0, false,
++     "abi"},
+     {Opcode::Jmp, "jmp", 0, 1, BR, 0, 0, false, false, false, false, false, true},
+     {Opcode::Jcc, "jcc", 0, 1, BR, 0, 0, false, false, false, true, false, true},
+     {Opcode::Ret, "ret", 0, 1, R | I, 0, 0, false, false, false, false, false, true},
+@@ -227,7 +246,8 @@ void verify(const Function& function) {
+         require(vregs.emplace(reg.id, &reg).second, "machine duplicate virtual register");
+         require(reg.id < function.vregs.size(), "machine virtual register ID is not dense");
+         require(reg.width != Width::None, "machine virtual register has no width");
+-        require(reg.reg_class == RegClass::Gpr, "machine invalid register class");
++        require(reg.reg_class == RegClass::Gpr || reg.reg_class == RegClass::Xmm,
++                "machine invalid register class");
+         if (reg.bundle != 0)
+             require(reg.width == Width::B64, "machine fat reference component is not 64-bit");
+     }
+@@ -275,17 +295,25 @@ void verify(const Function& function) {
+             const Instruction& inst = block.instructions[position];
+             const Descriptor& desc = descriptor(inst.opcode);
+             require(inst.opcode < Opcode::Jmp, "machine control opcode must be a block terminator");
+-            require(inst.call_clobbers == 0, "machine calls are deferred to M12");
+-            require(inst.defs.size() == desc.defs,
++            require(inst.opcode == Opcode::Call || inst.call_clobbers == 0,
++                    "machine non-call instruction claims call clobbers");
++            const std::size_t expected_defs = inst.opcode == Opcode::Call && inst.call
++                                                  ? (inst.call->has_result ? 1U : 0U)
++                                                  : desc.defs;
++            require(inst.defs.size() == expected_defs,
+                     "machine wrong def count for " + std::string(desc.name));
+             require(desc.tied == 0 || (desc.tied <= desc.uses && inst.defs.size() == 1 &&
+                                        inst.operands.at(0).kind == Operand::Kind::VReg),
+                     "machine tied operand is not the first virtual-register use");
+             require(!desc.early_clobber || desc.tied != 0,
+                     "machine early clobber requires a tied operand");
+-            require(inst.operands.size() == desc.uses,
++            const std::size_t expected_uses = inst.opcode == Opcode::Call && inst.call
++                                                  ? 1U + inst.call->arguments.size()
++                                                  : desc.uses;
++            require(inst.operands.size() == expected_uses,
+                     "machine wrong use count for " + std::string(desc.name));
+-            for (std::size_t index = 0; index < inst.operands.size(); ++index) {
++            const std::size_t checked_uses = inst.opcode == Opcode::Call ? 1U : inst.operands.size();
++            for (std::size_t index = 0; index < checked_uses; ++index) {
+                 const Operand& operand = inst.operands[index];
+                 std::uint16_t form = 0;
+                 switch (operand.kind) {
+@@ -332,7 +360,11 @@ void verify(const Function& function) {
+                 inst.operands.at(0).kind == Operand::Kind::VReg) {
+                 operation_width = vregs.at(inst.operands.at(0).reg)->width;
+             }
+-            if (operation_width != Width::None) {
++            const bool scalar_conversion = inst.opcode == Opcode::Cvtsi2ss ||
++                                            inst.opcode == Opcode::Cvtsi2sd ||
++                                            inst.opcode == Opcode::Cvttss2si ||
++                                            inst.opcode == Opcode::Cvttsd2si;
++            if (operation_width != Width::None && !scalar_conversion) {
+                 for (const auto def : inst.defs) {
+                     require(vregs.at(def)->width == operation_width,
+                             "machine definition width disagrees with operation");
+@@ -364,10 +396,82 @@ void verify(const Function& function) {
+                 require(operation_width != Width::None, "machine store has no width");
+                 check_width(inst.operands.at(0), operation_width);
+                 check_width(inst.operands.at(1), operation_width);
++                require(vregs.at(inst.operands.at(0).reg)->reg_class == RegClass::Gpr ||
++                            vregs.at(inst.operands.at(0).reg)->reg_class == RegClass::Xmm,
++                        "machine store has an invalid source class");
++                require(vregs.at(inst.operands.at(1).base)->reg_class == RegClass::Gpr,
++                        "machine store address is not a GPR");
++                break;
++            }
++            case Opcode::Param: {
++                require(operation_width == Width::B8 || operation_width == Width::B32 ||
++                            operation_width == Width::B64,
++                        "machine parameter has an invalid width");
++                require(inst.bundle <= 1 && inst.operands.at(0).immediate >= 0 &&
++                            (inst.bundle == 1 || inst.operands.at(0).immediate < 8),
++                        "machine parameter has an invalid ABI location");
++                const auto reg_class = vregs.at(inst.defs.at(0))->reg_class;
++                require((inst.bundle == 0 && reg_class == RegClass::Xmm) ||
++                            (inst.bundle == 0 && reg_class == RegClass::Gpr) || inst.bundle == 1,
++                        "machine parameter has an invalid register class");
++                if (inst.bundle == 1) {
++                    require(inst.operands.at(0).immediate >= 0 &&
++                                inst.operands.at(0).immediate % 8 == 0,
++                            "machine stack parameter has an invalid offset");
++                }
++                break;
++            }
++            case Opcode::Call: {
++                require(inst.call.has_value(), "machine call has no descriptor");
++                const CallDesc& call = *inst.call;
++                require(!call.symbol.empty() || call.indirect, "machine call has no symbol");
++                require(call.arguments.size() + 1 == inst.operands.size(),
++                        "machine call descriptor argument count mismatch");
++                require((call.has_result && inst.defs.size() == 1) ||
++                            (!call.has_result && inst.defs.empty()),
++                        "machine call result descriptor mismatch");
++                require(!(call.has_sret && call.has_result),
++                    "Machine call has both result and sret forms");
++            if (call.has_sret)
++                require(!call.arguments.empty() && call.arguments.front().reg_class == RegClass::Gpr &&
++                            !call.arguments.front().on_stack && !call.arguments.front().omitted &&
++                            call.arguments.front().register_index == 0,
++                        "Machine call sret is not in RDI");
++            if (call.has_result) {
++                    require(vregs.at(inst.defs.at(0))->reg_class == call.result_class,
++                            "machine call result class mismatch");
++                }
++                for (std::size_t index = 0; index < call.arguments.size(); ++index) {
++                    const Operand& value = inst.operands.at(index + 1);
++                    const CallArgument& argument = call.arguments.at(index);
++                    if (argument.omitted) {
++                        continue;
++                    }
++                    require(value.kind == Operand::Kind::VReg,
++                            "machine call argument must be a virtual register");
++                    const VReg& source = *vregs.at(value.reg);
++                    require(source.reg_class == argument.reg_class,
++                            "machine call argument class mismatch");
++                    if (argument.fat_descriptor) {
++                        require(source.reg_class == RegClass::Gpr && source.width == Width::B64 &&
++                                    !argument.omitted,
++                                "machine fat argument is not a descriptor pointer");
++                    }
++                    require((argument.on_stack && argument.register_index == 0) ||
++                                (!argument.on_stack &&
++                                 ((argument.reg_class == RegClass::Gpr && argument.register_index < 6) ||
++                                  (argument.reg_class == RegClass::Xmm && argument.register_index < 8))),
++                            "machine call argument has an invalid ABI location");
++                    require(!argument.on_stack ||
++                                (argument.stack_offset >= 0 && argument.stack_offset % 8 == 0),
++                            "machine stack call argument has an invalid offset");
++                }
+                 break;
+             }
+             case Opcode::Setcc:
+                 require(operation_width == Width::B8, "machine condition result must be 8-bit");
++                require(vregs.at(inst.defs.at(0))->reg_class == RegClass::Gpr,
++                        "machine condition destination is not a GPR");
+                 break;
+             case Opcode::FatStore:
+                 require(inst.operands.at(0).kind == Operand::Kind::VReg &&
+@@ -390,8 +494,13 @@ void verify(const Function& function) {
+             case Opcode::Cmp:
+             case Opcode::Test:
+                 require(operation_width != Width::None, "machine arithmetic has no width");
+-                for (const auto& operand : inst.operands)
++                for (const auto& operand : inst.operands) {
+                     check_width(operand, operation_width);
++                    if (operand.kind == Operand::Kind::VReg) {
++                        require(vregs.at(operand.reg)->reg_class == RegClass::Gpr,
++                                "machine integer operand is not a GPR");
++                    }
++                }
+                 break;
+             case Opcode::Mul:
+             case Opcode::Idiv:
+@@ -425,6 +534,81 @@ void verify(const Function& function) {
+             }
+             case Opcode::Load:
+                 check_width(inst.operands.at(0), operation_width);
++                require(vregs.at(inst.defs.at(0))->reg_class == RegClass::Gpr ||
++                            vregs.at(inst.defs.at(0))->reg_class == RegClass::Xmm,
++                        "machine load has an invalid destination class");
++                break;
++            case Opcode::Fconst:
++                require(operation_width == Width::B32 || operation_width == Width::B64,
++                        "machine floating constant requires 32 or 64 bits");
++                require(vregs.at(inst.defs.at(0))->reg_class == RegClass::Xmm,
++                        "machine floating constant destination is not XMM");
++                require(inst.operands.at(0).kind == Operand::Kind::Immediate,
++                        "machine floating constant is not an immediate");
++                break;
++            case Opcode::Fmov:
++            case Opcode::Fadd:
++            case Opcode::Fsub:
++            case Opcode::Fmul:
++            case Opcode::Fdiv:
++            case Opcode::Fneg:
++            case Opcode::Fsqrt:
++            case Opcode::Fcmp:
++                require(operation_width == Width::B32 || operation_width == Width::B64,
++                        "machine floating operation requires 32 or 64 bits");
++                for (const auto& operand : inst.operands) {
++                    check_width(operand, operation_width);
++                    require(operand.kind == Operand::Kind::VReg &&
++                                vregs.at(operand.reg)->reg_class == RegClass::Xmm,
++                            "machine floating operand is not XMM");
++                }
++                if (!inst.defs.empty()) {
++                    require(vregs.at(inst.defs.at(0))->reg_class == RegClass::Xmm,
++                            "machine floating destination is not XMM");
++                }
++                break;
++            case Opcode::Cvtss2sd:
++            case Opcode::Cvtsd2ss:
++                require(vregs.at(inst.defs.at(0))->reg_class == RegClass::Xmm &&
++                            vregs.at(inst.operands.at(0).reg)->reg_class == RegClass::Xmm,
++                        "machine floating conversion has invalid classes");
++                check_width(inst.operands.at(0), inst.opcode == Opcode::Cvtss2sd
++                                                       ? Width::B32
++                                                       : Width::B64);
++                require(operation_width == (inst.opcode == Opcode::Cvtss2sd ? Width::B64
++                                                                          : Width::B32),
++                        "machine floating conversion destination has invalid width");
++                break;
++            case Opcode::Cvtsi2ss:
++            case Opcode::Cvtsi2sd:
++                require(vregs.at(inst.defs.at(0))->reg_class == RegClass::Xmm &&
++                            vregs.at(inst.operands.at(0).reg)->reg_class == RegClass::Gpr &&
++                            (vregs.at(inst.defs.at(0))->width == Width::B32 ||
++                             vregs.at(inst.defs.at(0))->width == Width::B64),
++                        "machine integer-to-float conversion has invalid classes");
++                check_width(inst.operands.at(0), inst.width);
++                break;
++            case Opcode::Cvttss2si:
++            case Opcode::Cvttsd2si:
++                require(vregs.at(inst.defs.at(0))->reg_class == RegClass::Gpr &&
++                            vregs.at(inst.operands.at(0).reg)->reg_class == RegClass::Xmm &&
++                            (vregs.at(inst.defs.at(0))->width == Width::B32 ||
++                             vregs.at(inst.defs.at(0))->width == Width::B64),
++                        "machine float-to-integer conversion has invalid classes");
++                check_width(inst.operands.at(0), inst.width);
++                break;
++            case Opcode::Fselect:
++                require(operation_width == Width::B32 || operation_width == Width::B64,
++                        "machine floating select requires 32 or 64 bits");
++                require(vregs.at(inst.defs.at(0))->reg_class == RegClass::Xmm,
++                        "machine floating select destination is not XMM");
++                require(vregs.at(inst.operands.at(0).reg)->reg_class == RegClass::Gpr,
++                        "machine floating select condition is not a GPR");
++                for (const auto& operand : {inst.operands.at(1), inst.operands.at(2)}) {
++                    check_width(operand, operation_width);
++                    require(vregs.at(operand.reg)->reg_class == RegClass::Xmm,
++                            "machine floating select value is not XMM");
++                }
+                 break;
+             case Opcode::FatLoad:
+                 require(inst.operands.at(0).kind == Operand::Kind::Memory &&
+@@ -433,6 +617,12 @@ void verify(const Function& function) {
+                 break;
+             case Opcode::FatMake:
+             case Opcode::FatCopy:
++                require(vregs.at(inst.defs.at(0))->reg_class == RegClass::Gpr &&
++                            vregs.at(inst.defs.at(1))->reg_class == RegClass::Gpr,
++                        "machine fat destination is not a GPR pair");
++                require(vregs.at(inst.operands.at(0).reg)->reg_class == RegClass::Gpr &&
++                            vregs.at(inst.operands.at(1).reg)->reg_class == RegClass::Gpr,
++                        "machine fat source is not a GPR pair");
+                 check_width(inst.operands.at(0), Width::B64);
+                 check_width(inst.operands.at(1), Width::B64);
+                 break;
+@@ -633,7 +823,9 @@ std::string text(const Program& program) {
+         out << "function " << function.name << " -> " << function.result_type << '\n';
+         for (const VReg& reg : function.vregs) {
+             out << "vreg " << reg.id << ' ' << widthName(reg.width) << ' '
+-                << (reg.reg_class == RegClass::Gpr ? "gpr" : "invalid");
++                << (reg.reg_class == RegClass::Gpr   ? "gpr"
++                    : reg.reg_class == RegClass::Xmm ? "xmm"
++                                                     : "invalid");
+             if (reg.bundle != 0)
+                 out << " bundle=" << reg.bundle;
+             out << '\n';
+@@ -660,6 +852,33 @@ std::string text(const Program& program) {
+                 if (inst.opcode == Opcode::FatMake || inst.opcode == Opcode::FatLoad ||
+                     inst.opcode == Opcode::FatStore || inst.opcode == Opcode::FatCopy)
+                     out << " bundle=" << inst.bundle;
++                if (inst.opcode == Opcode::Param) {
++                    const Operand& location = inst.operands.front();
++                    if (location.kind == Operand::Kind::VReg)
++                        out << " ABI:r" << std::to_string(location.reg);
++                    else
++                        out << " ABI:rbp+" << location.immediate;
++                }
++                if (inst.opcode == Opcode::Call && inst.call) {
++                    out << " ABI:" << (inst.call->private_linkage ? "private" : "C");
++                    if (inst.call->indirect)
++                        out << ":indirect";
++                    if (inst.call->has_sret)
++                        out << ":sret";
++                    for (std::size_t index = 0; index < inst.call->arguments.size(); ++index) {
++                        const CallArgument& location = inst.call->arguments[index];
++                        out << " a" << index << '=';
++                        if (location.omitted)
++                            out << "omitted";
++                        else if (location.on_stack)
++                            out << "stack" << location.stack_offset;
++                        else
++                            out << (location.reg_class == RegClass::Xmm ? "xmm" : "gpr")
++                                << location.register_index;
++                        if (location.fat_descriptor)
++                            out << "(fat*)";
++                    }
++                }
+                 out << '\n';
+             }
+             const Terminator& term = block.terminator;
+diff --git a/src/backend/x86_64.cpp b/src/backend/x86_64.cpp
+index 9cf99b5..a3d09af 100644
+--- a/src/backend/x86_64.cpp
++++ b/src/backend/x86_64.cpp
+@@ -1,6 +1,10 @@
+ #include "langc/backend/x86_64.h"
+ 
++#include "langc/ssa/provenance.h"
++
+ #include <algorithm>
++#include <cmath>
++#include <cstring>
+ #include <cstdint>
+ #include <map>
+ #include <set>
+@@ -41,8 +45,13 @@ std::uint32_t bytes(const Type& type) {
+     case Type::Kind::Unit:
+     case Type::Kind::Never:
+         return 0;
+-    default:
+-        throw Unsupported("aggregate lowering is deferred to M12");
++    default: {
++        const auto layout = typed_ssa::layoutOf(type);
++        if (layout.known && layout.size > 0 &&
++            layout.size <= static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max()))
++            return static_cast<std::uint32_t>(layout.size);
++        throw Unsupported("unknown aggregate layout");
++    }
+     }
+ }
+ 
+@@ -56,7 +65,22 @@ bool integer(const Type& type) {
+            type.kind == Type::Kind::Char;
+ }
+ bool supportedScalar(const Type& type) {
+-    return integer(type) || type.kind == Type::Kind::Pointer;
++    return integer(type) || type.kind == Type::Kind::Pointer || type.kind == Type::Kind::Function ||
++           type.kind == Type::Kind::F32 || type.kind == Type::Kind::F64;
++}
++bool floating(const Type& type) {
++    return type.kind == Type::Kind::F32 || type.kind == Type::Kind::F64;
++}
++std::uint64_t floatingBits(const double value, const bool single) {
++    if (single) {
++        const auto narrowed = static_cast<float>(value);
++        std::uint32_t bits = 0;
++        std::memcpy(&bits, &narrowed, sizeof(bits));
++        return bits;
++    }
++    std::uint64_t bits = 0;
++    std::memcpy(&bits, &value, sizeof(bits));
++    return bits;
+ }
+ Operand reg(std::uint32_t id) {
+     return Operand{Operand::Kind::VReg, id};
+@@ -98,6 +122,21 @@ Cond predicate(typed_ssa::Predicate value) {
+     }
+ }
+ 
++std::string hex(const std::string& value) {
++    constexpr char digits[] = "0123456789abcdef";
++    std::string result;
++    for (const char character : value) {
++        const auto byte = static_cast<unsigned char>(character);
++        result += digits[byte >> 4U];
++        result += digits[byte & 15U];
++    }
++    return result;
++}
++std::string mangle(const std::string& name) {
++    return "_L1M1_" + std::to_string(5) + "_" + hex("crate") + "F" +
++           std::to_string(name.size()) + "_" + hex(name);
++}
++
+ class Selector {
+   public:
+     explicit Selector(const typed_ssa::Program& source) : source_(source) {}
+@@ -114,6 +153,8 @@ class Selector {
+     std::unordered_map<std::uint32_t, std::uint32_t> bundles_;
+     std::unordered_map<std::uint32_t, std::uint32_t> carrier_bundle_;
+     std::unordered_map<std::uint32_t, std::uint32_t> value_bundle_;
++    std::unordered_map<std::uint32_t, std::uint32_t> fat_addresses_;
++    std::uint32_t sret_reg_ = typed_ssa::kNoValue;
+ 
+     std::uint32_t newReg(Function& out, RegClass reg_class, Width reg_width,
+                          std::uint32_t bundle = 0) {
+@@ -135,6 +176,44 @@ class Selector {
+     void copy(Function& out, std::uint32_t block, std::uint32_t dest, Operand value) {
+         emit(out, block, Instruction{Opcode::Copy, {dest}, {std::move(value)}});
+     }
++    std::uint32_t fatAddress(Function& out, std::uint32_t id) {
++        if (const auto found = fat_addresses_.find(id); found != fat_addresses_.end())
++            return found->second;
++        const auto home = static_cast<std::uint32_t>(out.frame.size());
++        out.frame.push_back(FrameObject{home, 16, 8});
++        const auto address = newReg(out, RegClass::Gpr, Width::B64);
++        emit(out, out.entry, Instruction{Opcode::FrameAddr, {address}, {frame(home)}});
++        fat_addresses_[id] = address;
++        return address;
++    }
++    Operand fatOperand(std::uint32_t id) {
++        if (const auto found = fat_addresses_.find(id); found != fat_addresses_.end())
++            return reg(found->second);
++        return reg(id);
++    }
++    void copyMemory(Function& out, std::uint32_t block, std::uint32_t destination,
++                    std::uint32_t source, std::uint32_t size, std::int32_t destination_offset = 0,
++                    std::int32_t source_offset = 0) {
++        for (std::uint32_t offset = 0; offset < size;) {
++            const Width access = size - offset >= 8   ? Width::B64
++                                 : size - offset >= 4 ? Width::B32
++                                 : size - offset >= 2 ? Width::B16
++                                                      : Width::B8;
++            const auto amount = access == Width::B64   ? 8U
++                                : access == Width::B32 ? 4U
++                                : access == Width::B16 ? 2U
++                                                     : 1U;
++            const auto scratch = newReg(out, RegClass::Gpr, access);
++            emit(out, block,
++                 Instruction{Opcode::Load, {scratch}, {mem(source, access, source_offset)}});
++            emit(out, block,
++                 Instruction{Opcode::Store, {}, {reg(scratch), mem(destination, access,
++                                                                   destination_offset)}});
++            offset += amount;
++            source_offset += static_cast<std::int32_t>(amount);
++            destination_offset += static_cast<std::int32_t>(amount);
++        }
++    }
+     void jump(Function& out, std::uint32_t block, std::uint32_t target) {
+         out.blocks.at(block).terminator = Terminator{Terminator::Kind::Jump, target};
+     }
+@@ -174,21 +253,99 @@ class Selector {
+         return id;
+     }
+ 
++    const typed_ssa::Function* functionNamed(const std::string& name) const {
++        for (const auto& function : source_.functions) {
++            if (function.name == name)
++                return &function;
++        }
++        for (const auto& function : source_.externals) {
++            if (function.name == name)
++                return &function;
++        }
++        return nullptr;
++    }
++    std::vector<CallArgument> argumentLocations(const typed_ssa::Function& callee,
++                                                bool sret = false, bool c_abi = false) const {
++        std::vector<CallArgument> locations;
++        std::size_t gp = 0;
++        std::size_t xmm = 0;
++        std::int32_t stack = 0;
++        if (sret) {
++            CallArgument location;
++            location.register_index = static_cast<std::uint8_t>(gp++);
++            locations.push_back(location);
++        }
++        for (const auto& parameter : callee.signature->parameters) {
++            CallArgument location;
++            if (c_abi && (parameter.kind == typed_ssa::Type::Kind::Unit ||
++                          parameter.kind == typed_ssa::Type::Kind::Never ||
++                          parameter.kind == typed_ssa::Type::Kind::Char ||
++                          parameter.kind == typed_ssa::Type::Kind::Function))
++                throw Unsupported("unsupported C ABI parameter type");
++            if (parameter.kind == typed_ssa::Type::Kind::Unit) {
++                location.omitted = true;
++                locations.push_back(location);
++                continue;
++            }
++            if ((parameter.kind == typed_ssa::Type::Kind::Aggregate ||
++                 parameter.kind == typed_ssa::Type::Kind::FatRef) &&
++                c_abi)
++                throw Unsupported("C aggregate/fat-reference parameters are not C ABI values");
++            if (parameter.kind == typed_ssa::Type::Kind::FatRef)
++                location.fat_descriptor = true;
++            if (floating(parameter)) {
++                if (xmm < 8) {
++                    location.reg_class = RegClass::Xmm;
++                    location.register_index = static_cast<std::uint8_t>(xmm++);
++                } else {
++                    location.reg_class = RegClass::Xmm;
++                    location.on_stack = true;
++                    location.stack_offset = stack;
++                    stack += 8;
++                }
++            } else if (parameter.kind == typed_ssa::Type::Kind::FatRef) {
++                if (gp < 6) {
++                    location.register_index = static_cast<std::uint8_t>(gp++);
++                } else {
++                    location.on_stack = true;
++                    location.stack_offset = stack;
++                    stack += 8;
++                }
++            } else if (gp < 6) {
++                location.register_index = static_cast<std::uint8_t>(gp++);
++            } else {
++                location.on_stack = true;
++                location.stack_offset = stack;
++                stack += 8;
++            }
++            locations.push_back(location);
++        }
++        return locations;
++    }
++
+     Function lower(const typed_ssa::Function& source) {
+         Function out;
+         bundles_.clear();
+         carrier_bundle_.clear();
+         value_bundle_.clear();
++        fat_addresses_.clear();
++        sret_reg_ = typed_ssa::kNoValue;
+         out.name = source.name;
+-        out.result_type = typed_ssa::typeName(*source.result);
+-        if (!source.parameters.empty())
+-            throw Unsupported("function parameters are deferred to M12");
++        out.result_type = source.result != nullptr &&
++                                 (source.result->kind == typed_ssa::Type::Kind::Aggregate ||
++                                  source.result->kind == typed_ssa::Type::Kind::FatRef)
++                             ? typed_ssa::typeName(*typed_ssa::pointer(source.result, true))
++                             : typed_ssa::typeName(*source.result);
+         for (std::size_t id = 0; id < source.values.size(); ++id) {
+             const auto& type = *source.values[id];
+-            if (type.kind != typed_ssa::Type::Kind::FatRef && !supportedScalar(type))
++            if (!supportedScalar(type) && type.kind != typed_ssa::Type::Kind::Aggregate &&
++                type.kind != typed_ssa::Type::Kind::FatRef)
+                 throw Unsupported("unsupported native value type");
+-            newReg(out, RegClass::Gpr,
+-                   type.kind == typed_ssa::Type::Kind::FatRef ? Width::B64 : width(type));
++            newReg(out, floating(type) ? RegClass::Xmm : RegClass::Gpr,
++                   type.kind == typed_ssa::Type::Kind::Aggregate ||
++                           type.kind == typed_ssa::Type::Kind::FatRef
++                       ? Width::B64
++                       : width(type));
+         }
+         out.blocks.resize(source.blocks.size());
+         std::vector<bool> initialized(out.blocks.size(), false);
+@@ -207,7 +364,8 @@ class Selector {
+                 if (inst.opcode != typed_ssa::Opcode::StackAddr)
+                     continue;
+                 const auto& type = *inst.type->pointee;
+-                if (type.kind != typed_ssa::Type::Kind::FatRef && !supportedScalar(type))
++                if (type.kind != typed_ssa::Type::Kind::FatRef && !supportedScalar(type) &&
++                    type.kind != typed_ssa::Type::Kind::Aggregate)
+                     throw Unsupported("aggregate stack slots are deferred to M12");
+                 const auto size = bytes(type);
+                 const auto id = static_cast<std::uint32_t>(out.frame.size());
+@@ -228,6 +386,7 @@ class Selector {
+                     out.frame.push_back(FrameObject{home, size, 8});
+                     const auto address = newReg(out, RegClass::Gpr, Width::B64);
+                     phi_addresses[phi.dest] = address;
++                    fat_addresses_[phi.dest] = address;
+                     emit(out, out.entry, Instruction{Opcode::FrameAddr, {address}, {frame(home)}});
+                     const Operand memory{Operand::Kind::Memory,       0, 0, address, 0, 0,
+                                          out.vregs.at(phi.dest).width};
+@@ -266,13 +425,57 @@ class Selector {
+                 }
+             }
+         }
++        std::vector<Instruction> incoming_instructions;
++        const bool returns_aggregate =
++            source.result != nullptr && source.result->kind == typed_ssa::Type::Kind::Aggregate;
++        const bool returns_fat =
++            source.result != nullptr && source.result->kind == typed_ssa::Type::Kind::FatRef;
++        const auto locations = argumentLocations(source, returns_aggregate || returns_fat);
++        const std::size_t parameter_offset = returns_aggregate || returns_fat ? 1U : 0U;
++        if (returns_aggregate || returns_fat) {
++            sret_reg_ = newReg(out, RegClass::Gpr, Width::B64);
++            incoming_instructions.push_back(
++                Instruction{Opcode::Param, {sret_reg_}, {imm(0)}, Cond::O, 0, "", Width::B64});
++        }
++        for (std::size_t index = 0; index < source.parameters.size(); ++index) {
++            const auto& parameter = source.parameters[index];
++            const auto source_index = parameter.source_index + parameter_offset;
++            const auto& location = locations.at(source_index);
++            if (location.omitted)
++                continue;
++            const auto& parameter_type = source.signature->parameters.at(index);
++            const auto reg_width = parameter_type.kind == typed_ssa::Type::Kind::Aggregate
++                                       ? Width::B64
++                                       : width(parameter_type);
++            Instruction instruction{Opcode::Param,
++                                   {parameter.value},
++                                   {imm(location.on_stack ? location.stack_offset
++                                                         : location.register_index)},
++                                   Cond::O,
++                                   location.on_stack ? 1U : 0U,
++                                   "",
++                                   reg_width};
++            incoming_instructions.push_back(std::move(instruction));
++        }
++        out.blocks.at(out.entry).instructions.insert(out.blocks.at(out.entry).instructions.begin(),
++                                                      incoming_instructions.begin(), incoming_instructions.end());
++        for (const auto& parameter : source.parameters) {
++            const auto& type = source.signature->parameters.at(parameter.source_index);
++            if (type.kind != typed_ssa::Type::Kind::FatRef)
++                continue;
++            const auto data = newReg(out, RegClass::Gpr, Width::B64);
++            const auto length = newReg(out, RegClass::Gpr, Width::B64);
++            const auto bundle = makeBundle(out, data, length);
++            value_bundle_[parameter.value] = bundle;
++            emit(out, out.entry,
++                 Instruction{Opcode::FatLoad, {data, length}, {mem(parameter.value, Width::B64)},
++                             Cond::O, bundle});
++        }
+         for (const auto& block : source.blocks)
+             lowerBlock(source, out, block, allocations);
+         for (auto& block : out.blocks) {
+             block.predecessors.clear();
+             block.successors.clear();
+-        }
+-        for (auto& block : out.blocks) {
+             const auto& term = block.terminator;
+             if (term.kind == Terminator::Kind::Jump)
+                 block.successors.push_back(term.target);
+@@ -280,6 +483,8 @@ class Selector {
+                 block.successors.push_back(term.true_target);
+                 block.successors.push_back(term.false_target);
+             }
++        }
++        for (auto& block : out.blocks) {
+             for (const auto target : block.successors)
+                 out.blocks.at(target).predecessors.push_back(block.id);
+         }
+@@ -341,10 +546,194 @@ class Selector {
+                 }
+             }
+         }
+-        verify(out);
++        try {
++            verify(out);
++        } catch (const std::runtime_error& error) {
++            fail(std::string("selected machine verification failed: ") + error.what() + "\n" +
++                 machine::text(Program{{out}}));
++        }
+         return out;
+     }
+ 
++    std::uint32_t floatConstant(Function& out, std::uint32_t block, const Type& type,
++                                const double value) {
++        const auto result = newReg(out, RegClass::Xmm, width(type));
++        emit(out, block,
++             Instruction{Opcode::Fconst,
++                         {result},
++                         {imm(static_cast<std::int64_t>(floatingBits(value,
++                                                                   type.kind == Type::Kind::F32)))}});
++        return result;
++    }
++    void floatCompare(Function& out, std::uint32_t block, std::uint32_t result,
++                      typed_ssa::Predicate comparison, std::uint32_t lhs, std::uint32_t rhs) {
++        const auto operation_width = out.vregs.at(lhs).width;
++        emit(out, block,
++             Instruction{Opcode::Fcmp, {}, {reg(lhs), reg(rhs)}, Cond::O, 0, "", operation_width});
++        Cond first = Cond::Np;
++        Cond second = Cond::O;
++        Opcode combine = Opcode::And;
++        switch (comparison) {
++        case typed_ssa::Predicate::Oeq:
++            first = Cond::E;
++            second = Cond::Np;
++            break;
++        case typed_ssa::Predicate::Une:
++            first = Cond::Ne;
++            second = Cond::P;
++            combine = Opcode::Or;
++            break;
++        case typed_ssa::Predicate::Olt:
++            first = Cond::B;
++            second = Cond::Np;
++            break;
++        case typed_ssa::Predicate::Ole:
++            first = Cond::B;
++            second = Cond::E;
++            combine = Opcode::Or;
++            break;
++        case typed_ssa::Predicate::Ogt:
++            first = Cond::A;
++            break;
++        case typed_ssa::Predicate::Oge:
++            first = Cond::Ae;
++            break;
++        case typed_ssa::Predicate::Ord:
++            first = Cond::Np;
++            break;
++        case typed_ssa::Predicate::Uno:
++            first = Cond::P;
++            break;
++        default:
++            fail("invalid floating comparison predicate");
++        }
++        if (second == Cond::O) {
++            emit(out, block, Instruction{Opcode::Setcc, {result}, {}, first});
++            return;
++        }
++        const auto left = newReg(out, RegClass::Gpr, Width::B8);
++        const auto right = newReg(out, RegClass::Gpr, Width::B8);
++        emit(out, block, Instruction{Opcode::Setcc, {left}, {}, first});
++        emit(out, block, Instruction{Opcode::Setcc, {right}, {}, second});
++        std::uint32_t combined = 0;
++        if (comparison == typed_ssa::Predicate::Ole) {
++            combined = newReg(out, RegClass::Gpr, Width::B8);
++            emit(out, block, Instruction{combine, {combined}, {reg(left), reg(right)}});
++            const auto ordered = newReg(out, RegClass::Gpr, Width::B8);
++            emit(out, block, Instruction{Opcode::Setcc, {ordered}, {}, Cond::Np});
++            emit(out, block, Instruction{Opcode::And, {result}, {reg(combined), reg(ordered)}});
++        } else {
++            emit(out, block, Instruction{combine, {result}, {reg(left), reg(right)}});
++        }
++    }
++    void floatToInteger(const typed_ssa::Function& source, Function& out, std::uint32_t block,
++                        const typed_ssa::Instruction& inst) {
++        const auto& source_type = *source.values.at(inst.operands.at(0));
++        const auto& result_type = *source.values.at(inst.results.at(0));
++        const auto source_width = width(source_type);
++        const bool unsigned_conversion = inst.opcode == typed_ssa::Opcode::FptouiChecked ||
++                                         result_type.kind == typed_ssa::Type::Kind::U32 ||
++                                         result_type.kind == typed_ssa::Type::Kind::U64 ||
++                                         result_type.kind == typed_ssa::Type::Kind::Usize ||
++                                         result_type.kind == typed_ssa::Type::Kind::U8;
++        const auto bits = result_type.kind == typed_ssa::Type::Kind::U64 ||
++                                  result_type.kind == typed_ssa::Type::Kind::Usize
++                              ? 64U
++                              : result_type.kind == typed_ssa::Type::Kind::I32 ||
++                                        result_type.kind == typed_ssa::Type::Kind::U32
++                                    ? 32U
++                                    : 8U;
++        const auto conversion_width = bits == 64 ? Width::B64 : Width::B32;
++        const auto converted = newReg(out, RegClass::Gpr, conversion_width);
++        if (bits == 64 && unsigned_conversion) {
++            const auto half = floatConstant(out, block, source_type, 9223372036854775808.0);
++            const auto low = newReg(out, RegClass::Gpr, Width::B8);
++            floatCompare(out, block, low, typed_ssa::Predicate::Olt, inst.operands.at(0), half);
++            const auto adjusted = newReg(out, RegClass::Xmm, source_width);
++            const auto high = newReg(out, RegClass::Gpr, Width::B64);
++            emit(out, block,
++                 Instruction{Opcode::Fsub, {adjusted}, {reg(inst.operands.at(0)), reg(half)}});
++            emit(out, block, Instruction{source_type.kind == typed_ssa::Type::Kind::F32
++                                             ? Opcode::Cvttss2si
++                                             : Opcode::Cvttsd2si,
++                                         {converted},
++                                         {reg(adjusted)},
++                                         Cond::O,
++                                         0,
++                                         "",
++                                         source_width});
++            copy(out, block, high, reg(converted));
++            emit(out, block, Instruction{Opcode::Xor, {high}, {reg(high), imm(1LL << 63)}});
++            emit(out, block,
++                 Instruction{Opcode::Cmov, {converted}, {reg(converted), reg(high)}, Cond::Ne});
++        } else {
++            emit(out, block, Instruction{source_type.kind == typed_ssa::Type::Kind::F32
++                                             ? Opcode::Cvttss2si
++                                             : Opcode::Cvttsd2si,
++                                         {converted},
++                                         {reg(inst.operands.at(0))},
++                                         Cond::O,
++                                         0,
++                                         "",
++                                         source_width});
++        }
++        if (out.vregs.at(inst.results.at(0)).width == conversion_width) {
++            copy(out, block, inst.results.at(0), reg(converted));
++        } else {
++            emit(out, block,
++                 Instruction{Opcode::Trunc, {inst.results.at(0)}, {reg(converted)}});
++        }
++        const double lower = unsigned_conversion ? -1.0
++                                                 : -std::ldexp(1.0, static_cast<int>(bits - 1U));
++        const double upper = std::ldexp(1.0, static_cast<int>(bits));
++        const auto lower_value = floatConstant(out, block, source_type, lower);
++        const auto upper_value = floatConstant(out, block, source_type, upper);
++        const auto lower_ok = newReg(out, RegClass::Gpr, Width::B8);
++        const auto upper_ok = newReg(out, RegClass::Gpr, Width::B8);
++        const auto ordered = newReg(out, RegClass::Gpr, Width::B8);
++        const auto ranged = newReg(out, RegClass::Gpr, Width::B8);
++        floatCompare(out, block, lower_ok,
++                     unsigned_conversion ? typed_ssa::Predicate::Ogt : typed_ssa::Predicate::Oge,
++                     inst.operands.at(0), lower_value);
++        floatCompare(out, block, upper_ok, typed_ssa::Predicate::Olt, inst.operands.at(0),
++                     upper_value);
++        floatCompare(out, block, ordered, typed_ssa::Predicate::Ord, inst.operands.at(0),
++                     inst.operands.at(0));
++        emit(out, block, Instruction{Opcode::And, {ranged}, {reg(lower_ok), reg(upper_ok)}});
++        emit(out, block,
++             Instruction{Opcode::And, {inst.results.at(1)}, {reg(ranged), reg(ordered)}});
++    }
++    void integerToFloat(const typed_ssa::Function& source, Function& out, std::uint32_t block,
++                        const typed_ssa::Instruction& inst) {
++        const auto& source_type = *source.values.at(inst.operands.at(0));
++        const auto& result_type = *source.values.at(inst.results.at(0));
++        const auto converted = newReg(out, RegClass::Xmm, width(result_type));
++        emit(out, block, Instruction{result_type.kind == typed_ssa::Type::Kind::F32
++                                         ? Opcode::Cvtsi2ss
++                                         : Opcode::Cvtsi2sd,
++                                     {converted},
++                                     {reg(inst.operands.at(0))},
++                                     Cond::O,
++                                     0,
++                                     "",
++                                     out.vregs.at(inst.operands.at(0)).width});
++        if (inst.opcode != typed_ssa::Opcode::Uitofp ||
++            (source_type.kind != typed_ssa::Type::Kind::U64 &&
++             source_type.kind != typed_ssa::Type::Kind::Usize)) {
++            copy(out, block, inst.results.at(0), reg(converted));
++            return;
++        }
++        const auto high = newReg(out, RegClass::Gpr, Width::B8);
++        emit(out, block, Instruction{Opcode::Test, {},
++                                     {reg(inst.operands.at(0)), imm(1LL << 63)}});
++        emit(out, block, Instruction{Opcode::Setcc, {high}, {}, Cond::Ne});
++        const auto correction = floatConstant(out, block, result_type, 18446744073709551616.0);
++        const auto adjusted = newReg(out, RegClass::Xmm, width(result_type));
++        emit(out, block, Instruction{Opcode::Fadd, {adjusted}, {reg(converted), reg(correction)}});
++        emit(out, block, Instruction{Opcode::Fselect, {inst.results.at(0)},
++                                     {reg(high), reg(adjusted), reg(converted)}});
++    }
++
+     void lowerBlock(const typed_ssa::Function& source, Function& out, const typed_ssa::Block& block,
+                     const std::unordered_map<std::uint32_t, std::uint32_t>& allocations) {
+         for (const auto& inst : block.instructions) {
+@@ -353,6 +742,67 @@ class Selector {
+                 op == typed_ssa::Opcode::Charconst || op == typed_ssa::Opcode::Nullconst) {
+                 copy(out, block.id, inst.results.at(0),
+                      imm(static_cast<std::int64_t>(inst.immediate)));
++            } else if (op == typed_ssa::Opcode::Fconst) {
++                emit(out, block.id,
++                     Instruction{Opcode::Fconst,
++                                 {inst.results.at(0)},
++                                 {imm(static_cast<std::int64_t>(inst.immediate))}});
++            } else if (op == typed_ssa::Opcode::FnAddr) {
++                const auto* callee = functionNamed(inst.callee);
++                if (callee == nullptr)
++                    fail("native fn.addr has no target");
++                const bool private_linkage =
++                    std::any_of(source_.functions.begin(), source_.functions.end(),
++                                [&](const typed_ssa::Function& function) {
++                                    return function.name == inst.callee;
++                                });
++                emit(out, block.id,
++                     Instruction{Opcode::Lea,
++                                 {inst.results.at(0)},
++                                 {Operand{Operand::Kind::Symbol,
++                                          0,
++                                          0,
++                                          0,
++                                          0,
++                                          0,
++                                          Width::B64,
++                                          private_linkage ? mangle(inst.callee)
++                                                          : inst.callee + "@PLT"}}});
++            } else if (op == typed_ssa::Opcode::Fadd || op == typed_ssa::Opcode::Fsub ||
++                       op == typed_ssa::Opcode::Fmul || op == typed_ssa::Opcode::Fdiv ||
++                       op == typed_ssa::Opcode::Fneg || op == typed_ssa::Opcode::Fcmp) {
++                if (op == typed_ssa::Opcode::Fcmp) {
++                    floatCompare(out, block.id, inst.results.at(0), inst.predicate,
++                                 inst.operands.at(0), inst.operands.at(1));
++                } else {
++                    const Opcode machine_op = op == typed_ssa::Opcode::Fadd    ? Opcode::Fadd
++                                              : op == typed_ssa::Opcode::Fsub   ? Opcode::Fsub
++                                              : op == typed_ssa::Opcode::Fmul   ? Opcode::Fmul
++                                              : op == typed_ssa::Opcode::Fdiv   ? Opcode::Fdiv
++                                                                               : Opcode::Fneg;
++                    emit(out, block.id,
++                         Instruction{machine_op,
++                                     {inst.results.at(0)},
++                                     op == typed_ssa::Opcode::Fneg
++                                         ? std::vector<Operand>{reg(inst.operands.at(0))}
++                                         : std::vector<Operand>{reg(inst.operands.at(0)),
++                                                                reg(inst.operands.at(1))}});
++                }
++            } else if (op == typed_ssa::Opcode::Sitofp || op == typed_ssa::Opcode::Uitofp) {
++                integerToFloat(source, out, block.id, inst);
++            } else if (op == typed_ssa::Opcode::Fpext || op == typed_ssa::Opcode::Fptrunc) {
++                emit(out, block.id,
++                     Instruction{op == typed_ssa::Opcode::Fpext ? Opcode::Cvtss2sd
++                                                               : Opcode::Cvtsd2ss,
++                                 {inst.results.at(0)},
++                                 {reg(inst.operands.at(0))},
++                                 Cond::O,
++                                 0,
++                                 "",
++                                 width(*inst.type)});
++            } else if (op == typed_ssa::Opcode::FptosiChecked ||
++                       op == typed_ssa::Opcode::FptouiChecked) {
++                floatToInteger(source, out, block.id, inst);
+             } else if (op == typed_ssa::Opcode::IaddChecked ||
+                        op == typed_ssa::Opcode::IsubChecked ||
+                        op == typed_ssa::Opcode::ImulChecked ||
+@@ -500,6 +950,14 @@ class Selector {
+                                  {inst.results.at(0)},
+                                  {reg(inst.operands.at(0)), reg(inst.operands.at(1))}});
+             } else if (op == typed_ssa::Opcode::Select) {
++                if (floating(*inst.type)) {
++                    emit(out, block.id,
++                         Instruction{Opcode::Fselect,
++                                     {inst.results.at(0)},
++                                     {reg(inst.operands.at(0)), reg(inst.operands.at(1)),
++                                      reg(inst.operands.at(2))}});
++                    continue;
++                }
+                 const auto scratch = newReg(out, RegClass::Gpr, width(*inst.type));
+                 emit(out, block.id,
+                      Instruction{Opcode::Cmp,
+@@ -531,12 +989,48 @@ class Selector {
+                          Opcode::Store,
+                          {},
+                          {reg(inst.operands.at(1)), mem(inst.operands.at(0), width(*inst.type))}});
++            } else if (op == typed_ssa::Opcode::AggregateMake) {
++                const bool aggregate_return = source.result != nullptr &&
++                                              source.result->kind == typed_ssa::Type::Kind::Aggregate;
++                const Type& aggregate = *source.values.at(inst.operands.at(0))->pointee;
++                const auto layout = typed_ssa::layoutOf(aggregate);
++                if (!layout.known)
++                    fail("native aggregate construction has unknown layout");
++                for (std::size_t index = 0; index < aggregate.fields.size(); ++index) {
++                    const Type& field = aggregate.fields[index];
++                    if (field.kind == typed_ssa::Type::Kind::Unit)
++                        continue;
++                    const auto offset = static_cast<std::int32_t>(layout.field_offsets.at(index));
++                    const auto argument = inst.operands.at(index + 1);
++                    if (field.kind == typed_ssa::Type::Kind::Aggregate) {
++                        copyMemory(out, block.id, inst.operands.at(0), argument, bytes(field), offset);
++                    } else if (field.kind == typed_ssa::Type::Kind::FatRef) {
++                        throw Unsupported("fat-reference aggregate fields are not lowered");
++                    } else {
++                        emit(out, block.id,
++                             Instruction{Opcode::Store, {},
++                                         {valueReg(source, out, argument),
++                                          mem(inst.operands.at(0), width(field), offset)}});
++                    }
++                }
++                if (aggregate_return)
++                    copyMemory(out, block.id, sret_reg_, inst.operands.at(0),
++                               bytes(aggregate));
++            } else if (op == typed_ssa::Opcode::AggregateCopy ||
++                       op == typed_ssa::Opcode::AggregateMove) {
++                copyMemory(out, block.id, inst.operands.at(0), inst.operands.at(1),
++                           bytes(*source.values.at(inst.operands.at(0))->pointee));
+             } else if (op == typed_ssa::Opcode::Sext || op == typed_ssa::Opcode::Zext ||
+                        op == typed_ssa::Opcode::Trunc) {
+-                emit(out, block.id,
+-                     Instruction{op == typed_ssa::Opcode::Sext ? Opcode::Movsx : Opcode::Movzx,
+-                                 {inst.results.at(0)},
+-                                 {reg(inst.operands.at(0))}});
++                if (op == typed_ssa::Opcode::Trunc) {
++                    emit(out, block.id,
++                         Instruction{Opcode::Trunc, {inst.results.at(0)}, {reg(inst.operands.at(0))}});
++                } else {
++                    emit(out, block.id,
++                         Instruction{op == typed_ssa::Opcode::Sext ? Opcode::Movsx : Opcode::Movzx,
++                                     {inst.results.at(0)},
++                                     {reg(inst.operands.at(0))}});
++                }
+             } else if (op == typed_ssa::Opcode::CharToInt || op == typed_ssa::Opcode::RefToRaw ||
+                        op == typed_ssa::Opcode::PtrQualify) {
+                 copy(out, block.id, inst.results.at(0), reg(inst.operands.at(0)));
+@@ -546,22 +1040,39 @@ class Selector {
+                 const auto bundle = makeBundle(out, data, length);
+                 carrier_bundle_[inst.carrier] = bundle;
+                 value_bundle_[inst.results.at(0)] = bundle;
++                const auto address = fatAddress(out, inst.results.at(0));
+                 emit(out, block.id,
+                      Instruction{Opcode::FatMake,
+                                  {data, length},
+                                  {reg(inst.operands.at(0)), reg(inst.operands.at(1))},
+                                  Cond::O,
+                                  bundle});
++                emit(out, block.id,
++                     Instruction{Opcode::FatStore,
++                                 {},
++                                 {reg(data), reg(length), mem(address, Width::B64)},
++                                 Cond::O,
++                                 bundle});
++                if (source.result != nullptr &&
++                    source.result->kind == typed_ssa::Type::Kind::FatRef)
++                    copyMemory(out, block.id, sret_reg_, address, 16);
+             } else if (op == typed_ssa::Opcode::FatrefLoad) {
+                 const auto bundle = carrierBundle(source, out, inst.carrier, true);
+                 value_bundle_[inst.results.at(0)] = bundle;
+                 const auto& value = out.bundles.at(bundle);
++                const auto address = fatAddress(out, inst.results.at(0));
+                 emit(out, block.id,
+                      Instruction{Opcode::FatLoad,
+                                  {value.data, value.length},
+                                  {mem(inst.operands.at(0), Width::B64)},
+                                  Cond::O,
+                                  bundle});
++                emit(out, block.id,
++                     Instruction{Opcode::FatStore,
++                                 {},
++                                 {reg(value.data), reg(value.length), mem(address, Width::B64)},
++                                 Cond::O,
++                                 bundle});
+             } else if (op == typed_ssa::Opcode::FatrefStore) {
+                 const auto carrier =
+                     inst.source_carrier != typed_ssa::kNoValue ? inst.source_carrier : inst.carrier;
+@@ -582,6 +1093,65 @@ class Selector {
+                 const auto& value = out.bundles.at(found->second);
+                 copy(out, block.id, inst.results.at(0),
+                      reg(op == typed_ssa::Opcode::FatrefData ? value.data : value.length));
++            } else if (op == typed_ssa::Opcode::CallDirect ||
++                       op == typed_ssa::Opcode::CallIndirect) {
++                if (inst.environment != typed_ssa::kNoValue)
++                    throw Unsupported("closure call environments are deferred within M12");
++                const typed_ssa::Function* callee = nullptr;
++                typed_ssa::Function indirect_callee;
++                const bool indirect = op == typed_ssa::Opcode::CallIndirect;
++                if (indirect) {
++                    indirect_callee.signature = source.values.at(inst.operands.at(0))->kind ==
++                                                        typed_ssa::Type::Kind::Function
++                                                    ? source.values.at(inst.operands.at(0))
++                                                    : source.values.at(inst.operands.at(0))->pointee;
++                    callee = &indirect_callee;
++                } else {
++                    callee = functionNamed(inst.callee);
++                }
++                if (callee == nullptr || callee->signature == nullptr)
++                    fail("native call has no function signature");
++                CallDesc call;
++                call.symbol = indirect ? "" : callee->name;
++                call.indirect = indirect;
++                call.private_linkage = !indirect &&
++                                       std::any_of(source_.functions.begin(), source_.functions.end(),
++                                                   [&](const typed_ssa::Function& function) {
++                                                       return function.name == callee->name;
++                                                   });
++                const bool has_sret = inst.sret != typed_ssa::kNoValue;
++                if (!has_sret && (inst.type->kind == typed_ssa::Type::Kind::Aggregate ||
++                                  inst.type->kind == typed_ssa::Type::Kind::FatRef))
++                    fail("native aggregate/fat-reference call requires sret");
++                call.arguments = argumentLocations(*callee, has_sret, !call.private_linkage);
++                call.has_result = !inst.results.empty();
++                call.has_sret = has_sret;
++                if (call.has_result) {
++                    call.result_class =
++                        floating(*source.values.at(inst.results.at(0))) ? RegClass::Xmm : RegClass::Gpr;
++                }
++                std::vector<Operand> operands;
++                if (indirect)
++                    operands.push_back(reg(inst.operands.at(0)));
++                else
++                    operands.push_back(
++                        Operand{Operand::Kind::Symbol, 0, 0, 0, 0, 0, Width::None, call.symbol});
++                if (has_sret)
++                    operands.push_back(reg(inst.sret));
++                for (std::size_t index = indirect ? 1U : 0U; index < inst.operands.size(); ++index) {
++                    const auto argument_type = source.values.at(inst.operands.at(index))->kind;
++                    operands.push_back(argument_type == typed_ssa::Type::Kind::FatRef
++                                           ? fatOperand(inst.operands.at(index))
++                                           : reg(inst.operands.at(index)));
++                }
++                const auto result_width = call.has_result
++                                              ? out.vregs.at(inst.results.at(0)).width
++                                              : Width::None;
++                Instruction instruction{Opcode::Call, inst.results, std::move(operands),
++                                        Cond::O, 0, inst.source_location, result_width};
++                instruction.call = std::move(call);
++                instruction.call_clobbers = 0xFFFFU;
++                emit(out, block.id, std::move(instruction));
+             } else if (op == typed_ssa::Opcode::LifetimeStart ||
+                        op == typed_ssa::Opcode::LifetimeEnd || op == typed_ssa::Opcode::DbgValue ||
+                        op == typed_ssa::Opcode::DbgDeclare) {
+@@ -600,11 +1170,80 @@ class Selector {
+             branch(out, block.id, reg(term.condition), Cond::Ne, term.true_target,
+                    term.false_target);
+             break;
+-        case typed_ssa::TerminatorKind::Ret:
++        case typed_ssa::TerminatorKind::Ret: {
++            const bool aggregate_return = source.result != nullptr &&
++                                          source.result->kind == typed_ssa::Type::Kind::Aggregate;
++            const bool fat_return =
++                source.result != nullptr && source.result->kind == typed_ssa::Type::Kind::FatRef;
++            if (fat_return) {
++                if (term.value != typed_ssa::kNoValue)
++                    copyMemory(out, block.id, sret_reg_,
++                               fat_addresses_.count(term.value)
++                                   ? fat_addresses_.at(term.value)
++                                   : term.value,
++                               16);
++            }
++            if (aggregate_return || fat_return) {
++                const auto result = newReg(out, RegClass::Gpr, Width::B64);
++                copy(out, block.id, result, reg(sret_reg_));
++                out.blocks.at(block.id).terminator =
++                    Terminator{Terminator::Kind::Return, 0, 0, 0, reg(result)};
++                break;
++            }
+             out.blocks.at(block.id).terminator = Terminator{
+                 Terminator::Kind::Return, 0, 0, 0,
+-                term.value == typed_ssa::kNoValue ? imm(0) : valueReg(source, out, term.value)};
++                aggregate_return || term.value == typed_ssa::kNoValue
++                    ? imm(0)
++                    : valueReg(source, out, term.value)};
++            break;
++        }
++        case typed_ssa::TerminatorKind::CallNoreturnDirect:
++        case typed_ssa::TerminatorKind::CallNoreturnIndirect: {
++            const bool indirect =
++                term.kind == typed_ssa::TerminatorKind::CallNoreturnIndirect;
++            const typed_ssa::Function* callee =
++                indirect ? nullptr : functionNamed(term.callee_name);
++            typed_ssa::Function indirect_callee;
++            if (indirect) {
++                indirect_callee.signature =
++                    source.values.at(term.callee)->kind == typed_ssa::Type::Kind::Function
++                        ? source.values.at(term.callee)
++                        : source.values.at(term.callee)->pointee;
++                callee = &indirect_callee;
++            }
++            if (callee == nullptr || callee->signature == nullptr)
++                fail("native noreturn call has no function signature");
++            const auto locations = argumentLocations(*callee, false, !indirect && !std::any_of(
++                source_.functions.begin(), source_.functions.end(),
++                [&](const typed_ssa::Function& function) {
++                    return function.name == term.callee_name;
++                }));
++            std::vector<Operand> operands;
++            operands.push_back(indirect ? reg(term.callee)
++                                        : Operand{Operand::Kind::Symbol, 0, 0, 0, 0, 0,
++                                                  Width::None, term.callee_name});
++            for (std::size_t index = 0; index < term.arguments.size(); ++index) {
++                const auto argument = term.arguments.at(index);
++                operands.push_back(source.values.at(argument)->kind ==
++                                           typed_ssa::Type::Kind::FatRef
++                                       ? fatOperand(argument)
++                                       : reg(argument));
++            }
++            Instruction instruction{Opcode::Call, {}, std::move(operands), Cond::O, 0,
++                                    term.source_location, Width::None};
++            instruction.call = CallDesc{term.callee_name, locations,
++                                        RegClass::Gpr, false, false,
++                                        !indirect && !std::any_of(
++                                            source_.functions.begin(), source_.functions.end(),
++                                            [&](const typed_ssa::Function& function) {
++                                                return function.name == term.callee_name;
++                                            }),
++                                        indirect};
++            instruction.call_clobbers = 0xFFFFU;
++            emit(out, block.id, std::move(instruction));
++            out.blocks.at(block.id).terminator = Terminator{Terminator::Kind::Trap};
+             break;
++        }
+         case typed_ssa::TerminatorKind::Trap:
+             out.blocks.at(block.id).terminator = Terminator{Terminator::Kind::Trap};
+             break;
+@@ -699,20 +1338,6 @@ class Selector {
+     }
+ };
+ 
+-std::string hex(const std::string& value) {
+-    constexpr char digits[] = "0123456789abcdef";
+-    std::string result;
+-    for (const char character : value) {
+-        const auto byte = static_cast<unsigned char>(character);
+-        result += digits[byte >> 4U];
+-        result += digits[byte & 15U];
+-    }
+-    return result;
+-}
+-std::string mangle(const std::string& name) {
+-    return "_L1M1_" + std::to_string(5) + "_" + hex("crate") + "F" + std::to_string(name.size()) +
+-           "_" + hex(name);
+-}
+ const char* r32(Width width, unsigned index) {
+     if (width == Width::B64)
+         return index == 0 ? "rax" : index == 1 ? "rcx" : index == 2 ? "rdx" : "r10";
+@@ -748,7 +1373,9 @@ Program lowerPseudos(const Program& program) {
+                      inst.operands.at(0).kind == Operand::Kind::FrameAddress)) {
+                     inst.opcode = Opcode::Lea;
+                 } else if (inst.opcode == Opcode::Copy) {
+-                    inst.opcode = Opcode::Mov;
++                    inst.opcode = function.vregs.at(inst.defs.at(0)).reg_class == RegClass::Xmm
++                                      ? Opcode::Fmov
++                                      : Opcode::Mov;
+                 }
+             }
+         }
+@@ -773,7 +1400,12 @@ class Emitter {
+   public:
+     std::string run(const Program& program, bool hosted) {
+         const Program lowered = lowerPseudos(program);
+-        machine::verify(lowered);
++        try {
++            machine::verify(lowered);
++        } catch (const std::runtime_error& error) {
++            fail(std::string("lowered machine verification failed: ") + error.what() + "\n" +
++                 machine::text(lowered));
++        }
+         for (const auto& function : lowered.functions)
+             emit(function);
+         if (hosted) {
+@@ -787,6 +1419,8 @@ class Emitter {
+ 
+   private:
+     std::ostringstream out_;
++    std::unordered_map<std::uint32_t, Width> destWidths_;
++    std::uint32_t select_id_ = 0;
+ 
+     void load(const Function& function, const Operand& operand, Width reg_width,
+               unsigned scratch = 0) {
+@@ -811,13 +1445,10 @@ class Emitter {
+             fail("assembly operand cannot be loaded");
+     }
+     std::int64_t frameOffset(const Function& function, std::uint32_t id) {
+-        std::int64_t value = 8 * static_cast<std::int64_t>(function.vregs.size());
++        std::int64_t value = -8 * static_cast<std::int64_t>(function.vregs.size());
+         for (std::uint32_t index = 0; index <= id; ++index) {
+-            value += 15;
+-            value -= value % 16;
+-            if (index == id)
+-                return -value;
+-            value += static_cast<std::int64_t>(function.frame.at(index).size);
++            const auto size = static_cast<std::int64_t>(function.frame.at(index).size);
++            value -= std::max<std::int64_t>(16, (size + 15) - (size + 15) % 16);
+         }
+         return value;
+     }
+@@ -825,12 +1456,42 @@ class Emitter {
+         out_ << "  mov " << ptr(reg_width) << " ptr [rbp" << offset(home(dest)) << "], "
+              << r32(reg_width, scratch) << '\n';
+     }
++    void loadX(const Function& function, const Operand& operand, unsigned scratch) {
++        if (operand.kind == Operand::Kind::VReg) {
++            const auto width = function.vregs.at(operand.reg).width;
++            out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " xmm" << scratch
++                 << ", [rbp" << offset(home(operand.reg)) << "]\n";
++        } else if (operand.kind == Operand::Kind::Immediate) {
++            out_ << "  movabs rcx, " << operand.immediate << '\n';
++            out_ << "  movq xmm" << scratch << ", rcx\n";
++        } else if (operand.kind == Operand::Kind::Memory) {
++            load(function, reg(operand.base), Width::B64, 2);
++            out_ << "  mov" << (operand.width == Width::B64 ? "sd" : "ss") << " xmm"
++                 << scratch << ", [rdx" << offset(operand.offset) << "]\n";
++        } else
++            fail("assembly XMM operand cannot be loaded");
++    }
++    void storeX(const Function& function, const Operand& operand, unsigned scratch) {
++        load(function, reg(operand.base), Width::B64, 2);
++        out_ << "  mov" << (operand.width == Width::B64 ? "sd" : "ss") << " ptr [rdx"
++             << offset(operand.offset) << "], xmm" << scratch << '\n';
++    }
++    void storeX(std::uint32_t dest, unsigned scratch) {
++        const auto width = destWidths_.at(dest);
++        out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " [rbp"
++             << offset(home(dest)) << "], xmm" << scratch << '\n';
++    }
++    void selectFunction(const Function& function) {
++        destWidths_.clear();
++        for (const auto& value : function.vregs)
++            destWidths_[value.id] = value.width;
++    }
+     void emit(const Function& function) {
++        selectFunction(function);
+         std::int64_t frame_size = 8 * static_cast<std::int64_t>(function.vregs.size());
+         for (const auto& object : function.frame) {
+-            frame_size += 15;
+-            frame_size -= frame_size % 16;
+-            frame_size += static_cast<std::int64_t>(object.size);
++            const auto size = static_cast<std::int64_t>(object.size);
++            frame_size += std::max<std::int64_t>(16, (size + 15) - (size + 15) % 16);
+         }
+         frame_size += 15;
+         frame_size -= frame_size % 16;
+@@ -855,6 +1516,8 @@ class Emitter {
+             } else if (term.kind == Terminator::Kind::Return) {
+                 if (function.result_type == "unit")
+                     out_ << "  xor eax, eax\n";
++                else if (function.result_type == "f32" || function.result_type == "f64")
++                    loadX(function, term.value, 0);
+                 else
+                     load(function, term.value, resultWidth(function), 0);
+                 out_ << "  mov rsp, rbp\n  pop rbp\n  ret\n";
+@@ -873,9 +1536,17 @@ class Emitter {
+             fail("machine pseudo was not lowered before assembly");
+         case Opcode::Mov:
+         case Opcode::Lea:
+-            load(function, inst.operands.at(0), w);
++            if (inst.opcode == Opcode::Lea &&
++                inst.operands.at(0).kind == Operand::Kind::Symbol)
++                out_ << "  lea rax, [rip+" << inst.operands.at(0).symbol << "]\n";
++            else
++                load(function, inst.operands.at(0), w);
+             store(inst.defs.at(0), w);
+             break;
++        case Opcode::Fmov:
++            loadX(function, inst.operands.at(0), 0);
++            storeX(inst.defs.at(0), 0);
++            break;
+         case Opcode::Movzx:
+         case Opcode::Movsx: {
+             const Width source = inst.operands.at(0).kind == Operand::Kind::VReg
+@@ -892,15 +1563,25 @@ class Emitter {
+             store(inst.defs.at(0), w);
+         } break;
+         case Opcode::Load:
+-            load(function, inst.operands.at(0), w);
+-            store(inst.defs.at(0), w);
++            if (function.vregs.at(inst.defs.at(0)).reg_class == RegClass::Xmm) {
++                loadX(function, inst.operands.at(0), 0);
++                storeX(inst.defs.at(0), 0);
++            } else {
++                load(function, inst.operands.at(0), w);
++                store(inst.defs.at(0), w);
++            }
+             break;
+         case Opcode::Store:
+-            load(function, inst.operands.at(0), inst.operands.at(1).width);
+-            load(function, reg(inst.operands.at(1).base), Width::B64, 2);
++            if (function.vregs.at(inst.operands.at(0).reg).reg_class == RegClass::Xmm) {
++                loadX(function, inst.operands.at(0), 0);
++                storeX(function, inst.operands.at(1), 0);
++            } else {
++                load(function, inst.operands.at(0), inst.operands.at(1).width);
++                load(function, reg(inst.operands.at(1).base), Width::B64, 2);
+             out_ << "  mov " << ptr(inst.operands.at(1).width) << " ptr [rdx"
+                  << offset(inst.operands.at(1).offset) << "], " << r32(inst.operands.at(1).width, 0)
+                  << '\n';
++            }
+             break;
+         case Opcode::Add:
+         case Opcode::Sub:
+@@ -944,6 +1625,80 @@ class Emitter {
+                  << " eax, ecx\n";
+             store(inst.defs.at(0), w);
+             break;
++        case Opcode::Fconst:
++            if (w == Width::B64) {
++                out_ << "  movabs rcx, " << inst.operands.at(0).immediate << '\n';
++                out_ << "  movq xmm0, rcx\n";
++            } else {
++                out_ << "  mov eax, " << inst.operands.at(0).immediate << '\n';
++                out_ << "  movd xmm0, eax\n";
++            }
++            storeX(inst.defs.at(0), 0);
++            break;
++        case Opcode::Fadd:
++        case Opcode::Fsub:
++        case Opcode::Fmul:
++        case Opcode::Fdiv:
++        case Opcode::Fcmp:
++            loadX(function, inst.operands.at(0), 0);
++            loadX(function, inst.operands.at(1), 1);
++            out_ << "  "
++                 << (inst.opcode == Opcode::Fadd    ? "add"
++                     : inst.opcode == Opcode::Fsub  ? "sub"
++                     : inst.opcode == Opcode::Fmul  ? "mul"
++                     : inst.opcode == Opcode::Fdiv  ? "div"
++                                                   : "ucomi")
++                 << (w == Width::B64 ? "sd" : "ss") << " xmm0, xmm1\n";
++            if (inst.opcode != Opcode::Fcmp)
++                storeX(inst.defs.at(0), 0);
++            break;
++        case Opcode::Fsqrt:
++            loadX(function, inst.operands.at(0), 0);
++            out_ << "  sqrt" << (w == Width::B64 ? "sd" : "ss") << " xmm0, xmm0\n";
++            storeX(inst.defs.at(0), 0);
++            break;
++        case Opcode::Fneg:
++            loadX(function, inst.operands.at(0), 0);
++            if (w == Width::B64) {
++                out_ << "  movabs rcx, 0x8000000000000000\n  movq xmm1, rcx\n";
++            } else {
++                out_ << "  mov eax, 0x80000000\n  movd xmm1, eax\n";
++            }
++            out_ << "  xorps xmm0, xmm1\n";
++            storeX(inst.defs.at(0), 0);
++            break;
++        case Opcode::Cvtsi2ss:
++        case Opcode::Cvtsi2sd:
++            load(function, inst.operands.at(0), inst.width);
++            out_ << "  cvtsi2" << (inst.opcode == Opcode::Cvtsi2sd ? "sd" : "ss") << " xmm0, "
++                 << r32(inst.width, 0) << '\n';
++            storeX(inst.defs.at(0), 0);
++            break;
++        case Opcode::Cvttss2si:
++        case Opcode::Cvttsd2si:
++            loadX(function, inst.operands.at(0), 0);
++            out_ << "  cvtt" << (inst.opcode == Opcode::Cvttsd2si ? "sd2si" : "ss2si") << ' '
++                 << r32(w, 0) << ", xmm0\n";
++            store(inst.defs.at(0), w);
++            break;
++        case Opcode::Cvtss2sd:
++        case Opcode::Cvtsd2ss:
++            loadX(function, inst.operands.at(0), 0);
++            out_ << "  cvt" << (inst.opcode == Opcode::Cvtss2sd ? "ss2sd" : "sd2ss")
++                 << " xmm0, xmm0\n";
++            storeX(inst.defs.at(0), 0);
++            break;
++        case Opcode::Fselect: {
++            load(function, inst.operands.at(0), Width::B8, 0);
++            loadX(function, inst.operands.at(1), 0);
++            loadX(function, inst.operands.at(2), 1);
++            const auto id = select_id_++;
++            out_ << "  cmp al, 0\n  jne .Lfselect_true_" << id << "\n"
++                 << "  mov" << (w == Width::B64 ? "sd" : "ss") << " xmm0, xmm1\n"
++                 << "  jmp .Lfselect_end_" << id << "\n.Lfselect_true_" << id << ":\n"
++                 << ".Lfselect_end_" << id << ":\n";
++            storeX(inst.defs.at(0), 0);
++        } break;
+         case Opcode::Cmov:
+             load(function, inst.operands.at(0), w);
+             load(function, inst.operands.at(1), w, 1);
+@@ -991,7 +1746,7 @@ class Emitter {
+             store(inst.defs.at(1), Width::B64);
+             break;
+         case Opcode::FatLoad:
+-            load(function, inst.operands.at(0), Width::B64, 2);
++            load(function, reg(inst.operands.at(0).base), Width::B64, 2);
+             out_ << "  mov rax, qword ptr [rdx" << offset(inst.operands.at(0).offset) << "]\n"
+                  << "  mov rcx, qword ptr [rdx" << offset(inst.operands.at(0).offset) << "+8]\n";
+             store(inst.defs.at(0), Width::B64);
+@@ -1010,6 +1765,118 @@ class Emitter {
+             store(inst.defs.at(0), Width::B64);
+             store(inst.defs.at(1), Width::B64, 1);
+             break;
++        case Opcode::Param: {
++            if (inst.bundle == 1) {
++                const auto address = 16 + inst.operands.at(0).immediate;
++                if (function.vregs.at(inst.defs.at(0)).reg_class == RegClass::Xmm) {
++                    out_ << "  movss xmm0, dword ptr [rbp" << offset(address) << "]\n";
++                    if (inst.width == Width::B64) {
++                        out_ << "  movsd xmm0, qword ptr [rbp" << offset(address) << "]\n";
++                    }
++                } else {
++                    out_ << "  mov rax, qword ptr [rbp" << offset(address) << "]\n";
++                }
++            } else if (function.vregs.at(inst.defs.at(0)).reg_class == RegClass::Xmm &&
++                       inst.bundle == 0) {
++                out_ << "  mov" << (inst.width == Width::B32 ? "ss dword" : "sd qword")
++                     << " ptr [rbp" << offset(home(inst.defs.at(0))) << "], xmm"
++                     << inst.operands.at(0).immediate << "\n";
++            }
++            if (function.vregs.at(inst.defs.at(0)).reg_class == RegClass::Xmm) {
++                if (inst.bundle == 1) {
++                    storeX(inst.defs.at(0), 0);
++                }
++            } else if (inst.bundle == 0) {
++                static const char* names8[] = {"dil", "sil", "dl", "cl", "r8b", "r9b"};
++                static const char* names32[] = {"edi", "esi", "edx", "ecx", "r8d", "r9d"};
++                static const char* names64[] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
++                const char* name = inst.width == Width::B8
++                                       ? names8[inst.operands.at(0).immediate]
++                                       : (inst.width == Width::B32
++                                              ? names32[inst.operands.at(0).immediate]
++                                              : names64[inst.operands.at(0).immediate]);
++                out_ << "  mov "
++                     << (inst.width == Width::B8
++                             ? "byte"
++                             : (inst.width == Width::B32 ? "dword" : "qword"))
++                     << " ptr [rbp" << offset(home(inst.defs.at(0))) << "], " << name << "\n";
++            } else {
++                store(inst.defs.at(0), inst.width);
++            }
++            break;
++        }
++        case Opcode::Call: {
++            const CallDesc& call = *inst.call;
++            std::size_t stack_size = 0;
++            for (const CallArgument& argument : call.arguments) {
++                if (argument.on_stack) {
++                    stack_size = std::max<std::size_t>(
++                        stack_size, static_cast<std::size_t>(argument.stack_offset) + 8U);
++                }
++            }
++            stack_size = (stack_size + 15U) & ~std::size_t{15U};
++            if (stack_size != 0) {
++                out_ << "  sub rsp, " << stack_size << "\n";
++            }
++            static const char* gp8[] = {"dil", "sil", "dl", "cl", "r8b", "r9b"};
++            static const char* gp32[] = {"edi", "esi", "edx", "ecx", "r8d", "r9d"};
++            static const char* gp64[] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
++            for (std::size_t index = 0; index < call.arguments.size(); ++index) {
++                const CallArgument& argument = call.arguments[index];
++                if (argument.omitted) {
++                    continue;
++                }
++                const Operand& value = inst.operands.at(index + 1);
++                const auto width = function.vregs.at(value.reg).width;
++                if (argument.fat_descriptor && argument.on_stack) {
++                    load(function, value, Width::B64, 0);
++                    out_ << "  mov qword ptr [rsp+" << argument.stack_offset << "], rax\n";
++                    continue;
++                }
++                if (argument.on_stack) {
++                    if (argument.reg_class == RegClass::Xmm) {
++                        loadX(function, value, 0);
++                        out_ << "  movsd qword ptr [rsp+" << argument.stack_offset << "], xmm0\n";
++                    } else {
++                        load(function, value, width);
++                        out_ << "  mov qword ptr [rsp+" << argument.stack_offset << "], rax\n";
++                    }
++                    continue;
++                }
++                if (argument.reg_class == RegClass::Xmm) {
++                    loadX(function, value, static_cast<unsigned>(argument.register_index));
++                } else if (argument.fat_descriptor) {
++                    load(function, value, Width::B64);
++                    out_ << "  mov " << gp64[argument.register_index] << ", rax\n";
++                } else {
++                    load(function, value, width);
++                    const char* name = width == Width::B8
++                                           ? gp8[argument.register_index]
++                                           : (width == Width::B32 ? gp32[argument.register_index]
++                                                                  : gp64[argument.register_index]);
++                    out_ << "  mov " << name << ", " << r32(width, 0) << "\n";
++                }
++            }
++            if (call.indirect) {
++                load(function, inst.operands.at(0), Width::B64);
++                out_ << "  call rax\n";
++            } else {
++                out_ << "  call " << (call.private_linkage ? mangle(call.symbol) : call.symbol)
++                     << "@PLT\n";
++            }
++            if (stack_size != 0) {
++                out_ << "  add rsp, " << stack_size << "\n";
++            }
++            if (call.has_result) {
++                if (call.result_class == RegClass::Xmm) {
++                    out_ << "  mov" << (inst.width == Width::B32 ? "ss dword" : "sd qword")
++                         << " ptr [rbp" << offset(home(inst.defs.at(0))) << "], xmm0\n";
++                } else {
++                    store(inst.defs.at(0), inst.width);
++                }
++            }
++            break;
++        }
+         case Opcode::Jmp:
+         case Opcode::Jcc:
+         case Opcode::Ret:
+diff --git a/src/ssa/typed.cpp b/src/ssa/typed.cpp
+index 017daf9..05d4518 100644
+--- a/src/ssa/typed.cpp
++++ b/src/ssa/typed.cpp
+@@ -1289,17 +1289,39 @@ void verify(const Function& function) {
+     std::vector<bool> carrier_data_defined(function.values.size(), false);
+     for (const FatCarrier& carrier : function.fat_carriers) {
+         require(carrier.id < function.fat_carriers.size(), "SSA carrier id out of range");
+-        require(carrier.data < function.values.size() && carrier.length < function.values.size(),
+-                "SSA carrier component out of range");
+-        const Type& data = type_of(carrier.data);
+-        require(data.kind == Type::Kind::Pointer,
+-                "SSA fat reference data component is not a pointer");
+-        require(data.pointee && carrier.element && sameType(*data.pointee, *carrier.element),
+-                "SSA fat reference element type mismatch");
+-        require(data.mutable_qualifier == carrier.mutable_reference,
+-                "SSA fat reference mutability mismatch");
+-        require(type_of(carrier.length).kind == Type::Kind::Usize,
+-                "SSA fat reference length is not usize");
++        const bool incoming_parameter =
++            (carrier.data == kNoValue && carrier.length == kNoValue) &&
++            (std::any_of(function.parameters.begin(), function.parameters.end(),
++                        [&](const Parameter& parameter) {
++                            return parameter.value < function.values.size() &&
++                                   function.values[parameter.value]->kind == Type::Kind::FatRef &&
++                                   function.values[parameter.value]->pointee && carrier.element &&
++                                   sameType(*function.values[parameter.value]->pointee,
++                                            *carrier.element) &&
++                                   function.values[parameter.value]->mutable_qualifier ==
++                                       carrier.mutable_reference;
++                        }) ||
++             std::any_of(function.blocks.begin(), function.blocks.end(),
++                         [&](const Block& block) {
++                             return std::any_of(block.instructions.begin(), block.instructions.end(),
++                                                [&](const Instruction& instruction) {
++                                                    return instruction.opcode == Opcode::FatrefLoad &&
++                                                           instruction.carrier == carrier.id;
++                                                });
++                         }));
++        if (!incoming_parameter) {
++            require(carrier.data < function.values.size() && carrier.length < function.values.size(),
++                    "SSA carrier component out of range");
++            const Type& data = type_of(carrier.data);
++            require(data.kind == Type::Kind::Pointer,
++                    "SSA fat reference data component is not a pointer");
++            require(data.pointee && carrier.element && sameType(*data.pointee, *carrier.element),
++                    "SSA fat reference element type mismatch");
++            require(data.mutable_qualifier == carrier.mutable_reference,
++                    "SSA fat reference mutability mismatch");
++            require(type_of(carrier.length).kind == Type::Kind::Usize,
++                    "SSA fat reference length is not usize");
++        }
+         if (carrier.is_string) {
+             require(carrier.element->kind == Type::Kind::U8,
+                     "SSA string literal must point to u8-encoded data");
+@@ -1335,7 +1357,8 @@ void verify(const Function& function) {
+                         "SSA fat reference phi edges differ");
+             }
+         }
+-        carrier_data_defined[carrier.data] = true;
++        if (carrier.data != kNoValue)
++            carrier_data_defined[carrier.data] = true;
+     }
+     (void)carrier_data_defined;
+ 
+@@ -1782,10 +1805,13 @@ void verify(const Function& function) {
+                     require(!inst.operands.empty() && inst.callee.empty(),
+                             "SSA indirect call has no callee value");
+                     const Type& callee_type = operand_type(0);
+-                    require(callee_type.kind == Type::Kind::Pointer && callee_type.pointee &&
+-                                callee_type.pointee->kind == Type::Kind::Function,
+-                            "SSA indirect call callee is not a function pointer");
+-                    const Type& signature = *callee_type.pointee;
++                    require((callee_type.kind == Type::Kind::Pointer && callee_type.pointee &&
++                             callee_type.pointee->kind == Type::Kind::Function) ||
++                                callee_type.kind == Type::Kind::Function,
++                            "SSA indirect call callee is not a function pointer or function value");
++                    const Type& signature = callee_type.kind == Type::Kind::Function
++                                                ? callee_type
++                                                : *callee_type.pointee;
+                     require(inst.operands.size() - 1 == signature.parameters.size(),
+                             "SSA indirect call arity mismatch");
+                     for (std::size_t index = 0; index < signature.parameters.size(); ++index) {
+@@ -1977,15 +2003,20 @@ void verify(const Function& function) {
+             }
+             case Opcode::FatrefLoad: {
+                 const FatCarrier* carrier = findCarrier(function, inst.carrier);
+-                require(hasOneResult(inst) && inst.operands.size() == 1 &&
+-                            type_of(inst.operands[0]).kind == Type::Kind::Pointer &&
+-                            type_of(inst.operands[0]).pointee &&
+-                            type_of(inst.operands[0]).pointee->kind == Type::Kind::FatRef &&
+-                            inst.type->kind == Type::Kind::FatRef && carrier != nullptr &&
+-                            inst.type->pointee != nullptr && carrier->element != nullptr &&
+-                            sameType(*inst.type->pointee, *carrier->element) &&
+-                            inst.type->mutable_qualifier == carrier->mutable_reference,
+-                        "SSA fatref.load malformed, uninitialized, or type-mismatched descriptor");
++                require(hasOneResult(inst) && inst.operands.size() == 1,
++                        "SSA fatref.load operand count malformed");
++                const Type& slot = type_of(inst.operands[0]);
++                require(slot.kind == Type::Kind::Pointer && slot.pointee &&
++                            slot.pointee->kind == Type::Kind::FatRef,
++                        "SSA fatref.load descriptor slot malformed");
++                require(inst.type->kind == Type::Kind::FatRef && inst.type->pointee,
++                        "SSA fatref.load result type malformed");
++                require(carrier != nullptr && carrier->element != nullptr,
++                        "SSA fatref.load descriptor carrier missing");
++                require(sameType(*inst.type->pointee, *carrier->element),
++                        "SSA fatref.load malformed: carrier element mismatch");
++                require(inst.type->mutable_qualifier == carrier->mutable_reference,
++                        "SSA fatref.load carrier mutability mismatch");
+                 require(sameType(*type_of(inst.operands[0]).pointee, *inst.type),
+                         "SSA fatref.load slot type mismatch");
+                 break;
+@@ -2014,12 +2045,17 @@ void verify(const Function& function) {
+                             type_of(inst.operands[0]).kind == Type::Kind::FatRef &&
+                             sameType(operand_type(0), *fat_reference(carrier->element,
+                                                                      carrier->mutable_reference)) &&
+-                            carrier_identity(inst.operands[0], inst.carrier) &&
+-                            (inst.opcode == Opcode::FatrefData
+-                                 ? inst.type->kind == Type::Kind::Pointer && carrier->element &&
+-                                       sameType(*inst.type, *pointer(carrier->element,
+-                                                                     carrier->mutable_reference))
+-                                 : inst.type->kind == Type::Kind::Usize),
++                            (carrier_identity(inst.operands[0], inst.carrier) ||
++                             ((carrier->data == kNoValue && carrier->length == kNoValue) &&
++                              std::any_of(function.parameters.begin(), function.parameters.end(),
++                                          [&](const Parameter& parameter) {
++                                              return parameter.value == inst.operands[0];
++                                          }))) &&
++                            ((inst.opcode == Opcode::FatrefData
++                                  ? inst.type->kind == Type::Kind::Pointer && carrier->element &&
++                                        sameType(*inst.type, *pointer(carrier->element,
++                                                                      carrier->mutable_reference))
++                                  : inst.type->kind == Type::Kind::Usize)),
+                         "SSA fat-reference component extraction malformed");
+                 break;
+             }
+@@ -2292,6 +2328,12 @@ void verify(const Program& program) {
+         require(!function.name.empty(), "SSA function has no name");
+         require(functions.emplace(function.name, &function).second, "SSA duplicate function name");
+     }
++    for (const Function& external : program.externals) {
++        require(!external.name.empty(), "SSA external function has no name");
++        require(external.signature != nullptr && external.signature->kind == Type::Kind::Function,
++                "SSA external function has no signature");
++        require(functions.emplace(external.name, &external).second, "SSA duplicate external name");
++    }
+     for (const Function& function : program.functions) {
+         verify(function);
+     }
+@@ -2347,10 +2389,13 @@ void verify(const Program& program) {
+                         require(inst.callee.empty(), "SSA indirect call has a callee name");
+                         require(!inst.operands.empty(), "SSA indirect call has no callee value");
+                         const Type& callee_type = *function.values[inst.operands.front()];
+-                        require(callee_type.kind == Type::Kind::Pointer && callee_type.pointee &&
+-                                    callee_type.pointee->kind == Type::Kind::Function,
+-                                "SSA indirect call callee is not a function pointer");
+-                        signature = callee_type.pointee.get();
++                        require((callee_type.kind == Type::Kind::Pointer && callee_type.pointee &&
++                                 callee_type.pointee->kind == Type::Kind::Function) ||
++                                    callee_type.kind == Type::Kind::Function,
++                                "SSA indirect call callee is not a function pointer or function value");
++                        signature = callee_type.kind == Type::Kind::Function
++                                        ? &callee_type
++                                        : callee_type.pointee.get();
+                         first_argument = 1;
+                     }
+                     const bool indirect_result =
+@@ -2378,7 +2423,7 @@ void verify(const Program& program) {
+                     require(signature != nullptr && signature->result != nullptr,
+                             "SSA call signature has no result");
+                     require(inst.operands.size() - first_argument == signature->parameters.size(),
+-                            "SSA call arity mismatch");
++                            "SSA call arity mismatch for " + inst.callee);
+                     for (std::size_t index = 0; index < signature->parameters.size(); ++index) {
+                         require(sameType(*function.values[inst.operands[index + first_argument]],
+                                          signature->parameters[index]),
+diff --git a/tests/m11/native_test.sh b/tests/m11/native_test.sh
+index 1f99208..6fdb345 100755
+--- a/tests/m11/native_test.sh
++++ b/tests/m11/native_test.sh
+@@ -118,10 +118,10 @@ check "native CLI run" 5 "$langc" run "$tmpdir/division.lang" --backend=native
+ check "native CLI trap status" 132 "$langc" run "$tmpdir/divzero.lang" --backend=native
+ check "locals native build" 0 "$langc" build "$tmpdir/locals.lang" --backend=native -o "$tmpdir/locals"
+ check "locals native run" 5 "$tmpdir/locals"
+-check "calls deferred" 2 "$langc" build "$tmpdir/call.lang" --backend=native -o "$tmpdir/call"
+-check_grep "calls diagnostic" 'M12' "$tmpdir/err"
+-check "parameters deferred" 2 "$langc" build "$tmpdir/parameter.lang" --backend=native -o "$tmpdir/parameter"
+-check_grep "parameters diagnostic" 'M12' "$tmpdir/err"
++check "calls native build" 0 "$langc" build "$tmpdir/call.lang" --backend=native -o "$tmpdir/call"
++check "calls native run" 1 "$tmpdir/call"
++check "parameters native build" 0 "$langc" build "$tmpdir/parameter.lang" --backend=native -o "$tmpdir/parameter"
++check "parameters no LLVM library" 0 test -x "$tmpdir/parameter"
+ check "floating point frontend deferred" 1 "$langc" build "$tmpdir/float.lang" --backend=native -o "$tmpdir/float"
+ check_grep "floating point diagnostic" 'E0701' "$tmpdir/err"
+ check "assembly emit" 0 "$langc" build "$tmpdir/constant.lang" --backend=native --emit=asm -o "$tmpdir/program.s"
+diff --git a/tests/unit/machine_ir_test.cpp b/tests/unit/machine_ir_test.cpp
+index 3742187..f3f8a92 100644
+--- a/tests/unit/machine_ir_test.cpp
++++ b/tests/unit/machine_ir_test.cpp
+@@ -2,6 +2,7 @@
+ #include "langc/backend/x86_64.h"
+ 
+ #include <algorithm>
++#include <bit>
+ #include <cstdlib>
+ #include <fstream>
+ #include <iostream>
+@@ -68,27 +69,35 @@ Operand validOperand(const Descriptor& desc, unsigned position, Function& fn) {
+ Function validInstruction(const Descriptor& desc) {
+     Function fn = emptyFunction();
+     fn.frame.push_back(FrameObject{0, 8, 8});
+-    virtualRegister(fn, RegClass::Gpr,
++    const bool floating = desc.opcode >= Opcode::Fmov && desc.opcode <= Opcode::Fselect;
++    virtualRegister(fn, floating ? RegClass::Xmm : RegClass::Gpr,
+                     desc.opcode == Opcode::Mul || desc.opcode == Opcode::Trunc ? Width::B64
+                                                                                : Width::B32);
+     fn.blocks[0].instructions.push_back(
+         Instruction{Opcode::Copy, {0}, {Operand{Operand::Kind::Immediate, 0, 0}}});
+     // Every definition gets its own width-compatible virtual register.
+     for (std::uint32_t i = 0; i < desc.defs; ++i) {
++        const bool integer_conversion = desc.opcode == Opcode::Cvttss2si ||
++                                       desc.opcode == Opcode::Cvttsd2si;
+         Width width = Width::B32;
+         if (desc.opcode == Opcode::Mul || desc.opcode == Opcode::FrameAddr ||
+-            desc.opcode == Opcode::Lea || desc.opcode == Opcode::FatCopy)
++            desc.opcode == Opcode::Lea || desc.opcode == Opcode::FatCopy ||
++            desc.opcode == Opcode::Cvtss2sd)
+             width = Width::B64;
+         if (desc.opcode == Opcode::Setcc || desc.opcode == Opcode::Cqo)
+             width = Width::B8;
+-        virtualRegister(fn, RegClass::Gpr, width);
++        virtualRegister(fn, floating && !integer_conversion ? RegClass::Xmm : RegClass::Gpr,
++                        width);
+     }
+     fn.bundles.push_back(FatBundle{0, virtualRegister(fn, RegClass::Gpr, Width::B64),
+                                    virtualRegister(fn, RegClass::Gpr, Width::B64)});
+     Instruction inst;
+     inst.opcode = desc.opcode;
+     if (desc.opcode == Opcode::Cmp || desc.opcode == Opcode::Test || desc.opcode == Opcode::Cqo ||
+-        desc.opcode == Opcode::Store) {
++        desc.opcode == Opcode::Store || desc.opcode == Opcode::Fcmp ||
++        desc.opcode == Opcode::Cvtsi2ss || desc.opcode == Opcode::Cvtsi2sd ||
++        desc.opcode == Opcode::Cvttss2si || desc.opcode == Opcode::Cvttsd2si ||
++        desc.opcode == Opcode::Cvtss2sd || desc.opcode == Opcode::Cvtsd2ss) {
+         inst.width = Width::B32;
+     }
+     for (std::uint32_t i = 0; i < desc.defs; ++i)
+@@ -96,6 +105,26 @@ Function validInstruction(const Descriptor& desc) {
+     for (std::uint32_t i = 0; i < desc.uses; ++i) {
+         inst.operands.push_back(validOperand(desc, i, fn));
+     }
++    if (desc.opcode == Opcode::Cvtsi2ss || desc.opcode == Opcode::Cvtsi2sd) {
++        const auto source = virtualRegister(fn, RegClass::Gpr, Width::B32);
++        fn.blocks[0].instructions.push_back(Instruction{
++            Opcode::Copy, {source}, {Operand{Operand::Kind::Immediate, 0, 0}}});
++        inst.operands[0] = Operand{Operand::Kind::VReg, source, 0, 0, 0, 0, Width::B32};
++    }
++    if (desc.opcode == Opcode::Cvtss2sd)
++        inst.width = Width::B64;
++    if (desc.opcode == Opcode::Cvtsd2ss) {
++        const auto source = virtualRegister(fn, RegClass::Xmm, Width::B64);
++        fn.blocks[0].instructions.push_back(Instruction{
++            Opcode::Copy, {source}, {Operand{Operand::Kind::Immediate, 0, 0}}});
++        inst.operands[0] = Operand{Operand::Kind::VReg, source, 0, 0, 0, 0, Width::B64};
++    }
++    if (desc.opcode == Opcode::Fselect) {
++        const auto condition = virtualRegister(fn, RegClass::Gpr, Width::B8);
++        fn.blocks[0].instructions.push_back(Instruction{
++            Opcode::Copy, {condition}, {Operand{Operand::Kind::Immediate, 0, 0}}});
++        inst.operands[0] = Operand{Operand::Kind::VReg, condition, 0, 0, 0, 0, Width::B8};
++    }
+     if (desc.opcode == Opcode::Load) {
+         inst.operands[0] = Operand{Operand::Kind::Memory, 0, 0, 0, 0, 0, Width::B32};
+     }
+@@ -132,6 +161,10 @@ Function validInstruction(const Descriptor& desc) {
+                 Instruction{Opcode::Copy, {component}, {Operand{Operand::Kind::Immediate, 0, 0}}});
+         }
+     }
++    if (desc.opcode == Opcode::Call) {
++        inst.call = CallDesc{};
++        inst.call->symbol = "external";
++    }
+     fn.blocks[0].instructions.push_back(std::move(inst));
+     fn.blocks[0].terminator = Terminator{Terminator::Kind::Return, 0, 0, 0,
+                                          Operand{Operand::Kind::VReg, 0, 0, 0, 0, 0, Width::B32}};
+@@ -199,7 +232,10 @@ void descriptorTests() {
+                 operand.kind = static_cast<Operand::Kind>(kind);
+                 if (kind == static_cast<unsigned>(Operand::Kind::VReg) &&
+                     opcode != Opcode::FatMake && opcode != Opcode::FatStore &&
+-                    opcode != Opcode::FatCopy) {
++                    opcode != Opcode::FatCopy && opcode != Opcode::Cvtsi2ss &&
++                    opcode != Opcode::Cvtsi2sd && opcode != Opcode::Cvttss2si &&
++                    opcode != Opcode::Cvttsd2si && opcode != Opcode::Cvtss2sd &&
++                    opcode != Opcode::Cvtsd2ss && opcode != Opcode::Fselect) {
+                     operand.reg = 0;
+                     operand.width = fn.vregs.at(operand.reg).width;
+                 } else if (kind == static_cast<unsigned>(Operand::Kind::Memory)) {
+@@ -717,6 +753,143 @@ void checkedArithmeticTests() {
+     }
+ }
+ 
++std::uint32_t floatingConstant(Function& fn, Type::Kind kind, double number) {
++    const auto id = value(fn, scalar(kind));
++    Instruction inst;
++    inst.opcode = Opcode::Fconst;
++    inst.results = {id};
++    inst.type = scalar(kind);
++    if (kind == Type::Kind::F32) {
++        const auto bits = std::bit_cast<std::uint32_t>(static_cast<float>(number));
++        inst.immediate = bits;
++    } else {
++        inst.immediate = static_cast<std::uint64_t>(std::bit_cast<std::uint64_t>(number));
++    }
++    fn.blocks[0].instructions.push_back(std::move(inst));
++    return id;
++}
++
++void floatingSelectorTest() {
++    Function source;
++    source.name = "floating";
++    source.result = scalar(Type::Kind::F64);
++    source.signature = function_type({}, *source.result);
++    source.blocks.resize(1);
++    const auto lhs = floatingConstant(source, Type::Kind::F64, 1.0);
++    const auto rhs = floatingConstant(source, Type::Kind::F64, 2.0);
++    const auto add = value(source, source.result);
++    const auto mul = value(source, source.result);
++    const auto div = value(source, source.result);
++    const auto equal = value(source, scalar(Type::Kind::Bool));
++    const auto selected = value(source, source.result);
++    const auto integer = constant(source, Type::Kind::I32, 7);
++    const auto unsigned_integer = constant(source, Type::Kind::U32, 9);
++    const auto from_i32 = value(source, source.result);
++    const auto from_u32 = value(source, scalar(Type::Kind::F32));
++    const auto widened = value(source, source.result);
++    const auto narrowed = value(source, scalar(Type::Kind::F32));
++    const auto result = value(source, source.result);
++    const auto instruction = [](Opcode opcode, std::vector<std::uint32_t> results,
++                                  std::vector<std::uint32_t> operands, TypePtr type) {
++        Instruction built;
++        built.opcode = opcode;
++        built.results = std::move(results);
++        built.operands = std::move(operands);
++        built.type = std::move(type);
++        return built;
++    };
++    for (auto inst : {instruction(Opcode::Fadd, {add}, {lhs, rhs}, source.result),
++                      instruction(Opcode::Fmul, {mul}, {lhs, rhs}, source.result),
++                      instruction(Opcode::Fdiv, {div}, {lhs, rhs}, source.result),
++                      instruction(Opcode::Fcmp, {equal}, {add, mul}, scalar(Type::Kind::Bool)),
++                      instruction(Opcode::Select, {selected}, {equal, add, mul}, source.result),
++                      instruction(Opcode::Sitofp, {from_i32}, {integer}, source.result),
++                      instruction(Opcode::Uitofp, {from_u32}, {unsigned_integer},
++                                  scalar(Type::Kind::F32)),
++                      instruction(Opcode::Fpext, {widened}, {from_u32}, source.result),
++                      instruction(Opcode::Fptrunc, {narrowed}, {from_i32},
++                                  scalar(Type::Kind::F32)),
++                      instruction(Opcode::Fadd, {result}, {selected, from_i32}, source.result)}) {
++        if (inst.opcode == Opcode::Fcmp)
++            inst.predicate = Predicate::Oeq;
++        source.blocks[0].instructions.push_back(std::move(inst));
++    }
++    Terminator ret;
++    ret.kind = TerminatorKind::Ret;
++    ret.value = result;
++    source.blocks[0].terminator = ret;
++    try {
++        const Program program{{source}};
++        verify(program);
++        const auto machine = backend::select(program);
++        try {
++            machine::verify(machine);
++        } catch (const std::runtime_error& error) {
++            fail(std::string("floating machine verification failed: ") + error.what() + "\n" +
++                 text(machine));
++        }
++        const auto assembly = backend::emitAssembly(machine, false);
++        for (const auto* mnemonic : {"addsd", "mulsd", "divsd", "ucomisd", "cvtsi2sd",
++                                       "cvtsi2ss", "cvtss2sd", "cvtsd2ss", "movss",
++                                       "movsd xmm0, xmm1"}) {
++            if (assembly.find(mnemonic) == std::string::npos)
++                fail(std::string("floating lowering omitted ") + mnemonic);
++        }
++    } catch (const std::runtime_error& error) {
++        fail(std::string("floating lowering failed: ") + error.what());
++    }
++}
++
++void checkedFloatConversionTest() {
++    Function source;
++    source.name = "float_to_integer";
++    source.result = scalar(Type::Kind::U32);
++    source.signature = function_type({}, *source.result);
++    source.blocks.resize(3);
++    for (std::uint32_t id = 0; id < 3; ++id)
++        source.blocks[id].id = id;
++    const auto number = floatingConstant(source, Type::Kind::F64, 3.0);
++    const auto result = value(source, source.result);
++    const auto valid = value(source, scalar(Type::Kind::Bool));
++    Instruction conversion;
++    conversion.opcode = Opcode::FptouiChecked;
++    conversion.results = {result, valid};
++    conversion.operands = {number};
++    conversion.type = source.result;
++    conversion.effects = Effect::MayTrap;
++    conversion.may_trap = true;
++    conversion.guard = 0;
++    source.blocks[0].instructions.push_back(std::move(conversion));
++    source.guards.push_back(Guard{0, GuardKind::InvalidCast, valid, 0, 1});
++    Terminator branch;
++    branch.kind = TerminatorKind::CondBr;
++    branch.condition = valid;
++    branch.true_target = 1;
++    branch.false_target = 2;
++    source.blocks[0].terminator = branch;
++    Terminator ret;
++    ret.kind = TerminatorKind::Ret;
++    ret.value = result;
++    source.blocks[1].terminator = ret;
++    Terminator trap;
++    trap.kind = TerminatorKind::Trap;
++    trap.trap_kind = GuardKind::InvalidCast;
++    source.blocks[2].terminator = trap;
++    try {
++        const Program program{{source}};
++        verify(program);
++        const auto machine = backend::select(program);
++        machine::verify(machine);
++        const auto assembly = backend::emitAssembly(machine, false);
++        if (assembly.find("cvttsd2si") == std::string::npos ||
++            assembly.find("ucomisd") == std::string::npos ||
++            assembly.find("langc_rt_trap") == std::string::npos)
++            fail("checked floating conversion omitted conversion, range check, or trap");
++    } catch (const std::runtime_error& error) {
++        fail(std::string("checked floating conversion failed: ") + error.what());
++    }
++}
++
+ void boolNotTest() {
+     Function source;
+     source.name = "bool_not";
+@@ -818,6 +991,8 @@ int main(int argc, char** argv) {
+         descriptorTests();
+         verifierTests();
+         typed_tests::boolNotTest();
++        typed_tests::floatingSelectorTest();
++        typed_tests::checkedFloatConversionTest();
+         typed_tests::selectorTests();
+         typed_tests::checkedDivisionTests();
+         typed_tests::checkedArithmeticTests();

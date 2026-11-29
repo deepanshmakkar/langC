@@ -1,0 +1,13 @@
+machine IR test failed: descriptor rejected its valid form: cvtss2sd: machine definition width disagrees with operation
+function machine_test -> unit
+vreg 0 gpr32 invalid
+vreg 1 gpr64 invalid
+vreg 2 gpr64 gpr
+vreg 3 gpr64 gpr
+frame 0 size=8 align=8
+bundle 0 data=2 length=3
+block 0:
+  copy %v0 $0
+  cvtss2sd %v1 %v0
+  return %v0
+

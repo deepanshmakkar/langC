@@ -1,0 +1,24 @@
+/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/shared_ptr_base.h:1351:9: runtime error: reference binding to null pointer of type 'element_type' (aka 'langc::typed_ssa::Type')
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior /usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/shared_ptr_base.h:1351:9 
+/home/debianuser/projects/compiler/tests/unit/native_call_test.cpp:150:49: runtime error: reference binding to null pointer of type 'const Type'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior /home/debianuser/projects/compiler/tests/unit/native_call_test.cpp:150:49 
+AddressSanitizer:DEADLYSIGNAL
+=================================================================
+==3==ERROR: AddressSanitizer: SEGV on unknown address 0x000000000000 (pc 0x6071a7da113a bp 0x7ffe125f5230 sp 0x7ffe125f51a0 T0)
+==3==The signal is caused by a READ memory access.
+==3==Hint: address points to the zero page.
+    #0 0x6071a7da113a in langc::typed_ssa::Type::Type(langc::typed_ssa::Type const&) /home/debianuser/projects/compiler/include/langc/ssa/typed_ir.h:19:8
+    #1 0x6071a7d95c81 in (anonymous namespace)::forward_pair(std::shared_ptr<langc::typed_ssa::Type> const&) /home/debianuser/projects/compiler/tests/unit/native_call_test.cpp:150:49
+    #2 0x6071a7d8db28 in main /home/debianuser/projects/compiler/tests/unit/native_call_test.cpp:300:26
+    #3 0x75a848745ca7  (/lib/x86_64-linux-gnu/libc.so.6+0x29ca7) (BuildId: 5e5b51f4c39af9ac589408c1dc432ba390a273cc)
+    #4 0x75a848745d64 in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x29d64) (BuildId: 5e5b51f4c39af9ac589408c1dc432ba390a273cc)
+    #5 0x6071a7ca96c0 in _start (/home/debianuser/projects/compiler/build/asan/langc_native_call_tests+0x20f6c0) (BuildId: e6dc095ea187e5af9640e4c8d0ad646543dad45c)
+
+==3==Register values:
+rax = 0x000075a846a01a80  rbx = 0x00007ffe125f5240  rcx = 0x0000000000000000  rdx = 0x0000000000000000  
+rdi = 0x000075a846a01a80  rsi = 0x0000000000000000  rbp = 0x00007ffe125f5230  rsp = 0x00007ffe125f51a0  
+ r8 = 0x000000000000007c   r9 = 0x0000000000000000  r10 = 0xafffff00000fffff  r11 = 0x0000000000000246  
+r12 = 0x0000000000000000  r13 = 0x00007ffe125f5d60  r14 = 0x000075a848d74000  r15 = 0x00006071a8219550  
+AddressSanitizer can not provide additional info.
+SUMMARY: AddressSanitizer: SEGV /home/debianuser/projects/compiler/include/langc/ssa/typed_ir.h:19:8 in langc::typed_ssa::Type::Type(langc::typed_ssa::Type const&)
+==3==ABORTING

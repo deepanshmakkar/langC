@@ -1,0 +1,7 @@
+MILESTONE: M12
+VERDICT: NEEDS_CHANGES
+CRITICAL: 0  MAJOR: 1  MINOR: 0
+FINDINGS: M12-MAJOR-2 src/backend/x86_64.cpp:1848-1850 (fat descriptor argument in a GP register loads the descriptor pointer into rax but never moves it into the assigned gp register; missing `mov gp64[register_index], rax`)
+EVIDENCE: reports/m12/reviewer-round2.diff (sha256 ec0b9a5c870451912a4977244e477db91d7572ee3a844ba205b49d6b2e4f4e4b), reports/m12/reviewer-round2-full-regression.log (sha256 16086e5fb9ba8a0bc597a525729ad6dd5330ae57cc8a5a2a991be32c0c1dcb1f); reviewed tree diff sha256 ec0b9a5c870451912a4977244e477db91d7572ee3a844ba205b49d6b2e4f4e4b
+
+Reviewed tree: uncommitted diff against HEAD 84dbee0c96232e649c6553a45c551357d9fe568d (diff sha256 ec0b9a5c870451912a4977244e477db91d7572ee3a844ba205b49d6b2e4f4e4b). The register case for fat descriptors is inconsistent with the adjacent non-fat GP argument path and the stack case; in `argumentLocations`, a FatRef parameter can receive a register, so generated calls can leave the intended argument register stale. Acceptance check: emit the register move and rerun `langc_native_fat_tests`/native call ABI checks, including a register-passed fat-reference call.

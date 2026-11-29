@@ -1,0 +1,5 @@
+MILESTONE: M12
+VERDICT: PASS
+CRITICAL: 0  MAJOR: 0  MINOR: 0
+FINDINGS: NONE
+EVIDENCE: reports/m12/reviewer-final.diff sha256 11853c41202990f20e1090fb24a7597ae2140b4564d22c0bd7a1e54c469dbb15; reports/m12/reviewer-final.status sha256 07fbb526505cce1a12d4604514fd7d9c0b6661668f324eab4300c9537519c4b9; reports/m12/reviewer-final-full-regression.log sha256 26ee4aa74ab12d2bd3b80357f05d43d832af899b777859288ea7152ab99a1871 (Debug 27/27); reports/m12/reviewer-round3-{release,ubsan,asan-ubsan,gcc}-regression.log (27/27 each); reports/m12/reviewer-round2-fix.log (4/4); reviewed tree sha256 (diff) 11853c41202990f20e1090fb24a7597ae2140b4564d22c0bd7a1e54c469dbb15.

@@ -1,0 +1,43 @@
+descriptor tests passed (52 opcodes, 139 legal forms, 353 illegal forms)
+machine IR test failed: floating lowering failed: selected machine verification failed: machine definition width disagrees with operation
+function floating -> f64
+vreg 0 gpr64 invalid
+vreg 1 gpr64 invalid
+vreg 2 gpr64 invalid
+vreg 3 gpr64 invalid
+vreg 4 gpr64 invalid
+vreg 5 gpr8 gpr
+vreg 6 gpr64 invalid
+vreg 7 gpr32 gpr
+vreg 8 gpr32 gpr
+vreg 9 gpr64 invalid
+vreg 10 gpr32 invalid
+vreg 11 gpr64 invalid
+vreg 12 gpr32 invalid
+vreg 13 gpr64 invalid
+vreg 14 gpr8 gpr
+vreg 15 gpr8 gpr
+vreg 16 gpr64 invalid
+vreg 17 gpr32 invalid
+block 0:
+  fconst %v0 $4607182418800017408
+  fconst %v1 $4611686018427387904
+  copy %v7 $7
+  copy %v8 $9
+  fadd %v2 %v0 %v1
+  fmul %v3 %v0 %v1
+  fdiv %v4 %v0 %v1
+  fcmp %v2 %v3
+  setcc %v14 cc=e
+  setcc %v15 cc=np
+  and %v5 %v14 %v15
+  fselect %v6 %v5 %v2 %v3
+  cvtsi2sd %v16 %v7
+  copy %v9 %v16
+  cvtsi2ss %v17 %v8
+  copy %v10 %v17
+  cvtss2sd %v11 %v10
+  cvtsd2ss %v12 %v9
+  fadd %v13 %v6 %v9
+  return %v13
+

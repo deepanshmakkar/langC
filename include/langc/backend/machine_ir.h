@@ -1,13 +1,14 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace langc::machine {
 
-enum class RegClass : std::uint8_t { Gpr };
+enum class RegClass : std::uint8_t { Gpr, Xmm };
 enum class Width : std::uint8_t { None, B8, B16, B32, B64 };
 
 constexpr Width scalarWidth(const std::uint8_t bytes) {
@@ -73,6 +74,22 @@ enum class Opcode : std::uint8_t {
     Movzx,
     Movsx,
     Trunc,
+    Fmov,
+    Fconst,
+    Fadd,
+    Fsub,
+    Fmul,
+    Fdiv,
+    Fsqrt,
+    Fneg,
+    Fcmp,
+    Cvtsi2ss,
+    Cvtsi2sd,
+    Cvttss2si,
+    Cvttsd2si,
+    Cvtss2sd,
+    Cvtsd2ss,
+    Fselect,
     Load,
     Store,
     FrameAddr,
@@ -99,6 +116,8 @@ enum class Opcode : std::uint8_t {
     FatLoad,
     FatStore,
     FatCopy,
+    Param,
+    Call,
     Jmp,
     Jcc,
     Ret,
@@ -139,6 +158,25 @@ enum OperandForm : std::uint8_t {
     Any = Reg | Imm | Mem | Sym | Frame,
 };
 
+struct CallArgument {
+    RegClass reg_class = RegClass::Gpr;
+    std::uint8_t register_index = 0;
+    std::int32_t stack_offset = 0;
+    bool on_stack = false;
+    bool omitted = false;
+    bool fat_descriptor = false;
+};
+
+struct CallDesc {
+    std::string symbol;
+    std::vector<CallArgument> arguments;
+    RegClass result_class = RegClass::Gpr;
+    bool has_result = false;
+    bool has_sret = false;
+    bool private_linkage = false;
+    bool indirect = false;
+};
+
 struct Instruction {
     Instruction() = default;
     Instruction(Opcode op, std::vector<std::uint32_t> definitions, std::vector<Operand> uses,
@@ -154,6 +192,7 @@ struct Instruction {
     std::uint32_t call_clobbers = 0;
     std::string source_location;
     Width width = Width::None;
+    std::optional<CallDesc> call;
 };
 
 struct Terminator {
