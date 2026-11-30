@@ -1,0 +1,11 @@
+[1/11] Building CXX object CMakeFiles/langc_ssa.dir/src/ssa/ssa.cpp.o
+[2/11] Linking CXX static library liblangc_ssa.a
+[3/11] Linking CXX executable langc_ssa_ir_tests
+[4/11] Linking CXX executable langc
+[5/11] Linking CXX executable langc_machine_ir_tests
+[6/11] Linking CXX executable langc_machine_alloc_tests
+[7/11] Linking CXX executable langc_native_call_tests
+[8/11] Linking CXX executable langc_native_fat_tests
+[9/11] Linking CXX executable langc_ssa_opt_tests
+[10/11] Linking CXX executable langc_llvm_memory_tests
+[11/11] Linking CXX executable langc_ssa_tests

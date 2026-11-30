@@ -44,10 +44,14 @@ void detachChildren(Expr& expr, std::vector<std::unique_ptr<Expr>>& pending,
     case Expr::Kind::Block:
         pushBlock(expr.block, blocks);
         break;
+    case Expr::Kind::Unsafe:
+        pushBlock(expr.block, blocks);
+        break;
     case Expr::Kind::Cast:
         pushExpr(expr.operand, pending);
         break;
     case Expr::Kind::Integer:
+    case Expr::Kind::Float:
     case Expr::Kind::Bool:
     case Expr::Kind::Name:
     case Expr::Kind::Unit:

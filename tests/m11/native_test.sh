@@ -98,7 +98,7 @@ fn helper(x: i32) -> i32 { return x; }
 fn main() -> i32 { return 0; }
 LANG
 cat >"$tmpdir/float.lang" <<'LANG'
-fn main() -> f64 { return 1.5; }
+fn main() -> f64 { return 1.5 as i8; }
 LANG
 
 for name in constant negative negative_local multiplication overflow neg_overflow divzero overflow_div division remainder unit; do

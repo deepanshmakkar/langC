@@ -18,8 +18,13 @@ using TypePtr = std::shared_ptr<Type>;
 
 struct Type {
     enum class Kind : std::uint8_t {
+        I8,
+        I16,
         I32,
+        I64,
+        Isize,
         U8,
+        U16,
         U32,
         U64,
         Usize,
@@ -115,6 +120,9 @@ enum class Opcode : std::uint8_t {
     PtrReinterpretUnsafe,
     PtrToIntUnsafe,
     IntToPtrUnsafe,
+    Shl,
+    Ashr,
+    Lshr,
     ShlCheckedCount,
     AshrCheckedCount,
     LshrCheckedCount,
@@ -332,6 +340,11 @@ struct Function {
     std::vector<FatCarrier> fat_carriers;
     std::vector<GlobalSymbol> globals;
     Effect effects = Effect::None;
+    bool is_extern = false;
+    bool is_c_abi = false;
+    bool is_unsafe = false;
+    bool is_declaration = false;
+    std::string link_name;
 };
 
 struct Program {

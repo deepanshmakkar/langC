@@ -1,0 +1,119 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 24: langc_bridge_contract
+1/1 Test #24: langc_bridge_contract ............***Failed    8.23 sec
+PASS module import check
+PASS module import run
+PASS module IR build
+PASS module symbol
+PASS private import rejected
+PASS private E0203
+PASS qualified public call
+PASS module cycle rejected
+PASS cycle E0204
+PASS missing module rejected
+PASS missing E0204
+PASS failed module reload rejected
+PASS failed module no cycle
+PASS i32 identity casts run
+PASS unsupported cast rejected
+FAIL cast E0701
+PASS restricted CTFE constant
+PASS constant cycle rejected
+PASS constant cycle E0305
+PASS module const import
+PASS module const cycle rejected
+PASS const cycle one diagnostic
+PASS root crate import
+PASS constant depth limit
+PASS constant limit no cascade
+PASS unreadable module rejected
+PASS unreadable module path
+PASS bundled path rejected
+PASS bundled path E0701
+PASS module JSON diagnostic
+PASS module JSON file
+PASS same-module call
+PASS call argument rewrite
+PASS root header call
+PASS private const initializer rejected
+PASS private const E0203
+PASS const import collision rejected
+PASS const import collision E0202
+PASS const declared type rejected
+PASS const type one diagnostic
+PASS const min remainder rejected
+PASS const min remainder one E0305
+PASS min literal -0x80000000
+PASS min literal -0x80000000 stderr
+PASS min literal -2_147_483_648
+PASS min literal -2_147_483_648 stderr
+PASS min literal -2147483648i32
+PASS min literal -2147483648i32 stderr
+PASS min literal -2147483648
+PASS min literal -2147483648 stderr
+PASS const negation overflow 1
+PASS const negation overflow 1 one E0305
+PASS const negation overflow 2
+PASS const negation overflow 2 one E0305
+PASS const negation overflow 3
+PASS const negation overflow 3 one E0305
+PASS positive minimum out of range
+PASS positive minimum E0305
+PASS const if untaken arm type
+PASS const if one E0301
+PASS const if untaken name
+PASS const if one E0201
+PASS const if valid arms
+PASS const if dead call
+PASS const if dead call one E0305
+PASS const if dead min -0x80000000
+PASS const if dead min -0x80000000 stderr
+PASS const if dead min -2_147_483_648
+PASS const if dead min -2_147_483_648 stderr
+PASS const if dead min -2147483648i32
+PASS const if dead min -2147483648i32 stderr
+PASS const if dead min -2147483648
+PASS const if dead min -2147483648 stderr
+PASS const if dead positive min
+PASS const if dead positive min one E0305
+PASS const if deep dead name
+PASS const if deep one E0703
+PASS const if deep mismatch
+PASS const if deep mismatch one E0703
+PASS const if deep dead call
+PASS const if deep call one E0703
+PASS const function item
+PASS const function one E0305
+PASS const unknown name
+PASS const unknown one E0201
+PASS module const type rejected
+PASS module const type span
+PASS module const type JSON
+PASS module const type JSON span
+PASS long const chain limit
+PASS long const one E0703
+PASS nested local shadow
+PASS shadowed local then imported call
+PASS root cycle rejected
+PASS root cycle one E0204
+PASS private const initializer JSON
+PASS private const span
+PASS diamond module graph
+PASS implicit root cycle rejected
+PASS implicit root cycle E0204
+PASS crate self-import
+PASS declared root crate import rejected
+PASS declared crate E0204
+PASS initializer shadow
+PASS declared root main call
+Bridge contract checks: 105, failures: 1
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) =   8.23 sec
+
+The following tests FAILED:
+	 24 - langc_bridge_contract (Failed)
+Errors while running CTest

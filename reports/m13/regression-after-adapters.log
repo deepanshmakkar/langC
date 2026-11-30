@@ -1,0 +1,209 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start  6: langc_check_contract
+1/7 Test  #6: langc_check_contract .............***Failed   35.34 sec
+FAIL: test 0 -eq 1
+FAIL: grep -q E0701 /home/debianuser/projects/compiler/build/debug/.tmp/langc-m2-contract.YwV7hK/shift.err
+2 M2 contract check(s) failed
+
+    Start  7: langc_m2_golden
+2/7 Test  #7: langc_m2_golden ..................***Failed    0.23 sec
+FAIL: negative golden unsupported_float.lang missing E0701
+FAIL: negative golden shift.lang exit 0, expected 1
+FAIL: negative golden shift.lang missing E0701
+3 M2 golden check(s) failed
+
+    Start  8: langc_sema_tests
+3/7 Test  #8: langc_sema_tests .................Subprocess aborted***Exception:   0.04 sec
+langc_sema_tests: /home/debianuser/projects/compiler/tests/unit/sema_test.cpp:233: void (anonymous namespace)::test_nested_min_literal(): Assertion `!nested.ok' failed.
+
+    Start 14: langc_ssa_opt_tests
+4/7 Test #14: langc_ssa_opt_tests ..............Subprocess aborted***Exception:   0.02 sec
+FAILED testConstantFoldKeepsTraps: SSA destination out of range
+
+    Start 22: langc_m11_native
+5/7 Test #22: langc_m11_native .................***Failed    4.48 sec
+PASS constant native build
+PASS constant native run
+PASS negative native build
+PASS negative native run
+PASS negative_local native build
+PASS negative_local native run
+PASS multiplication native build
+PASS multiplication native run
+PASS overflow native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   253 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS overflow native run
+PASS neg_overflow native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   260 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS neg_overflow native run
+PASS divzero native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   267 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS divzero native run
+PASS overflow_div native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   274 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS overflow_div native run
+PASS division native build
+PASS division native run
+PASS remainder native build
+PASS remainder native run
+PASS unit native build
+PASS unit native run
+PASS native CLI run
+PASS native CLI trap status
+PASS locals native build
+PASS locals native run
+PASS calls native build
+PASS calls native run
+PASS parameters native build
+PASS parameters no LLVM library
+PASS floating point frontend deferred
+FAIL floating point diagnostic: missing E0701
+PASS assembly emit
+PASS machine IR emit
+PASS assembly option conflict
+PASS machine IR option conflict
+PASS native LLVM IR conflict
+PASS GNU stack
+PASS explicit frame teardown
+PASS machine descriptor
+PASS no LLVM symbols
+PASS no LLVM library
+1 failures in 42 checks
+
+    Start 24: langc_bridge_contract
+6/7 Test #24: langc_bridge_contract ............***Failed    8.75 sec
+PASS module import check
+PASS module import run
+PASS module IR build
+PASS module symbol
+PASS private import rejected
+PASS private E0203
+PASS qualified public call
+PASS module cycle rejected
+PASS cycle E0204
+PASS missing module rejected
+PASS missing E0204
+PASS failed module reload rejected
+PASS failed module no cycle
+PASS i32 identity casts run
+FAIL unsupported cast rejected: expected rc=1 got rc=3
+FAIL cast E0701
+PASS restricted CTFE constant
+PASS constant cycle rejected
+PASS constant cycle E0305
+PASS module const import
+PASS module const cycle rejected
+PASS const cycle one diagnostic
+PASS root crate import
+PASS constant depth limit
+PASS constant limit no cascade
+PASS unreadable module rejected
+PASS unreadable module path
+PASS bundled path rejected
+PASS bundled path E0701
+PASS module JSON diagnostic
+PASS module JSON file
+PASS same-module call
+PASS call argument rewrite
+PASS root header call
+PASS private const initializer rejected
+PASS private const E0203
+PASS const import collision rejected
+PASS const import collision E0202
+PASS const declared type rejected
+PASS const type one diagnostic
+PASS const min remainder rejected
+PASS const min remainder one E0305
+PASS min literal -0x80000000
+PASS min literal -0x80000000 stderr
+PASS min literal -2_147_483_648
+PASS min literal -2_147_483_648 stderr
+PASS min literal -2147483648i32
+PASS min literal -2147483648i32 stderr
+PASS min literal -2147483648
+PASS min literal -2147483648 stderr
+PASS const negation overflow 1
+PASS const negation overflow 1 one E0305
+PASS const negation overflow 2
+PASS const negation overflow 2 one E0305
+PASS const negation overflow 3
+PASS const negation overflow 3 one E0305
+PASS positive minimum out of range
+PASS positive minimum E0305
+PASS const if untaken arm type
+PASS const if one E0301
+PASS const if untaken name
+PASS const if one E0201
+PASS const if valid arms
+PASS const if dead call
+PASS const if dead call one E0305
+PASS const if dead min -0x80000000
+PASS const if dead min -0x80000000 stderr
+PASS const if dead min -2_147_483_648
+PASS const if dead min -2_147_483_648 stderr
+PASS const if dead min -2147483648i32
+PASS const if dead min -2147483648i32 stderr
+PASS const if dead min -2147483648
+PASS const if dead min -2147483648 stderr
+PASS const if dead positive min
+PASS const if dead positive min one E0305
+PASS const if deep dead name
+PASS const if deep one E0703
+PASS const if deep mismatch
+PASS const if deep mismatch one E0703
+PASS const if deep dead call
+PASS const if deep call one E0703
+PASS const function item
+PASS const function one E0305
+PASS const unknown name
+PASS const unknown one E0201
+PASS module const type rejected
+PASS module const type span
+PASS module const type JSON
+PASS module const type JSON span
+PASS long const chain limit
+PASS long const one E0703
+PASS nested local shadow
+PASS shadowed local then imported call
+PASS root cycle rejected
+PASS root cycle one E0204
+PASS private const initializer JSON
+PASS private const span
+PASS diamond module graph
+PASS implicit root cycle rejected
+PASS implicit root cycle E0204
+PASS crate self-import
+PASS declared root crate import rejected
+PASS declared crate E0204
+PASS initializer shadow
+PASS declared root main call
+Bridge contract checks: 105, failures: 2
+
+    Start 25: langc_m4_differential
+7/7 Test #25: langc_m4_differential ............***Failed    2.17 sec
+PASS bool_if.lang: 7
+PASS divzero.lang: trap
+PASS factorial.lang: 120
+PASS neg_expr.lang: 251
+PASS neg_literal.lang: 251
+PASS neg_local.lang: 251
+PASS overflow.lang: trap
+FAIL unary_min_trap.lang: evaluator=0 compiled=132
+PASS unit.lang: 0
+M4 differential checks: 9, failures: 1
+
+
+0% tests passed, 7 tests failed out of 7
+
+Total Test time (real) =  51.05 sec
+
+The following tests FAILED:
+	  6 - langc_check_contract (Failed)
+	  7 - langc_m2_golden (Failed)
+	  8 - langc_sema_tests (Subprocess aborted)
+	 14 - langc_ssa_opt_tests (Subprocess aborted)
+	 22 - langc_m11_native (Failed)
+	 24 - langc_bridge_contract (Failed)
+	 25 - langc_m4_differential (Failed)
+Errors while running CTest

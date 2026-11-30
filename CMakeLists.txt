@@ -112,6 +112,7 @@ add_library(langc_frontend STATIC
     src/frontend/diagnostic.cpp
     src/frontend/lexer.cpp
     src/frontend/parser.cpp
+    src/frontend/bundled_modules.cpp
     src/frontend/frontend.cpp
     src/frontend/package.cpp
 )
@@ -158,6 +159,8 @@ target_link_libraries(langc_llvm_ir PUBLIC langc::ssa)
 
 add_library(langc_backend STATIC
     src/backend/machine_ir.cpp
+    src/backend/schedule.cpp
+    src/backend/regalloc.cpp
     src/backend/x86_64.cpp
 )
 target_link_libraries(langc_backend PUBLIC langc::ssa)
@@ -253,6 +256,21 @@ if(BUILD_TESTING)
     target_link_libraries(langc_machine_ir_tests PRIVATE langc::backend)
     target_compile_options(langc_machine_ir_tests PRIVATE -UNDEBUG)
     add_test(NAME langc_machine_ir_tests COMMAND langc_machine_ir_tests)
+
+    add_executable(langc_machine_alloc_tests tests/m13/machine_alloc_test.cpp)
+    target_link_libraries(langc_machine_alloc_tests PRIVATE langc::backend)
+    target_compile_options(langc_machine_alloc_tests PRIVATE -UNDEBUG)
+    add_test(NAME langc_m13_machine_alloc COMMAND langc_machine_alloc_tests)
+
+    add_executable(langc_m13_backend_tests tests/unit/m13_backend_test.cpp)
+    target_link_libraries(langc_m13_backend_tests PRIVATE langc::backend langc::ssa)
+    target_compile_options(langc_m13_backend_tests PRIVATE -UNDEBUG)
+    add_test(NAME langc_m13_backend COMMAND langc_m13_backend_tests)
+
+    add_test(
+        NAME langc_m13_source_backend
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/m13/source_and_backend_test.sh
+                $<TARGET_FILE:langc>)
 
     add_executable(langc_native_call_tests tests/unit/native_call_test.cpp)
     target_link_libraries(langc_native_call_tests PRIVATE langc::backend)

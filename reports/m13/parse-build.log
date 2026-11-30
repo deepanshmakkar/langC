@@ -1,0 +1,19 @@
+[1/25] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/parser.cpp.o
+[2/25] Building CXX object CMakeFiles/langc_sema.dir/src/sema/analyzer.cpp.o
+FAILED: CMakeFiles/langc_sema.dir/src/sema/analyzer.cpp.o 
+/usr/bin/clang++  -I/home/debianuser/projects/compiler/include -g -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Werror -MD -MT CMakeFiles/langc_sema.dir/src/sema/analyzer.cpp.o -MF CMakeFiles/langc_sema.dir/src/sema/analyzer.cpp.o.d -o CMakeFiles/langc_sema.dir/src/sema/analyzer.cpp.o -c /home/debianuser/projects/compiler/src/sema/analyzer.cpp
+/home/debianuser/projects/compiler/src/sema/analyzer.cpp:22:13: error: 11 enumeration values not handled in switch: 'I8', 'I16', 'I64'... [-Werror,-Wswitch]
+   22 |     switch (type.kind) {
+      |             ^~~~~~~~~
+/home/debianuser/projects/compiler/src/sema/analyzer.cpp:36:13: error: 5 enumeration values not handled in switch: 'BitAnd', 'BitOr', 'BitXor'... [-Werror,-Wswitch]
+   36 |     switch (op) {
+      |             ^~
+/home/debianuser/projects/compiler/src/sema/analyzer.cpp:292:21: error: 5 enumeration values not handled in switch: 'BitAnd', 'BitOr', 'BitXor'... [-Werror,-Wswitch]
+  292 |             switch (expression.binary_op) {
+      |                     ^~~~~~~~~~~~~~~~~~~~
+/home/debianuser/projects/compiler/src/sema/analyzer.cpp:805:17: error: enumeration values 'Float' and 'Unsafe' not handled in switch [-Werror,-Wswitch]
+  805 |         switch (expression.kind) {
+      |                 ^~~~~~~~~~~~~~~
+4 errors generated.
+[3/25] Linking CXX static library liblangc_frontend.a
+ninja: build stopped: subcommand failed.

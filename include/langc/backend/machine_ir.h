@@ -227,6 +227,16 @@ struct FrameObject {
     std::uint32_t alignment = 1;
 };
 
+struct Layout {
+    std::vector<std::int16_t> unit;
+    std::vector<std::int32_t> slot;
+    std::vector<std::int32_t> object;
+    std::vector<std::int32_t> saved;
+    std::int32_t outgoing = 0;
+    std::int32_t frame_size = 0;
+    bool scheduled = false;
+};
+
 struct FatBundle {
     std::uint32_t id = 0;
     std::uint32_t data = 0;
@@ -243,6 +253,7 @@ struct Function {
     std::vector<FatBundle> bundles;
     std::vector<Block> blocks;
     std::uint32_t entry = 0;
+    std::optional<Layout> layout;
 };
 
 struct Program {

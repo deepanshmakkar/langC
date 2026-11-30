@@ -1,5 +1,7 @@
 #include "langc/analysis/borrow.h"
 #include "langc/analysis/ownership.h"
+#include "langc/backend/regalloc.h"
+#include "langc/backend/schedule.h"
 #include "langc/backend/x86_64.h"
 #include "langc/frontend/diagnostic.h"
 #include "langc/frontend/frontend.h"
@@ -86,6 +88,7 @@ struct Options {
     std::string module_root;
     langc::ssa::opt::Level opt_level = langc::ssa::opt::Level::O0;
     bool dump_passes = false;
+    bool no_sched = false;
 };
 
 void print_version() {
@@ -104,6 +107,7 @@ void print_help() {
         << "  run <file> [--backend=llvm|native] [--timeout=SECONDS] "
            "[--diagnostic-format=human|json]\n"
         << "  --opt=O0|O1|O2  optimization level for check/build/run (default O0)\n"
+        << "  --no-sched  disable M13 instruction scheduling for native builds\n"
         << "  --dump-passes  print verified IR after every optimization stage\n"
         << "  --module-root=<dir>  resolve non-bundled module imports under <dir>\n"
         << "  version, --version\n"
@@ -363,15 +367,37 @@ std::string main_wrapper(const sema::TypeKind result) {
            "}\n";
 }
 
-langc::machine::Program native_program(const Compilation& compilation) {
+langc::machine::Program native_program(const Compilation& compilation, bool no_sched) {
     const auto typed = langc::typed_ssa::fromSsa(*compilation.ssa);
     langc::typed_ssa::verify(typed);
-    return langc::backend::select(typed);
+    auto program = langc::backend::select(typed);
+    langc::backend::schedule(program, {!no_sched});
+    const char* dump = std::getenv("LANGC_DUMP_BACKEND");
+    const std::string_view dump_selector(dump == nullptr ? "" : dump);
+    for (std::size_t index = 0; index < program.functions.size(); ++index) {
+        auto& function = program.functions.at(index);
+        const auto liveness = langc::backend::computeLiveness(function);
+        auto layout = langc::backend::allocateLinearScan(function, liveness);
+        layout.scheduled = !no_sched;
+        function.layout = layout;
+        if (!dump_selector.empty() &&
+            (dump_selector == "all" || dump_selector == "allocation")) {
+            std::cerr << "function " << function.name << '\n'
+                      << langc::backend::allocationReport(function, liveness);
+        }
+        langc::backend::verifyAllocation(function, liveness);
+    }
+    if (dump != nullptr && (dump_selector == "all" || dump_selector == "dag")) {
+        for (const auto& function : program.functions) {
+            std::cerr << langc::backend::scheduleDagText(function);
+        }
+    }
+    return program;
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Call order is backend, then output.
 int build_executable(const Compilation& compilation, const std::string& backend,
-                     const std::string& output, const fs::path& directory) {
+                     const std::string& output, const fs::path& directory, bool no_sched) {
     const fs::path object_path = directory / "program.o";
     const fs::path wrapper_path = directory / "wrapper.cpp";
     const fs::path wrapper_object = directory / "wrapper.o";
@@ -383,7 +409,7 @@ int build_executable(const Compilation& compilation, const std::string& backend,
     int status = 0;
     if (backend == "native") {
         try {
-            const auto program = native_program(compilation);
+            const auto program = native_program(compilation, no_sched);
             langc::machine::verify(program);
             const fs::path assembly_path = directory / "program.s";
             if (!write_file(assembly_path, langc::backend::emitAssembly(program, true))) {
@@ -571,7 +597,7 @@ int build_command(const Options& options) {
             return 2;
         }
         try {
-            const auto program = native_program(compilation);
+            const auto program = native_program(compilation, options.no_sched);
             langc::machine::verify(program);
             const std::string text = options.emit == "machine-ir"
                                          ? langc::machine::text(program)
@@ -601,7 +627,8 @@ int build_command(const Options& options) {
         std::cerr << "langc: could not create a temporary build directory\n";
         return 3;
     }
-    const int status = build_executable(compilation, options.backend, output.string(), directory);
+    const int status = build_executable(compilation, options.backend, output.string(), directory,
+                                        options.no_sched);
     std::error_code error;
     fs::remove_all(directory, error);
     return status;
@@ -638,8 +665,8 @@ int run_command(const Options& options) {
         return 3;
     }
     const fs::path executable = directory / "program";
-    const int build_status =
-        build_executable(compilation, options.backend, executable.string(), directory);
+    const int build_status = build_executable(compilation, options.backend, executable.string(),
+                                              directory, options.no_sched);
     if (build_status != 0) {
         std::error_code error;
         fs::remove_all(directory, error);
@@ -706,6 +733,14 @@ int parse_options(const int argc, char* argv[], Options& options) {
                 std::cerr << "langc: `--module-root` requires a directory\n";
                 return 2;
             }
+            continue;
+        }
+        if (argument == "--no-sched") {
+            if (options.command != "build" && options.command != "run") {
+                std::cerr << "langc: `--no-sched` is only valid for build/run\n";
+                return 2;
+            }
+            options.no_sched = true;
             continue;
         }
         constexpr std::string_view diagnostic_prefix = "--diagnostic-format=";
@@ -826,6 +861,10 @@ int main(const int argc, char* argv[]) {
     }
     if (options.backend == "llvm" && (options.emit == "asm" || options.emit == "machine-ir")) {
         std::cerr << "langc: `--emit=" << options.emit << "` requires `--backend=native`\n";
+        return 2;
+    }
+    if (options.no_sched && options.backend != "native") {
+        std::cerr << "langc: `--no-sched` requires `--backend=native`\n";
         return 2;
     }
     if (options.backend == "native" && options.emit == "llvm-ir") {

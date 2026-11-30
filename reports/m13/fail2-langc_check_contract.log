@@ -1,0 +1,16 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 6: langc_check_contract
+1/1 Test #6: langc_check_contract .............***Failed   33.05 sec
+FAIL: test 0 -eq 1
+FAIL: grep -q E0701 /home/debianuser/projects/compiler/build/debug/.tmp/langc-m2-contract.b4sAK8/shift.err
+2 M2 contract check(s) failed
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) =  33.06 sec
+
+The following tests FAILED:
+	  6 - langc_check_contract (Failed)
+Errors while running CTest

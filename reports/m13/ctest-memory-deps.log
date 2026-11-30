@@ -1,0 +1,12 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 11: langc_machine_ir_tests
+1/3 Test #11: langc_machine_ir_tests ...........   Passed    0.03 sec
+    Start 12: langc_m13_machine_alloc
+2/3 Test #12: langc_m13_machine_alloc ..........   Passed    0.01 sec
+    Start 13: langc_m13_backend
+3/3 Test #13: langc_m13_backend ................   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 3
+
+Total Test time (real) =   0.04 sec

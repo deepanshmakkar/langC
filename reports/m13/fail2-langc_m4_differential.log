@@ -1,0 +1,23 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 25: langc_m4_differential
+1/1 Test #25: langc_m4_differential ............***Failed    2.03 sec
+PASS bool_if.lang: 7
+PASS divzero.lang: trap
+PASS factorial.lang: 120
+PASS neg_expr.lang: 251
+PASS neg_literal.lang: 251
+PASS neg_local.lang: 251
+PASS overflow.lang: trap
+FAIL unary_min_trap.lang: evaluator=0 compiled=132
+PASS unit.lang: 0
+M4 differential checks: 9, failures: 1
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) =   2.04 sec
+
+The following tests FAILED:
+	 25 - langc_m4_differential (Failed)
+Errors while running CTest

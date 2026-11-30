@@ -43,11 +43,11 @@ struct Parsed {
 }
 
 [[nodiscard]] langc::sema::Value integer(const std::int32_t value) {
-    return langc::sema::Value{langc::sema::TypeKind::I32, value, false};
+    return langc::sema::Value{langc::sema::TypeKind::I32, value, 0, false};
 }
 
 [[nodiscard]] langc::sema::Value boolean(const bool value) {
-    return langc::sema::Value{langc::sema::TypeKind::Bool, 0, value};
+    return langc::sema::Value{langc::sema::TypeKind::Bool, 0, 0, value};
 }
 
 void test_arithmetic_and_calls() {
@@ -193,7 +193,7 @@ fn main() -> i32 { f(); 0 }
     assert(hasCode(call, "E0701"));
 
     Parsed range(R"(
-fn main() -> i32 { 2147483648 }
+fn main() -> i64 { return 9223372036854775809i64; }
 )");
     auto literal = langc::sema::analyze(range.program, range.source);
     assert(literal.hasErrors());

@@ -1,0 +1,46 @@
+ M CMakeLists.txt
+ M PROJECT_LEDGER.md
+ M SCOPE.md
+ M include/langc/backend/machine_ir.h
+ M include/langc/frontend/ast.h
+ M include/langc/frontend/parser.h
+ M include/langc/mir/mir.h
+ M include/langc/sema/evaluator.h
+ M include/langc/sema/hir.h
+ M include/langc/ssa/ssa.h
+ M include/langc/ssa/typed_ir.h
+ M research/DECISION_LOG.md
+ M src/analysis/borrow.cpp
+ M src/analysis/ownership.cpp
+ M src/backend/x86_64.cpp
+ M src/driver/main.cpp
+ M src/frontend/ast.cpp
+ M src/frontend/package.cpp
+ M src/frontend/parser.cpp
+ M src/llvm/llvm_ir.cpp
+ M src/mir/mir.cpp
+ M src/sema/analyzer.cpp
+ M src/sema/evaluator.cpp
+ M src/sema/hir.cpp
+ M src/ssa/opt.cpp
+ M src/ssa/provenance.cpp
+ M src/ssa/ssa.cpp
+ M src/ssa/typed.cpp
+ M tests/bridge/bridge_contract_test.sh
+ M tests/golden/negative/shift.lang
+ M tests/golden/negative/unsupported_float.lang
+ M tests/m11/native_test.sh
+ M tests/m2/frontend_contract_test.sh
+ M tests/m3/semantic_contract_test.sh
+ M tests/unit/sema_test.cpp
+ M tests/unit/ssa_opt_test.cpp
+?? .opencode/
+?? include/langc/backend/regalloc.h
+?? include/langc/backend/schedule.h
+?? include/langc/frontend/bundled_modules.h
+?? reports/m13/
+?? src/backend/regalloc.cpp
+?? src/backend/schedule.cpp
+?? src/frontend/bundled_modules.cpp
+?? tests/m13/
+?? tests/unit/m13_backend_test.cpp

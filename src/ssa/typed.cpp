@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <bit>
 #include <limits>
 #include <map>
 #include <set>
@@ -25,9 +26,21 @@ namespace {
 }
 
 bool isInteger(const Type& type) {
-    return type.kind == Type::Kind::I32 || type.kind == Type::Kind::U8 ||
-           type.kind == Type::Kind::U32 || type.kind == Type::Kind::U64 ||
-           type.kind == Type::Kind::Usize;
+    switch (type.kind) {
+    case Type::Kind::I8:
+    case Type::Kind::I16:
+    case Type::Kind::I32:
+    case Type::Kind::I64:
+    case Type::Kind::Isize:
+    case Type::Kind::U8:
+    case Type::Kind::U16:
+    case Type::Kind::U32:
+    case Type::Kind::U64:
+    case Type::Kind::Usize:
+        return true;
+    default:
+        return false;
+    }
 }
 
 bool isFloating(const Type& type) {
@@ -283,10 +296,20 @@ bool sameType(const Type& left, const Type& right) {
 
 std::string typeName(const Type& type) {
     switch (type.kind) {
+    case Type::Kind::I8:
+        return "i8";
+    case Type::Kind::I16:
+        return "i16";
     case Type::Kind::I32:
         return "i32";
+    case Type::Kind::I64:
+        return "i64";
+    case Type::Kind::Isize:
+        return "isize";
     case Type::Kind::U8:
         return "u8";
+    case Type::Kind::U16:
+        return "u16";
     case Type::Kind::U32:
         return "u32";
     case Type::Kind::U64:
@@ -545,13 +568,19 @@ std::vector<std::uint32_t> dominatorsOf(const Function& function, std::uint32_t 
 
 std::uint32_t integerWidth(const Type& type) {
     switch (type.kind) {
+    case Type::Kind::I8:
     case Type::Kind::U8:
     case Type::Kind::Bool:
     case Type::Kind::Char:
         return 8;
+    case Type::Kind::I16:
+    case Type::Kind::U16:
+        return 16;
     case Type::Kind::I32:
     case Type::Kind::U32:
         return 32;
+    case Type::Kind::I64:
+    case Type::Kind::Isize:
     case Type::Kind::U64:
     case Type::Kind::Usize:
         return 64;
@@ -1607,13 +1636,16 @@ void verify(const Function& function) {
             case Opcode::Sext:
             case Opcode::Zext:
                 require(hasOneResult(inst) && inst.operands.size() == 1 &&
-                            isInteger(operand_type(0)) && isInteger(*inst.type) &&
+                            (isInteger(operand_type(0)) ||
+                             operand_type(0).kind == Type::Kind::Bool) &&
+                            (isInteger(*inst.type) || inst.type->kind == Type::Kind::Bool) &&
                             integerWidth(*inst.type) > integerWidth(operand_type(0)),
                         "SSA integer extension malformed");
                 break;
             case Opcode::Trunc:
                 require(hasOneResult(inst) && inst.operands.size() == 1 &&
-                            isInteger(operand_type(0)) && isInteger(*inst.type) &&
+                            isInteger(operand_type(0)) &&
+                            isInteger(*inst.type) &&
                             integerWidth(*inst.type) < integerWidth(operand_type(0)),
                         "SSA integer truncation malformed");
                 break;
@@ -2562,17 +2594,40 @@ namespace {
 
 TypePtr scalarFromSema(const sema::TypeKind kind) {
     switch (kind) {
+    case sema::TypeKind::I8:
+        return scalar(Type::Kind::I8);
+    case sema::TypeKind::I16:
+        return scalar(Type::Kind::I16);
     case sema::TypeKind::I32:
         return scalar(Type::Kind::I32);
+    case sema::TypeKind::I64:
+        return scalar(Type::Kind::I64);
+    case sema::TypeKind::Isize:
+        return scalar(Type::Kind::Isize);
+    case sema::TypeKind::U8:
+        return scalar(Type::Kind::U8);
+    case sema::TypeKind::U16:
+        return scalar(Type::Kind::U16);
+    case sema::TypeKind::U32:
+        return scalar(Type::Kind::U32);
+    case sema::TypeKind::U64:
+        return scalar(Type::Kind::U64);
+    case sema::TypeKind::Usize:
+        return scalar(Type::Kind::Usize);
+    case sema::TypeKind::F32:
+        return scalar(Type::Kind::F32);
+    case sema::TypeKind::F64:
+        return scalar(Type::Kind::F64);
     case sema::TypeKind::Bool:
         return scalar(Type::Kind::Bool);
     case sema::TypeKind::Unit:
         return scalar(Type::Kind::Unit);
     case sema::TypeKind::Never:
         return scalar(Type::Kind::Never);
-    default:
-        throw std::runtime_error("SSA-to-typed adapter cannot represent source type");
+    case sema::TypeKind::Error:
+        break;
     }
+    throw std::runtime_error("SSA-to-typed adapter cannot represent source type");
 }
 
 Opcode binaryOpcode(const sema::HirExpr::BinaryOp op, const Type& type) {
@@ -2595,6 +2650,16 @@ Opcode binaryOpcode(const sema::HirExpr::BinaryOp op, const Type& type) {
     case sema::HirExpr::BinaryOp::Greater:
     case sema::HirExpr::BinaryOp::GreaterEqual:
         return Opcode::Icmp;
+    case sema::HirExpr::BinaryOp::BitAnd:
+        return Opcode::And;
+    case sema::HirExpr::BinaryOp::BitOr:
+        return Opcode::Or;
+    case sema::HirExpr::BinaryOp::BitXor:
+        return Opcode::Xor;
+    case sema::HirExpr::BinaryOp::Shl:
+        return Opcode::Shl;
+    case sema::HirExpr::BinaryOp::Shr:
+        return Opcode::Ashr;
     }
     return Opcode::IaddWrap;
 }
@@ -2626,6 +2691,11 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
     for (const langc::ssa::SsaFunction& source : program.functions) {
         Function function;
         function.name = source.name;
+        function.is_extern = source.is_extern;
+        function.is_c_abi = source.is_c_abi;
+        function.is_unsafe = source.is_unsafe;
+        function.is_declaration = source.is_declaration;
+        function.link_name = source.link_name;
         std::vector<Type> parameter_types;
         function.parameters.reserve(source.parameters.size());
         for (std::size_t index = 0; index < source.parameters.size(); ++index) {
@@ -2644,7 +2714,15 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
         std::vector<std::uint32_t> block_map(source.blocks.size(), kNoValue);
         for (const langc::ssa::SsaBlock& source_block : source.blocks) {
             for (const langc::ssa::SsaInst& source_inst : source_block.instructions) {
-                if ((source_inst.kind == langc::ssa::SsaInst::Kind::Binary &&
+                if ((source_inst.kind == langc::ssa::SsaInst::Kind::Cast &&
+                     source_inst.cast_source != sema::TypeKind::Bool &&
+                     source_inst.cast_target != sema::TypeKind::Bool &&
+                     source_inst.cast_source != source_inst.cast_target &&
+                     (source_inst.cast_source == sema::TypeKind::F32 ||
+                      source_inst.cast_source == sema::TypeKind::F64 ||
+                      source_inst.cast_target == sema::TypeKind::F32 ||
+                      source_inst.cast_target == sema::TypeKind::F64)) ||
+                    (source_inst.kind == langc::ssa::SsaInst::Kind::Binary &&
                      (source_inst.binary_op == sema::HirExpr::BinaryOp::Add ||
                       source_inst.binary_op == sema::HirExpr::BinaryOp::Subtract ||
                       source_inst.binary_op == sema::HirExpr::BinaryOp::Multiply ||
@@ -2735,7 +2813,15 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
                 if (source_inst.dest != langc::ssa::kNoValue) {
                     inst.results = {source_inst.dest};
                 }
-                inst.type = scalarFromSema(source_inst.type);
+                inst.type = source_inst.kind == langc::ssa::SsaInst::Kind::Cast
+                                ? scalarFromSema(source_inst.cast_target)
+                                : scalarFromSema(source_inst.type);
+                if (source_inst.kind == langc::ssa::SsaInst::Kind::Cast &&
+                    source_inst.cast_source == sema::TypeKind::Bool &&
+                    source_inst.cast_target != sema::TypeKind::Bool) {
+                    inst.type = scalar(Type::Kind::I32);
+                }
+
                 switch (source_inst.kind) {
                 case langc::ssa::SsaInst::Kind::ConstInt:
                     inst.opcode = Opcode::Iconst;
@@ -2747,7 +2833,23 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
                     inst.opcode = Opcode::Bconst;
                     inst.immediate = source_inst.boolean ? 1U : 0U;
                     break;
+                case langc::ssa::SsaInst::Kind::ConstFloat: {
+                    inst.opcode = Opcode::Fconst;
+                    const bool single = source_inst.type == sema::TypeKind::F32;
+                    const std::uint64_t bits =
+                        single ? std::bit_cast<std::uint32_t>(static_cast<float>(source_inst.floating))
+                               : std::bit_cast<std::uint64_t>(source_inst.floating);
+                    inst.immediate = bits;
+                    break;
+                }
                 case langc::ssa::SsaInst::Kind::Unary:
+                    if (source_inst.unary_op == sema::HirExpr::UnaryOp::Negate &&
+                        (source_inst.type == sema::TypeKind::F32 ||
+                         source_inst.type == sema::TypeKind::F64)) {
+                        inst.opcode = Opcode::Fneg;
+                        inst.operands = {source_inst.lhs};
+                        break;
+                    }
                     if (source_inst.unary_op == sema::HirExpr::UnaryOp::Negate &&
                         constants.contains(source_inst.lhs) &&
                         -constants[source_inst.lhs] >= std::numeric_limits<std::int32_t>::min() &&
@@ -2777,6 +2879,59 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
                             ? scalarFromSema(source.values[source_inst.lhs])
                             : scalar(Type::Kind::I32);
                     inst.opcode = binaryOpcode(source_inst.binary_op, *operand_type);
+                    const bool operand_float = operand_type->kind == Type::Kind::F32 ||
+                                               operand_type->kind == Type::Kind::F64;
+                    if (operand_float) {
+                        switch (source_inst.binary_op) {
+                        case sema::HirExpr::BinaryOp::Add:
+                            inst.opcode = Opcode::Fadd;
+                            break;
+                        case sema::HirExpr::BinaryOp::Subtract:
+                            inst.opcode = Opcode::Fsub;
+                            break;
+                        case sema::HirExpr::BinaryOp::Multiply:
+                            inst.opcode = Opcode::Fmul;
+                            break;
+                        case sema::HirExpr::BinaryOp::Divide:
+                            inst.opcode = Opcode::Fdiv;
+                            break;
+                        default:
+                            break;
+                        }
+                        if (inst.opcode == Opcode::Fadd || inst.opcode == Opcode::Fsub ||
+                            inst.opcode == Opcode::Fmul || inst.opcode == Opcode::Fdiv) {
+                            inst.operands = {source_inst.lhs, source_inst.rhs};
+                            inst.predicate = Predicate::None;
+                            break;
+                        }
+                        if (source_inst.binary_op == sema::HirExpr::BinaryOp::Equal ||
+                            source_inst.binary_op == sema::HirExpr::BinaryOp::NotEqual ||
+                            source_inst.binary_op == sema::HirExpr::BinaryOp::Less ||
+                            source_inst.binary_op == sema::HirExpr::BinaryOp::LessEqual ||
+                            source_inst.binary_op == sema::HirExpr::BinaryOp::Greater ||
+                            source_inst.binary_op == sema::HirExpr::BinaryOp::GreaterEqual) {
+                            inst.opcode = Opcode::Fcmp;
+                            inst.predicate = source_inst.binary_op ==
+                                                     sema::HirExpr::BinaryOp::Equal
+                                                 ? Predicate::Oeq
+                                             : source_inst.binary_op ==
+                                                     sema::HirExpr::BinaryOp::NotEqual
+                                                 ? Predicate::Une
+                                             : source_inst.binary_op ==
+                                                     sema::HirExpr::BinaryOp::Less
+                                                 ? Predicate::Olt
+                                             : source_inst.binary_op ==
+                                                     sema::HirExpr::BinaryOp::LessEqual
+                                                 ? Predicate::Ole
+                                             : source_inst.binary_op ==
+                                                     sema::HirExpr::BinaryOp::Greater
+                                                 ? Predicate::Ogt
+                                                 : Predicate::Oge;
+                            inst.type = scalar(Type::Kind::Bool);
+                            inst.operands = {source_inst.lhs, source_inst.rhs};
+                            break;
+                        }
+                    }
                     if ((source_inst.binary_op == sema::HirExpr::BinaryOp::Add ||
                          source_inst.binary_op == sema::HirExpr::BinaryOp::Subtract ||
                          source_inst.binary_op == sema::HirExpr::BinaryOp::Multiply) &&
@@ -2895,19 +3050,70 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
                     break;
                 }
                 case langc::ssa::SsaInst::Kind::Cast: {
-                    if (source_inst.cast_target != source_inst.cast_source) {
-                        throw std::runtime_error(
-                            "SSA-to-typed adapter cannot represent source cast");
+                    const TypePtr source_type = scalarFromSema(source_inst.cast_source);
+                    const TypePtr target_type = scalarFromSema(source_inst.cast_target);
+                    const bool source_float = source_type->kind == Type::Kind::F32 ||
+                                              source_type->kind == Type::Kind::F64;
+                    const bool target_float = target_type->kind == Type::Kind::F32 ||
+                                              target_type->kind == Type::Kind::F64;
+                    const bool source_signed = source_type->kind == Type::Kind::I8 ||
+                                               source_type->kind == Type::Kind::I16 ||
+                                               source_type->kind == Type::Kind::I32 ||
+                                               source_type->kind == Type::Kind::I64 ||
+                                               source_type->kind == Type::Kind::Isize;
+                    if (source_inst.cast_source == source_inst.cast_target) {
+                        const std::uint32_t zero =
+                            static_cast<std::uint32_t>(function.values.size());
+                        function.values.push_back(source_type);
+                        Instruction constant;
+                        constant.results = {zero};
+                        constant.type = source_type;
+                        if (source_float) {
+                            constant.opcode = Opcode::Fconst;
+                            inst.opcode = Opcode::Fadd;
+                            inst.operands = {source_inst.lhs, zero};
+                        } else if (source_type->kind == Type::Kind::Bool) {
+                            constant.opcode = Opcode::Bconst;
+                            inst.opcode = Opcode::Select;
+                            inst.operands = {source_inst.lhs, source_inst.lhs, zero};
+                        } else {
+                            constant.opcode = Opcode::Iconst;
+                            inst.opcode = Opcode::IaddWrap;
+                            inst.operands = {source_inst.lhs, zero};
+                        }
+                        block.instructions.push_back(std::move(constant));
+                        break;
                     }
-                    const std::uint32_t zero = static_cast<std::uint32_t>(function.values.size());
-                    function.values.push_back(scalar(Type::Kind::I32));
-                    Instruction constant;
-                    constant.opcode = Opcode::Iconst;
-                    constant.results = {zero};
-                    constant.type = scalar(Type::Kind::I32);
-                    block.instructions.push_back(std::move(constant));
-                    inst.opcode = Opcode::IaddWrap;
-                    inst.operands = {source_inst.lhs, zero};
+                    if (source_float && target_float) {
+                        inst.opcode = source_type->kind == Type::Kind::F32 &&
+                                              target_type->kind == Type::Kind::F64
+                                          ? Opcode::Fpext
+                                          : Opcode::Fptrunc;
+                    } else if (source_float) {
+                        inst.opcode = source_signed ? Opcode::FptosiChecked
+                                                    : Opcode::FptouiChecked;
+                        inst.effects = Effect::MayTrap;
+                        inst.may_trap = true;
+                        inst.guard = add_checked_guard(GuardKind::InvalidCast);
+                    } else if (target_float) {
+                        inst.opcode = source_signed ? Opcode::Sitofp : Opcode::Uitofp;
+                    } else if (source_inst.cast_source == sema::TypeKind::Bool) {
+                        inst.opcode = Opcode::Zext;
+                        inst.operands = {source_inst.lhs};
+                        inst.type = scalar(Type::Kind::I32);
+                        function.values[source_inst.dest] = inst.type;
+                    } else {
+                        const auto source_width = integerWidth(*source_type);
+                        const auto target_width = integerWidth(*target_type);
+                        if (target_width > source_width) {
+                            inst.opcode = source_signed ? Opcode::Sext : Opcode::Zext;
+                        } else {
+                            inst.opcode = Opcode::Trunc;
+                        }
+                    }
+                    if (inst.opcode != Opcode::BoolEq) {
+                        inst.operands = {source_inst.lhs};
+                    }
                     break;
                 }
                 }
@@ -2963,7 +3169,11 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
                 }
             }
         }
-        result.functions.push_back(std::move(function));
+        if (source.is_extern) {
+            result.externals.push_back(std::move(function));
+        } else {
+            result.functions.push_back(std::move(function));
+        }
     }
     return result;
 }

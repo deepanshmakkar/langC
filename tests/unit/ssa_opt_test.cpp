@@ -30,11 +30,17 @@ using langc::ssa::SsaValueClass;
 namespace opt = langc::ssa::opt;
 
 // NOLINTBEGIN(bugprone-easily-swappable-parameters)
+SsaInst constInt(const std::uint32_t dest, const std::int32_t value);
+SsaInst constInt(const std::uint32_t dest, const TypeKind type, const std::int64_t value);
 SsaInst constInt(const std::uint32_t dest, const std::int32_t value) {
+    return constInt(dest, TypeKind::I32, static_cast<std::int64_t>(value));
+}
+
+SsaInst constInt(const std::uint32_t dest, const TypeKind type, const std::int64_t value) {
     SsaInst inst;
     inst.kind = SsaInst::Kind::ConstInt;
     inst.dest = dest;
-    inst.type = TypeKind::I32;
+    inst.type = type;
     inst.integer = value;
     return inst;
 }

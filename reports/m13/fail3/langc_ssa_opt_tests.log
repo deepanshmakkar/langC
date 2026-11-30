@@ -1,0 +1,14 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 14: langc_ssa_opt_tests
+1/1 Test #14: langc_ssa_opt_tests ..............Subprocess aborted***Exception:   0.03 sec
+FAILED testConstantFoldKeepsTraps: SSA destination out of range
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) =   0.03 sec
+
+The following tests FAILED:
+	 14 - langc_ssa_opt_tests (Subprocess aborted)
+Errors while running CTest

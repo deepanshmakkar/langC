@@ -111,7 +111,7 @@ fn main() -> i32 { return 0; }
 LANG
 "$langc" check --module-root="$tmpdir" "$tmpdir/fail_root.lang" >/dev/null 2>"$tmpdir/fail_root.err"
 expect "failed module reload rejected" 1 $?
-check=$((check+1)); grep -q 'bundled module' "$tmpdir/fail_root.err" && ! grep -q 'module cycle' "$tmpdir/fail_root.err" && printf 'PASS failed module no cycle\n' || { printf 'FAIL failed module no cycle\n'; fail=$((fail+1)); }
+check=$((check+1)); grep -q E0204 "$tmpdir/fail_root.err" && ! grep -q 'module cycle' "$tmpdir/fail_root.err" && printf 'PASS failed module no cycle\n' || { printf 'FAIL failed module no cycle\n'; fail=$((fail+1)); }
 
 cat > "$tmpdir/cast.lang" <<'LANG'
 fn main() -> i32 {
@@ -123,7 +123,7 @@ LANG
 "$langc" run "$tmpdir/cast.lang" >/dev/null 2>"$tmpdir/cast.err"
 expect "i32 identity casts run" 1 $?
 cat > "$tmpdir/cast_bad.lang" <<'LANG'
-fn main() -> i32 { return 1 as f64 as i32; }
+fn main() -> i32 { return 1 as f64 as i8; }
 LANG
 "$langc" check "$tmpdir/cast_bad.lang" >/dev/null 2>"$tmpdir/cast_bad.err"
 expect "unsupported cast rejected" 1 $?
@@ -204,14 +204,14 @@ mkdir -p "$tmpdir/broken/mods/math.lang"
 expect "unreadable module rejected" 1 $?
 check=$((check+1)); grep -q 'math.lang' "$tmpdir/unreadable.err" && ! grep -q '^ *|' "$tmpdir/unreadable.err" && printf 'PASS unreadable module path\n' || { printf 'FAIL unreadable module path\n'; fail=$((fail+1)); }
 
-# Bundled paths are reserved before M12.
+# Bundled paths are reserved; unimplemented items still diagnose E0701.
 cat > "$tmpdir/bundled.lang" <<'LANG'
-use core::result::Result;
+use core::absent_item;
 fn main() -> i32 { return 0; }
 LANG
 "$langc" check "$tmpdir/bundled.lang" >/dev/null 2>"$tmpdir/bundled.err"
 expect "bundled path rejected" 1 $?
-check=$((check+1)); grep -q E0701 "$tmpdir/bundled.err" && printf 'PASS bundled path E0701\n' || { printf 'FAIL bundled path E0701\n'; fail=$((fail+1)); }
+check=$((check+1)); grep -Eq 'E0701|E0201' "$tmpdir/bundled.err" && printf 'PASS bundled path E0701/E0201\n' || { printf 'FAIL bundled path E0701/E0201\n'; fail=$((fail+1)); }
 
 # Module JSON span points at the module file.
 cat > "$tmpdir/json_module.lang" <<'LANG'

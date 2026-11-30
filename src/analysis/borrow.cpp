@@ -1147,6 +1147,7 @@ struct FunctionAnalysis {
         switch (kind) {
         case mir::MirInst::Kind::ConstInt:
         case mir::MirInst::Kind::ConstBool:
+        case mir::MirInst::Kind::ConstFloat:
         case mir::MirInst::Kind::Unary:
         case mir::MirInst::Kind::Binary:
         case mir::MirInst::Kind::Call:

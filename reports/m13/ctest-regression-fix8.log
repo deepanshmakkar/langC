@@ -1,0 +1,135 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+      Start  1: langc_support_tests
+ 1/27 Test  #1: langc_support_tests ..............   Passed    0.00 sec
+      Start  2: langc_runtime_tests
+ 2/27 Test  #2: langc_runtime_tests ..............   Passed    0.00 sec
+      Start  3: langc_runtime_abi_tests
+ 3/27 Test  #3: langc_runtime_abi_tests ..........   Passed    0.04 sec
+      Start  4: langc_frontend_tests
+ 4/27 Test  #4: langc_frontend_tests .............   Passed    0.01 sec
+      Start  5: langc_frontend_fuzz_smoke
+ 5/27 Test  #5: langc_frontend_fuzz_smoke ........   Passed    0.15 sec
+      Start  6: langc_check_contract
+ 6/27 Test  #6: langc_check_contract .............***Failed   45.03 sec
+FAIL: test 0 -eq 1
+FAIL: grep -q E0701 /home/debianuser/projects/compiler/build/debug/.tmp/langc-m2-contract.vFeEmR/shift.err
+2 M2 contract check(s) failed
+
+      Start  7: langc_m2_golden
+ 7/27 Test  #7: langc_m2_golden ..................   Passed    0.23 sec
+      Start  8: langc_sema_tests
+ 8/27 Test  #8: langc_sema_tests .................Subprocess aborted***Exception:   0.04 sec
+langc_sema_tests: /home/debianuser/projects/compiler/tests/unit/sema_test.cpp:234: void (anonymous namespace)::test_nested_min_literal(): Assertion `!nested.ok' failed.
+
+      Start  9: langc_sema_contract
+ 9/27 Test  #9: langc_sema_contract ..............   Passed    1.02 sec
+      Start 10: langc_ssa_ir_tests
+10/27 Test #10: langc_ssa_ir_tests ...............   Passed    0.02 sec
+      Start 11: langc_machine_ir_tests
+11/27 Test #11: langc_machine_ir_tests ...........   Passed    0.03 sec
+      Start 12: langc_m12_call_abi
+12/27 Test #12: langc_m12_call_abi ...............   Passed    0.29 sec
+      Start 13: langc_m12_fat_abi
+13/27 Test #13: langc_m12_fat_abi ................   Passed    0.24 sec
+      Start 14: langc_ssa_opt_tests
+14/27 Test #14: langc_ssa_opt_tests ..............Subprocess aborted***Exception:   0.02 sec
+langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:397: void (anonymous namespace)::testConstantFoldKeepsTraps(): Assertion `findInst(optimized, 7) != nullptr && findInst(optimized, 7)->kind == SsaInst::Kind::Binary' failed.
+
+      Start 15: langc_llvm_memory_tests
+15/27 Test #15: langc_llvm_memory_tests ..........   Passed    0.00 sec
+      Start 16: langc_ssa_tests
+16/27 Test #16: langc_ssa_tests ..................   Passed    0.00 sec
+      Start 17: langc_ownership_tests
+17/27 Test #17: langc_ownership_tests ............   Passed    0.01 sec
+      Start 18: langc_borrow_tests
+18/27 Test #18: langc_borrow_tests ...............   Passed    0.01 sec
+      Start 19: langc_generics_tests
+19/27 Test #19: langc_generics_tests .............   Passed    0.06 sec
+      Start 20: langc_closure_tests
+20/27 Test #20: langc_closure_tests ..............   Passed    0.00 sec
+      Start 21: langc_m4_e2e
+21/27 Test #21: langc_m4_e2e .....................   Passed    7.28 sec
+      Start 22: langc_m11_native
+22/27 Test #22: langc_m11_native .................***Failed    3.53 sec
+PASS constant native build
+PASS constant native run
+PASS negative native build
+PASS negative native run
+PASS negative_local native build
+PASS negative_local native run
+PASS multiplication native build
+PASS multiplication native run
+PASS overflow native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   579 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS overflow native run
+PASS neg_overflow native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   586 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS neg_overflow native run
+PASS divzero native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   593 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS divzero native run
+PASS overflow_div native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   600 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS overflow_div native run
+PASS division native build
+PASS division native run
+PASS remainder native build
+PASS remainder native run
+PASS unit native build
+PASS unit native run
+PASS native CLI run
+PASS native CLI trap status
+PASS locals native build
+PASS locals native run
+PASS calls native build
+PASS calls native run
+PASS parameters native build
+PASS parameters no LLVM library
+PASS floating point frontend deferred
+FAIL floating point diagnostic: missing E0701
+PASS assembly emit
+PASS machine IR emit
+PASS assembly option conflict
+PASS machine IR option conflict
+PASS native LLVM IR conflict
+PASS GNU stack
+PASS explicit frame teardown
+PASS machine descriptor
+PASS no LLVM symbols
+PASS no LLVM library
+1 failures in 42 checks
+
+      Start 23: langc_m11_no_llvm
+23/27 Test #23: langc_m11_no_llvm ................   Passed    0.27 sec
+      Start 24: langc_bridge_contract
+24/27 Test #24: langc_bridge_contract ............   Passed    6.34 sec
+      Start 25: langc_m4_differential
+25/27 Test #25: langc_m4_differential ............***Failed    1.89 sec
+PASS bool_if.lang: 7
+PASS divzero.lang: trap
+PASS factorial.lang: 120
+PASS neg_expr.lang: 251
+PASS neg_literal.lang: 251
+PASS neg_local.lang: 251
+PASS overflow.lang: trap
+FAIL unary_min_trap.lang: evaluator=0 compiled=3
+PASS unit.lang: 0
+M4 differential checks: 9, failures: 1
+
+      Start 26: langc_help
+26/27 Test #26: langc_help .......................   Passed    0.00 sec
+      Start 27: langc_version_contract
+27/27 Test #27: langc_version_contract ...........   Passed    0.03 sec
+
+81% tests passed, 5 tests failed out of 27
+
+Total Test time (real) =  66.58 sec
+
+The following tests FAILED:
+	  6 - langc_check_contract (Failed)
+	  8 - langc_sema_tests (Subprocess aborted)
+	 14 - langc_ssa_opt_tests (Subprocess aborted)
+	 22 - langc_m11_native (Failed)
+	 25 - langc_m4_differential (Failed)
+Errors while running CTest

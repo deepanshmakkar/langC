@@ -131,3 +131,11 @@ before the typed projection (`src/driver/main.cpp`).
 - Rationale: `SCOPE.md` §3 freezes those constructs out; §12 had no M12 amendment. §9.2's full-milestone table cannot by itself expand the approved subset.
 - Consequence: deferred features must not be implemented or used as M12 acceptance criteria without a separate owner decision. No milestone number is assigned. Existing M12 backend/runtime implementation and evidence are preserved; all remaining in-scope acceptance and independent review requirements stand.
 - Evidence: `SCOPE.md` §12, `PROJECT_LEDGER.md` D12 and event log, owner messages `m07085` and `m07911`.
+
+## D13 — M13 source-level expansion and reviewer route (2026-11-29)
+
+- Decision: owner `m08061` authorized M13 to take up the capabilities deferred by `m07085`/`m07911`: floating-point source support, additional integer widths/non-i32 scalars, source-level `extern "C"`, source-level `unsafe`, bundled modules and canonical language-side source/library fixtures. This is M13-specific; `m07911` remains historically accurate and M12 is not reopened.
+- Scope boundary: the exact source subset is recorded in `SCOPE.md` §3 “M13 owner-approved source-level extension” and §12. M13 retains the normative scheduling/liveness/linear-scan/spill/frame-lowering gate. No M14+ feature, normative spec edit or unrelated relaxation is authorized.
+- Reviewer route: owner `m08061` extended D11 to M13 only. Authorized model `opencode-go/beam-free` (Reflection Beam), strongest supported reasoning configuration, fresh context, read-only repository access, independent of the implementer. DeepSeek V4.1 Flash is not required for M13 review and its prior HTTP 402 failure must not block progress. Acceptance criteria are unchanged.
+- Rationale: source-level fixtures must exercise the actual parser→sema→IR→backend→runtime path; synthetic IR alone cannot satisfy the owner-authorized expansion. The bounded subset keeps the work coherent with the present compiler architecture without silently pulling in later-milestone features.
+- Evidence: owner message `m08061`; `SCOPE.md` §3/§12; `PROJECT_LEDGER.md` D13; `reports/m13/IMPLEMENTATION_PLAN.md`.

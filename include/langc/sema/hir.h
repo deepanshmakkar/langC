@@ -9,7 +9,24 @@
 
 namespace langc::sema {
 
-enum class TypeKind : std::uint8_t { I32, Bool, Unit, Never, Error };
+enum class TypeKind : std::uint8_t {
+    I8,
+    I16,
+    I32,
+    I64,
+    Isize,
+    U8,
+    U16,
+    U32,
+    U64,
+    Usize,
+    F32,
+    F64,
+    Bool,
+    Unit,
+    Never,
+    Error
+};
 
 [[nodiscard]] const char* typeName(TypeKind type) noexcept;
 
@@ -42,6 +59,7 @@ struct HirExpr {
 
     enum class Kind : std::uint8_t {
         Integer,
+        Float,
         Bool,
         Unit,
         Local,
@@ -52,13 +70,18 @@ struct HirExpr {
         Block,
         Cast,
     };
-    enum class UnaryOp : std::uint8_t { Negate };
+    enum class UnaryOp : std::uint8_t { Negate, BoolNot, BitNot };
     enum class BinaryOp : std::uint8_t {
         Add,
         Subtract,
         Multiply,
         Divide,
         Remainder,
+        BitAnd,
+        BitOr,
+        BitXor,
+        Shl,
+        Shr,
         Equal,
         NotEqual,
         Less,
@@ -70,7 +93,8 @@ struct HirExpr {
     Kind kind = Kind::Unit;
     TypeKind type = TypeKind::Unit;
     frontend::Span span;
-    std::int32_t integer = 0;
+    std::int64_t integer = 0;
+    double floating = 0;
     bool bool_value = false;
     std::size_t local = 0;
     UnaryOp unary_op = UnaryOp::Negate;
@@ -102,6 +126,11 @@ struct HirFunction {
     HirBlock body;
     std::size_t local_count = 0;
     frontend::Span span;
+    bool is_extern = false;
+    bool is_c_abi = false;
+    bool is_unsafe = false;
+    bool is_declaration = false;
+    std::string link_name;
 };
 
 struct HirProgram {

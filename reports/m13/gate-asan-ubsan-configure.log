@@ -1,0 +1,9 @@
+-- langc 0.1.0
+-- C++ compiler: Clang 19.1.7
+-- Target: x86_64-unknown-linux-gnu
+-- Build ID: 7557cd28facf-dirty
+-- Build type: Debug
+-- ASan: ON; UBSan: ON
+-- Configuring done (1.0s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/debianuser/projects/compiler/build/asan-ubsan

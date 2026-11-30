@@ -38,35 +38,6 @@ std::unique_ptr<Expr> makeError(const Span span) {
     return false;
 }
 
-std::string_view integerSuffix(const std::string_view text) {
-    std::size_t index = 0;
-    if (text.size() >= 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'b')) {
-        const bool hexadecimal = text[1] == 'x';
-        index = 2;
-        while (index < text.size()) {
-            const char value = text[index];
-            const bool digit =
-                hexadecimal ? ((value >= '0' && value <= '9') || (value >= 'a' && value <= 'f') ||
-                               (value >= 'A' && value <= 'F'))
-                            : (value == '0' || value == '1');
-            if (!digit && value != '_') {
-                break;
-            }
-            ++index;
-        }
-        return text.substr(index);
-    }
-    while (index < text.size()) {
-        const char value = text[index];
-        if ((value >= '0' && value <= '9') || value == '_') {
-            ++index;
-        } else {
-            break;
-        }
-    }
-    return text.substr(index);
-}
-
 } // namespace
 
 Parser::Parser(const std::vector<Token>& tokens, std::string file, DiagnosticSink& diagnostics)
@@ -418,14 +389,15 @@ Program Parser::parse() {
         seen_item = true;
         if (at(TokenKind::KwPub)) {
             advance();
+            const bool unsafe_fn = match(TokenKind::KwUnsafe);
             if (at(TokenKind::KwFn)) {
-                auto function = parseFunction(true);
+                auto function = parseFunction(true, false, false, unsafe_fn);
                 if (function != nullptr) {
                     program.functions.push_back(std::move(*function));
                 }
                 continue;
             }
-            if (at(TokenKind::KwConst)) {
+            if (!unsafe_fn && at(TokenKind::KwConst)) {
                 auto constant = parseConst(true);
                 if (constant != nullptr) {
                     program.constants.push_back(std::move(*constant));
@@ -434,6 +406,26 @@ Program Parser::parse() {
             }
             unsupported(current(), "this public item");
             skipBalancedItem();
+            continue;
+        }
+        if (at(TokenKind::KwUnsafe)) {
+            advance();
+            if (at(TokenKind::KwFn)) {
+                auto function = parseFunction(false, false, false, true);
+                if (function != nullptr) {
+                    program.functions.push_back(std::move(*function));
+                }
+                continue;
+            }
+            unsupported(current(), "this unsafe item");
+            skipBalancedItem();
+            continue;
+        }
+        if (at(TokenKind::KwExtern)) {
+            auto functions = parseExtern();
+            for (auto& function : functions) {
+                program.functions.push_back(std::move(*function));
+            }
             continue;
         }
         if (at(TokenKind::KwFn)) {
@@ -456,19 +448,13 @@ Program Parser::parse() {
             skipBalancedItem();
             continue;
         }
-        if (at(TokenKind::KwPub) || at(TokenKind::KwUnsafe)) {
-            unsupported(current(), "visibility or safety modifiers");
-            advance();
-            skipBalancedItem();
-            continue;
-        }
-        if (at(TokenKind::KwExtern) || at(TokenKind::KwStruct) || at(TokenKind::KwEnum) ||
-            at(TokenKind::KwTrait) || at(TokenKind::KwImpl)) {
+        if (at(TokenKind::KwStruct) || at(TokenKind::KwEnum) || at(TokenKind::KwTrait) ||
+            at(TokenKind::KwImpl)) {
             unsupported(current(), "this top-level item");
             skipBalancedItem();
             continue;
         }
-        if (at(TokenKind::KwModule) || at(TokenKind::KwUse) || at(TokenKind::KwConst)) {
+        if (at(TokenKind::KwModule) || at(TokenKind::KwUse)) {
             unsupported(current(), "this top-level item");
             skipToSemicolon();
             continue;
@@ -507,7 +493,55 @@ std::unique_ptr<Const> Parser::parseConst(const bool is_public) {
     return constant;
 }
 
-std::unique_ptr<Function> Parser::parseFunction(const bool is_public) {
+std::vector<std::unique_ptr<Function>> Parser::parseExtern() {
+    advance();
+    if (!at(TokenKind::String)) {
+        unsupported(current(), "extern without a C ABI string");
+        skipBalancedItem();
+        return {};
+    }
+    const Token abi = advance();
+    const std::string_view text = abi.text;
+    if (text.size() < 2 || text.substr(1, text.size() - 2) != "C") {
+        unsupported(abi, "non-C extern ABI");
+        skipBalancedItem();
+        return {};
+    }
+    std::vector<std::unique_ptr<Function>> functions;
+    if (match(TokenKind::LBrace)) {
+        while (!atEnd() && !at(TokenKind::RBrace) && !aborted_) {
+            const bool is_public = match(TokenKind::KwPub);
+            const bool is_unsafe = match(TokenKind::KwUnsafe);
+            if (!at(TokenKind::KwFn)) {
+                error("E0101", current(), "expected `fn` in an extern block");
+                skipToSemicolon();
+                continue;
+            }
+            auto function = parseFunction(is_public, true, true, is_unsafe, true);
+            if (function != nullptr) {
+                functions.push_back(std::move(function));
+            }
+        }
+        expect(TokenKind::RBrace, "'}'");
+        return functions;
+    }
+    const bool is_public = match(TokenKind::KwPub);
+    const bool is_unsafe = match(TokenKind::KwUnsafe);
+    if (!at(TokenKind::KwFn)) {
+        error("E0101", current(), "expected `fn` after `extern \"C\"`");
+        skipToSemicolon();
+        return functions;
+    }
+    auto function = parseFunction(is_public, true, true, is_unsafe, true);
+    if (function != nullptr) {
+        functions.push_back(std::move(function));
+    }
+    return functions;
+}
+
+std::unique_ptr<Function> Parser::parseFunction(const bool is_public, const bool is_extern,
+                                                const bool is_c_abi, const bool is_unsafe,
+                                                const bool is_declaration) {
     const Token function_token = current();
     advance();
     if (!at(TokenKind::Identifier)) {
@@ -562,16 +596,41 @@ std::unique_ptr<Function> Parser::parseFunction(const bool is_public) {
         result.span = current().span;
     }
 
+    if (is_declaration) {
+        if (!expect(TokenKind::Semicolon, "';'")) {
+            synchronizeTopLevel();
+            return nullptr;
+        }
+        auto function = std::make_unique<Function>();
+        function->name = name;
+        function->parameters = std::move(parameters);
+        function->result = result;
+        function->span = Span{function_token.span.byte_start, previous().span.byte_end};
+        function->file = file_;
+        function->is_public = is_public;
+        function->is_extern = is_extern;
+        function->is_c_abi = is_c_abi;
+        function->is_unsafe = is_unsafe;
+        function->is_declaration = true;
+        function->link_name = name;
+        return function;
+    }
+
     auto body = parseBlock();
     const Span span{function_token.span.byte_start, body->span.byte_end};
-    return std::make_unique<Function>(Function{std::move(name),
-                                               std::move(parameters),
-                                               result,
-                                               std::move(*body),
-                                               span,
-                                               file_,
-                                               {},
-                                               is_public});
+    auto function = std::make_unique<Function>();
+    function->name = std::move(name);
+    function->parameters = std::move(parameters);
+    function->result = result;
+    function->body = std::move(*body);
+    function->span = span;
+    function->file = file_;
+    function->is_public = is_public;
+    function->is_extern = is_extern;
+    function->is_c_abi = is_c_abi;
+    function->is_unsafe = is_unsafe;
+    function->link_name = name;
+    return function;
 }
 
 std::unique_ptr<Parameter> Parser::parseParameter() {
@@ -608,8 +667,41 @@ Type Parser::parseType(const bool allow_unit, const std::string_view unit_error)
     if (at(TokenKind::Identifier)) {
         advance();
         const std::string_view name = token.text;
+        if (name == "i8") {
+            return Type{Type::Kind::I8, token.span};
+        }
+        if (name == "i16") {
+            return Type{Type::Kind::I16, token.span};
+        }
         if (name == "i32") {
             return Type{Type::Kind::I32, token.span};
+        }
+        if (name == "i64") {
+            return Type{Type::Kind::I64, token.span};
+        }
+        if (name == "u8") {
+            return Type{Type::Kind::U8, token.span};
+        }
+        if (name == "u16") {
+            return Type{Type::Kind::U16, token.span};
+        }
+        if (name == "u32") {
+            return Type{Type::Kind::U32, token.span};
+        }
+        if (name == "u64") {
+            return Type{Type::Kind::U64, token.span};
+        }
+        if (name == "isize") {
+            return Type{Type::Kind::Isize, token.span};
+        }
+        if (name == "usize") {
+            return Type{Type::Kind::Usize, token.span};
+        }
+        if (name == "f32") {
+            return Type{Type::Kind::F32, token.span};
+        }
+        if (name == "f64") {
+            return Type{Type::Kind::F64, token.span};
         }
         if (name == "bool") {
             return Type{Type::Kind::Bool, token.span};
@@ -815,10 +907,9 @@ std::unique_ptr<Expr> Parser::parseExpression() {
         return makeError(current().span);
     }
     auto expression = parseEquality();
-    while (!aborted_ && (at(TokenKind::AmpAmp) || at(TokenKind::PipePipe) || at(TokenKind::Amp) ||
-                         at(TokenKind::Pipe) || at(TokenKind::Caret))) {
+    while (!aborted_ && (at(TokenKind::AmpAmp) || at(TokenKind::PipePipe))) {
         const Token op = advance();
-        unsupported(op, "logical or bitwise operators");
+        unsupported(op, "logical operators");
         auto right = parseEquality();
         expression = makeError(Span{expression->span.byte_start, right->span.byte_end});
     }
@@ -850,9 +941,14 @@ std::unique_ptr<Expr> Parser::parseRelational() {
     auto left = parseAdditive();
     while (!aborted_ && (at(TokenKind::Shl) || at(TokenKind::Shr))) {
         const Token op = advance();
-        unsupported(op, "shift operators");
         auto right = parseAdditive();
-        left = makeError(Span{left->span.byte_start, right->span.byte_end});
+        auto expression =
+            makeExpr(Expr::Kind::Binary, Span{left->span.byte_start, right->span.byte_end});
+        expression->binary_op =
+            op.kind == TokenKind::Shl ? Expr::BinaryOp::Shl : Expr::BinaryOp::Shr;
+        expression->lhs = std::move(left);
+        expression->rhs = std::move(right);
+        left = std::move(expression);
     }
     bool seen = false;
     while (!aborted_ &&
@@ -888,13 +984,29 @@ std::unique_ptr<Expr> Parser::parseRelational() {
 
 std::unique_ptr<Expr> Parser::parseAdditive() {
     auto left = parseMultiplicative();
-    while (!aborted_ && (at(TokenKind::Plus) || at(TokenKind::Minus))) {
+    while (!aborted_ && (at(TokenKind::Plus) || at(TokenKind::Minus) || at(TokenKind::Amp) ||
+                         at(TokenKind::Pipe) || at(TokenKind::Caret))) {
         const Token op = advance();
         auto right = parseMultiplicative();
         auto expression =
             makeExpr(Expr::Kind::Binary, Span{left->span.byte_start, right->span.byte_end});
-        expression->binary_op =
-            op.kind == TokenKind::Plus ? Expr::BinaryOp::Add : Expr::BinaryOp::Subtract;
+        switch (op.kind) {
+        case TokenKind::Plus:
+            expression->binary_op = Expr::BinaryOp::Add;
+            break;
+        case TokenKind::Minus:
+            expression->binary_op = Expr::BinaryOp::Subtract;
+            break;
+        case TokenKind::Amp:
+            expression->binary_op = Expr::BinaryOp::BitAnd;
+            break;
+        case TokenKind::Pipe:
+            expression->binary_op = Expr::BinaryOp::BitOr;
+            break;
+        default:
+            expression->binary_op = Expr::BinaryOp::BitXor;
+            break;
+        }
         expression->lhs = std::move(left);
         expression->rhs = std::move(right);
         left = std::move(expression);
@@ -934,6 +1046,10 @@ std::unique_ptr<Expr> Parser::parseUnary() {
         const Token op = advance();
         if (op.kind == TokenKind::Minus) {
             pending.push_back(Pending{Expr::UnaryOp::Negate, op.span.byte_start});
+        } else if (op.kind == TokenKind::Bang) {
+            pending.push_back(Pending{Expr::UnaryOp::BoolNot, op.span.byte_start});
+        } else if (op.kind == TokenKind::Tilde) {
+            pending.push_back(Pending{Expr::UnaryOp::BitNot, op.span.byte_start});
         } else {
             unsupported(op, "this unary operator");
             pending.push_back(Pending{Expr::UnaryOp::Unsupported, op.span.byte_start});
@@ -1069,10 +1185,6 @@ std::unique_ptr<Expr> Parser::parsePrimary() {
     switch (token.kind) {
     case TokenKind::Integer: {
         advance();
-        const std::string_view suffix = integerSuffix(token.text);
-        if (!suffix.empty() && suffix != "i32") {
-            unsupported(token, "this integer suffix");
-        }
         auto expression = makeExpr(Expr::Kind::Integer, token.span);
         expression->text = std::string(token.text);
         return expression;
@@ -1167,10 +1279,28 @@ std::unique_ptr<Expr> Parser::parsePrimary() {
     }
     case TokenKind::KwIf:
         return parseIf();
-    case TokenKind::Float:
-        unsupported(token, "float literals");
+    case TokenKind::KwUnsafe: {
         advance();
-        return makeError(token.span);
+        if (!at(TokenKind::LBrace)) {
+            error("E0101", current(), "expected `{` after `unsafe`");
+            return makeError(Span{token.span.byte_start, previous().span.byte_end});
+        }
+        if (!enterNesting()) {
+            return makeError(token.span);
+        }
+        auto block = parseBlock();
+        leaveNesting();
+        auto expression =
+            makeExpr(Expr::Kind::Unsafe, Span{block->span.byte_start, block->span.byte_end});
+        expression->block = std::move(block);
+        return expression;
+    }
+    case TokenKind::Float: {
+        advance();
+        auto expression = makeExpr(Expr::Kind::Float, token.span);
+        expression->text = std::string(token.text);
+        return expression;
+    }
     case TokenKind::Char:
         unsupported(token, "character literals");
         advance();
@@ -1194,7 +1324,6 @@ std::unique_ptr<Expr> Parser::parsePrimary() {
     case TokenKind::KwMatch:
     case TokenKind::KwLoop:
     case TokenKind::KwWhile:
-    case TokenKind::KwUnsafe:
     case TokenKind::KwMove:
     case TokenKind::KwBreak:
     case TokenKind::KwContinue:

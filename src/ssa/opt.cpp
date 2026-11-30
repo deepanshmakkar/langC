@@ -408,7 +408,7 @@ std::size_t instructionCount(const SsaProgram& program) {
 struct Constant {
     bool known = false;
     TypeKind type = TypeKind::Unit;
-    std::int32_t integer = 0;
+    std::int64_t integer = 0;
     bool boolean = false;
 };
 
@@ -440,6 +440,12 @@ SsaInst makeInt(const std::uint32_t dest, const std::int32_t value) {
     return inst;
 }
 
+SsaInst makeTypedInt(const std::uint32_t dest, const TypeKind type, const std::int32_t value) {
+    SsaInst inst = makeInt(dest, value);
+    inst.type = type;
+    return inst;
+}
+
 SsaInst makeBool(const std::uint32_t dest, const bool value) {
     SsaInst inst;
     inst.kind = SsaInst::Kind::ConstBool;
@@ -449,8 +455,8 @@ SsaInst makeBool(const std::uint32_t dest, const bool value) {
     return inst;
 }
 
-bool checkedBinary(const HirExpr::BinaryOp op, const std::int32_t lhs, const std::int32_t rhs,
-                   std::int32_t& result) {
+bool checkedBinary(const HirExpr::BinaryOp op, const std::int64_t lhs, const std::int64_t rhs,
+                   std::int64_t& result) {
     switch (op) {
     case HirExpr::BinaryOp::Add:
         return !__builtin_add_overflow(lhs, rhs, &result);
@@ -475,7 +481,7 @@ bool checkedBinary(const HirExpr::BinaryOp op, const std::int32_t lhs, const std
     }
 }
 
-bool comparison(const HirExpr::BinaryOp op, const std::int32_t lhs, const std::int32_t rhs,
+bool comparison(const HirExpr::BinaryOp op, const std::int64_t lhs, const std::int64_t rhs,
                 bool& result) {
     switch (op) {
     case HirExpr::BinaryOp::Equal:
@@ -562,11 +568,13 @@ bool constantFold(SsaFunction& function) {
                 if (!operand.known || operand.type != TypeKind::I32) {
                     continue;
                 }
-                if (operand.integer == std::numeric_limits<std::int32_t>::min()) {
+                if (operand.integer == std::numeric_limits<std::int32_t>::min() ||
+                    (operand.type == TypeKind::I64 &&
+                     operand.integer == std::numeric_limits<std::int64_t>::min())) {
                     continue;
                 }
                 rewriteInst(block, index, [&](const std::uint32_t dest) {
-                    return makeInt(dest, -operand.integer);
+                    return makeInt(dest, static_cast<std::int32_t>(-operand.integer));
                 });
                 changed = true;
             } else if (inst.kind == SsaInst::Kind::Binary) {
@@ -575,14 +583,23 @@ bool constantFold(SsaFunction& function) {
                 if (!left.known || !right.known || left.type != right.type) {
                     continue;
                 }
-                std::int32_t integer = 0;
+                std::int64_t integer = 0;
                 bool boolean = false;
-                if (left.type == TypeKind::I32 &&
+                if ((left.type == TypeKind::I32 || left.type == TypeKind::I64) &&
                     checkedBinary(inst.binary_op, left.integer, right.integer, integer)) {
-                    rewriteInst(block, index,
-                                [&](const std::uint32_t dest) { return makeInt(dest, integer); });
-                    changed = true;
-                } else if (left.type == TypeKind::I32 &&
+                    const std::int64_t min_value =
+                        left.type == TypeKind::I64 ? std::numeric_limits<std::int64_t>::min()
+                                                   : std::numeric_limits<std::int32_t>::min();
+                    const std::int64_t max_value =
+                        left.type == TypeKind::I64 ? std::numeric_limits<std::int64_t>::max()
+                                                   : std::numeric_limits<std::int32_t>::max();
+                    if (integer >= min_value && integer <= max_value) {
+                        rewriteInst(block, index, [&](const std::uint32_t dest) {
+                            return makeTypedInt(dest, inst.type, static_cast<std::int32_t>(integer));
+                        });
+                        changed = true;
+                    }
+                } else if ((left.type == TypeKind::I32 || left.type == TypeKind::I64) &&
                            comparison(inst.binary_op, left.integer, right.integer, boolean)) {
                     rewriteInst(block, index,
                                 [&](const std::uint32_t dest) { return makeBool(dest, boolean); });
@@ -711,7 +728,7 @@ bool sccp(SsaFunction& function) {
     struct Lattice {
         int state = 0;
         TypeKind type = TypeKind::Unit;
-        std::int32_t integer = 0;
+        std::int64_t integer = 0;
         bool boolean = false;
     };
     std::vector<Lattice> lattice(function.values.size());
@@ -764,9 +781,12 @@ bool sccp(SsaFunction& function) {
         if (inst.kind == SsaInst::Kind::Unary) {
             const Lattice& operand = lattice[inst.lhs];
             if (operand.state == 1 && operand.type == TypeKind::I32) {
-                return operand.integer == std::numeric_limits<std::int32_t>::min()
-                           ? Lattice{2, TypeKind::Unit, 0, false}
-                           : Lattice{1, TypeKind::I32, -operand.integer, false};
+                if (operand.integer == std::numeric_limits<std::int32_t>::min() ||
+                    (operand.type == TypeKind::I64 &&
+                     operand.integer == std::numeric_limits<std::int64_t>::min())) {
+                    return Lattice{2, TypeKind::Unit, 0, false};
+                }
+                return Lattice{1, inst.type, -operand.integer, false};
             }
             return operand.state == 2 ? Lattice{2, TypeKind::Unit, 0, false} : Lattice{};
         }
@@ -774,13 +794,22 @@ bool sccp(SsaFunction& function) {
             const Lattice& left = lattice[inst.lhs];
             const Lattice& right = lattice[inst.rhs];
             if (left.state == 1 && right.state == 1 && left.type == right.type) {
-                std::int32_t integer = 0;
+                std::int64_t integer = 0;
                 bool boolean = false;
-                if (left.type == TypeKind::I32 &&
+                if ((left.type == TypeKind::I32 || left.type == TypeKind::I64) &&
                     checkedBinary(inst.binary_op, left.integer, right.integer, integer)) {
-                    return Lattice{1, TypeKind::I32, integer, false};
+                    const std::int64_t min_value =
+                        left.type == TypeKind::I64 ? std::numeric_limits<std::int64_t>::min()
+                                                   : std::numeric_limits<std::int32_t>::min();
+                    const std::int64_t max_value =
+                        left.type == TypeKind::I64 ? std::numeric_limits<std::int64_t>::max()
+                                                   : std::numeric_limits<std::int32_t>::max();
+                    if (integer >= min_value && integer <= max_value) {
+                        return Lattice{1, inst.type, integer, false};
+                    }
+                    return Lattice{2, TypeKind::Unit, 0, false};
                 }
-                if (left.type == TypeKind::I32 &&
+                if ((left.type == TypeKind::I32 || left.type == TypeKind::I64) &&
                     comparison(inst.binary_op, left.integer, right.integer, boolean)) {
                     return Lattice{1, TypeKind::Bool, 0, boolean};
                 }
@@ -896,7 +925,7 @@ bool sccp(SsaFunction& function) {
             }
             rewriteInst(block, index, [&](const std::uint32_t dest) {
                 return state.type == TypeKind::Bool ? makeBool(dest, state.boolean)
-                                                    : makeInt(dest, state.integer);
+                                                    : makeInt(dest, static_cast<std::int32_t>(state.integer));
             });
             rewrote = true;
         }
@@ -1098,7 +1127,7 @@ bool gvn(SsaFunction& function) {
         int op = 0;
         std::uint32_t lhs = 0;
         std::uint32_t rhs = 0;
-        std::int32_t integer = 0;
+        std::int64_t integer = 0;
         bool boolean = false;
         int cast_source = 0;
         int cast_target = 0;
@@ -1170,8 +1199,30 @@ bool gvn(SsaFunction& function) {
 
 const char* typeText(const TypeKind type) {
     switch (type) {
+    case TypeKind::I8:
+        return "i8";
+    case TypeKind::I16:
+        return "i16";
     case TypeKind::I32:
         return "i32";
+    case TypeKind::I64:
+        return "i64";
+    case TypeKind::Isize:
+        return "isize";
+    case TypeKind::U8:
+        return "u8";
+    case TypeKind::U16:
+        return "u16";
+    case TypeKind::U32:
+        return "u32";
+    case TypeKind::U64:
+        return "u64";
+    case TypeKind::Usize:
+        return "usize";
+    case TypeKind::F32:
+        return "f32";
+    case TypeKind::F64:
+        return "f64";
     case TypeKind::Bool:
         return "bool";
     case TypeKind::Unit:
@@ -1188,6 +1239,10 @@ const char* unaryName(const HirExpr::UnaryOp op) {
     switch (op) {
     case HirExpr::UnaryOp::Negate:
         return "neg";
+    case HirExpr::UnaryOp::BoolNot:
+        return "bool_not";
+    case HirExpr::UnaryOp::BitNot:
+        return "bit_not";
     }
     return "?";
 }
@@ -1216,6 +1271,16 @@ const char* binaryName(const HirExpr::BinaryOp op) {
         return "gt";
     case HirExpr::BinaryOp::GreaterEqual:
         return "ge";
+    case HirExpr::BinaryOp::BitAnd:
+        return "and";
+    case HirExpr::BinaryOp::BitOr:
+        return "or";
+    case HirExpr::BinaryOp::BitXor:
+        return "xor";
+    case HirExpr::BinaryOp::Shl:
+        return "shl";
+    case HirExpr::BinaryOp::Shr:
+        return "shr";
     }
     return "?";
 }
@@ -1421,8 +1486,8 @@ struct Induction {
     std::uint32_t preheader = kNoValue;
     std::uint32_t latch = kNoValue;
     std::uint32_t phi = kNoValue;
-    std::int32_t init = 0;
-    std::int32_t step = 0;
+    std::int64_t init = 0;
+    std::int64_t step = 0;
     std::int64_t lower = 0;
     std::int64_t upper = 0;
 };
@@ -1467,9 +1532,9 @@ Induction findInduction(const SsaFunction& function, const Loop& loop,
         return result;
     }
     for (const SsaPhi& phi : header.phis) {
-        std::int32_t init = 0;
+        std::int64_t init = 0;
         bool have_init = false;
-        std::int32_t step = 0;
+        std::int64_t step = 0;
         bool have_step = false;
         bool candidate = true;
         for (const auto& incoming : phi.incoming) {
@@ -1689,7 +1754,7 @@ bool ivSimplify(SsaFunction& function) {
                     !isComparison(inst.binary_op) || inst.dest == guard_condition) {
                     continue;
                 }
-                std::int32_t constant = 0;
+                std::int64_t constant = 0;
                 bool iv_left = false;
                 Constant value = constantOf(function, inst.rhs);
                 if (value.known && inst.lhs == induction.phi) {
@@ -1742,7 +1807,7 @@ bool strengthReduce(SsaFunction& function) {
                     mul.binary_op != sema::HirExpr::BinaryOp::Multiply) {
                     continue;
                 }
-                std::int32_t factor = 0;
+                std::int64_t factor = 0;
                 if (mul.lhs == induction.phi) {
                     const Constant value = constantOf(function, mul.rhs);
                     if (!value.known || value.type != TypeKind::I32) {
@@ -1758,13 +1823,12 @@ bool strengthReduce(SsaFunction& function) {
                 } else {
                     continue;
                 }
-                std::int32_t init_product = 0;
-                std::int32_t end_product = 0;
-                std::int32_t step_scale = 0;
-                std::int32_t last_step = 0;
+                std::int64_t init_product = 0;
+                std::int64_t end_product = 0;
+                std::int64_t step_scale = 0;
+                std::int64_t last_step = 0;
                 if (__builtin_mul_overflow(induction.init, factor, &init_product) ||
-                    __builtin_mul_overflow(static_cast<std::int32_t>(induction.upper), factor,
-                                           &end_product) ||
+                    __builtin_mul_overflow(induction.upper, factor, &end_product) ||
                     __builtin_mul_overflow(induction.step, factor, &step_scale) ||
                     __builtin_add_overflow(end_product, step_scale, &last_step)) {
                     continue;
@@ -1774,11 +1838,11 @@ bool strengthReduce(SsaFunction& function) {
                 const std::uint32_t initial =
                     newValue(function, TypeKind::I32, SsaValueClass::Scalar);
                 function.blocks[induction.preheader].instructions.push_back(
-                    makeInt(initial, init_product));
+                    makeInt(initial, static_cast<std::int32_t>(init_product)));
                 const std::uint32_t increment_value =
                     newValue(function, TypeKind::I32, SsaValueClass::Scalar);
                 function.blocks[induction.latch].instructions.push_back(
-                    makeInt(increment_value, step_scale));
+                    makeInt(increment_value, static_cast<std::int32_t>(step_scale)));
                 const std::uint32_t increment =
                     newValue(function, TypeKind::I32, SsaValueClass::Scalar);
                 SsaInst add;

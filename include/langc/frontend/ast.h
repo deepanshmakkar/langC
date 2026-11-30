@@ -9,7 +9,23 @@
 namespace langc::frontend {
 
 struct Type {
-    enum class Kind : std::uint8_t { I32, Bool, Unit, Error };
+    enum class Kind : std::uint8_t {
+        I8,
+        I16,
+        I32,
+        I64,
+        U8,
+        U16,
+        U32,
+        U64,
+        Isize,
+        Usize,
+        F32,
+        F64,
+        Bool,
+        Unit,
+        Error
+    };
     Kind kind = Kind::Error;
     Span span;
 };
@@ -43,6 +59,7 @@ struct Expr {
 
     enum class Kind : std::uint8_t {
         Integer,
+        Float,
         Bool,
         Name,
         Unit,
@@ -52,9 +69,10 @@ struct Expr {
         If,
         Block,
         Cast,
+        Unsafe,
         Error,
     };
-    enum class UnaryOp : std::uint8_t { Negate, Unsupported };
+    enum class UnaryOp : std::uint8_t { Negate, BoolNot, BitNot, Unsupported };
     enum class BinaryOp : std::uint8_t {
         Add,
         Subtract,
@@ -67,6 +85,11 @@ struct Expr {
         LessEqual,
         Greater,
         GreaterEqual,
+        BitAnd,
+        BitOr,
+        BitXor,
+        Shl,
+        Shr,
     };
 
     Kind kind = Kind::Error;
@@ -110,6 +133,11 @@ struct Function {
     std::string file;
     std::string module_path;
     bool is_public = false;
+    bool is_extern = false;
+    bool is_c_abi = false;
+    bool is_unsafe = false;
+    bool is_declaration = false;
+    std::string link_name;
 };
 
 struct Const {

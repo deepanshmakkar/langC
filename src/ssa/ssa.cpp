@@ -13,6 +13,43 @@
 namespace langc::ssa {
 namespace {
 
+bool isScalarType(const sema::TypeKind type) {
+    switch (type) {
+    case sema::TypeKind::I8:
+    case sema::TypeKind::I16:
+    case sema::TypeKind::I32:
+    case sema::TypeKind::I64:
+    case sema::TypeKind::Isize:
+    case sema::TypeKind::U8:
+    case sema::TypeKind::U16:
+    case sema::TypeKind::U32:
+    case sema::TypeKind::U64:
+    case sema::TypeKind::Usize:
+    case sema::TypeKind::F32:
+    case sema::TypeKind::F64:
+    case sema::TypeKind::Bool:
+        return true;
+    case sema::TypeKind::Unit:
+    case sema::TypeKind::Never:
+    case sema::TypeKind::Error:
+        return false;
+    }
+    return false;
+}
+
+bool isIntegerType(const sema::TypeKind type) {
+    return isScalarType(type) && type != sema::TypeKind::F32 &&
+           type != sema::TypeKind::F64;
+}
+
+bool isScalar(const sema::TypeKind type) {
+    return isScalarType(type);
+}
+
+bool isInteger(const sema::TypeKind type) {
+    return isIntegerType(type);
+}
+
 std::vector<std::uint32_t> successors(const SsaBlock& block) {
     std::vector<std::uint32_t> result;
     switch (block.terminator.kind) {
@@ -73,6 +110,11 @@ class Builder final {
         out_.name = function.name;
         out_.result = function.result;
         out_.entry = function.entry;
+        out_.is_extern = function.is_extern;
+        out_.is_c_abi = function.is_c_abi;
+        out_.is_unsafe = function.is_unsafe;
+        out_.is_declaration = function.is_declaration;
+        out_.link_name = function.link_name;
         out_.blocks.resize(function.blocks.size());
         for (std::size_t index = 0; index < out_.blocks.size(); ++index) {
             out_.blocks[index].id = static_cast<std::uint32_t>(index);
@@ -162,6 +204,7 @@ class Builder final {
                                     : static_cast<SsaInst::Kind>(static_cast<int>(inst.kind));
                 ssa_inst.type = inst.type;
                 ssa_inst.integer = inst.integer;
+                ssa_inst.floating = inst.floating;
                 ssa_inst.boolean = inst.boolean;
                 ssa_inst.unary_op = inst.unary_op;
                 ssa_inst.binary_op = inst.binary_op;
@@ -226,6 +269,8 @@ const char* kindName(const SsaInst::Kind kind) {
         return "ConstInt";
     case SsaInst::Kind::ConstBool:
         return "ConstBool";
+    case SsaInst::Kind::ConstFloat:
+        return "ConstFloat";
     case SsaInst::Kind::Unary:
         return "Unary";
     case SsaInst::Kind::Binary:
@@ -296,6 +341,7 @@ SsaEffect effectsFor(const SsaProgram& program, const SsaInst& inst) {
     switch (inst.kind) {
     case SsaInst::Kind::ConstInt:
     case SsaInst::Kind::ConstBool:
+    case SsaInst::Kind::ConstFloat:
     case SsaInst::Kind::Cast:
     case SsaInst::Kind::Alloca:
         return SsaEffect::None;
@@ -708,6 +754,7 @@ void verify(const SsaProgram& program) {
                 // otherwise be deleted by DCE while their operands stay live.
                 if (inst.dest == kNoValue &&
                     (inst.kind == SsaInst::Kind::ConstInt ||
+                     inst.kind == SsaInst::Kind::ConstFloat ||
                      inst.kind == SsaInst::Kind::ConstBool || inst.kind == SsaInst::Kind::Unary ||
                      inst.kind == SsaInst::Kind::Binary || inst.kind == SsaInst::Kind::Cast)) {
                     throw std::runtime_error("SSA value-producing instruction requires a result");
@@ -721,8 +768,13 @@ void verify(const SsaProgram& program) {
                 }
                 switch (inst.kind) {
                 case SsaInst::Kind::ConstInt:
-                    if (inst.type != sema::TypeKind::I32) {
+                    if (!isInteger(inst.type)) {
                         throw std::runtime_error("SSA integer constant type mismatch");
+                    }
+                    break;
+                case SsaInst::Kind::ConstFloat:
+                    if (inst.type != sema::TypeKind::F32 && inst.type != sema::TypeKind::F64) {
+                        throw std::runtime_error("SSA float constant type mismatch");
                     }
                     break;
                 case SsaInst::Kind::ConstBool:
@@ -731,17 +783,14 @@ void verify(const SsaProgram& program) {
                     }
                     break;
                 case SsaInst::Kind::Cast:
-                    if ((inst.cast_source != sema::TypeKind::I32 &&
-                         inst.cast_source != sema::TypeKind::Bool) ||
-                        (inst.cast_target != sema::TypeKind::I32 &&
-                         inst.cast_target != sema::TypeKind::Bool) ||
+                    if (!isScalar(inst.cast_source) || !isScalar(inst.cast_target) ||
                         type_of(inst.lhs) != inst.cast_source || inst.type != inst.cast_target) {
                         throw std::runtime_error("SSA cast type mismatch");
                     }
                     break;
                 case SsaInst::Kind::Unary:
-                    if (inst.type != sema::TypeKind::I32 ||
-                        type_of(inst.lhs) != sema::TypeKind::I32) {
+                    if (!isScalar(inst.type) || type_of(inst.lhs) != inst.type ||
+                        inst.type == sema::TypeKind::Bool) {
                         throw std::runtime_error("SSA unary type mismatch");
                     }
                     break;
@@ -760,7 +809,7 @@ void verify(const SsaProgram& program) {
                     if (comparison && inst.type != sema::TypeKind::Bool) {
                         throw std::runtime_error("SSA comparison result type mismatch");
                     }
-                    if (!comparison && inst.type != sema::TypeKind::I32) {
+                    if (!comparison && !isScalar(inst.type)) {
                         throw std::runtime_error("SSA arithmetic result type mismatch");
                     }
                     break;

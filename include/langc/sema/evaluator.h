@@ -10,7 +10,8 @@ namespace langc::sema {
 
 struct Value {
     TypeKind type = TypeKind::Unit;
-    std::int32_t integer = 0;
+    std::int64_t integer = 0;
+    double floating = 0;
     bool boolean = false;
 };
 

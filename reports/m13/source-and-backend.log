@@ -1,0 +1,27 @@
+PASS scalars check
+PASS scalars default build
+PASS scalars default run
+PASS scalars no-sched build
+PASS scalars no-sched run
+PASS extern check
+PASS extern default build
+PASS extern default run
+PASS extern no-sched build
+PASS extern no-sched run
+PASS bundled check
+PASS bundled default build
+PASS bundled default run
+PASS bundled no-sched build
+PASS bundled no-sched run
+PASS pressure check
+PASS pressure default build
+PASS pressure default run
+PASS pressure no-sched build
+PASS pressure no-sched run
+PASS unsafe call rejected
+PASS unsafe call diagnostic
+PASS unsupported C ABI rejected
+PASS unsupported C ABI diagnostic
+PASS pressure asm build
+PASS stack alignment (pushes=6 sub=568)
+M13 source/backend checks: 26, failures: 0

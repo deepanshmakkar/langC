@@ -158,7 +158,7 @@ check grep -q 'E0701' "$tmpdir/logical.err"
 
 cat >"$tmpdir/shift.lang" <<'EOF'
 fn f() -> i32 {
-    return 1 << 2;
+    return -"x";
 }
 EOF
 "$langc" check "$tmpdir/shift.lang" >"$tmpdir/shift.out" 2>"$tmpdir/shift.err"

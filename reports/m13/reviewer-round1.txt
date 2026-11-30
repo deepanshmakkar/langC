@@ -1,0 +1,42 @@
+MILESTONE: M13
+VERDICT: NEEDS_CHANGES
+CRITICAL: 5  MAJOR: 8  MINOR: 4
+FINDINGS: C1 x86_64.cpp:1396-1398 stray brace/return; C2 regalloc metadata not consumed by emitter; C3 regalloc.cpp:58-145 degenerate liveness; C4 extern not propagated to typed SSA/backend; C5 package.cpp bundled modules still rejected. Plus M1-M8, m1-m4.
+EVIDENCE: reports/m13/ctest-current.log (stale binary), direct clang++ compile of src/backend/x86_64.cpp, source inspection.
+
+## Critical findings
+
+- **C1** `src/backend/x86_64.cpp:1396-1398`: stray `return ...; }` after `home()` closes the anonymous namespace early and leaves `store()`/`storeX()` calling `home(function, dest)` without a `function` parameter (`src/backend/x86_64.cpp:1494`, `:1520`); `storeX(function, dest, 0)` call sites no longer match either overload. The file does not compile (`clang++ ... x86_64.cpp` → 8 errors), so current CTest results are stale binary evidence, not proof of the edited tree.
+- **C2** `src/backend/x86_64.cpp` emitter: `load`/`store`/`loadX`/`storeX` always use `home(...)` stack slots; no reference to `Layout::unit`, `slot`, `saved`, `outgoing`, or `frame_size`. `allocateLinearScan` records allocation metadata, but codegen ignores it, so every vreg still has one fixed stack home and physical registers are unused. Gate requirement (linear scan actually allocating) is not met.
+- **C3** `src/backend/regalloc.cpp:58-145`: `position` is never incremented; `block_begin == block_end` for every block; `collect()` aggregates per block and indexes vectors by `block.id`; intervals are therefore not instruction-level and cannot support correctness checking.
+- **C4** Extern is parsed (`src/frontend/parser.cpp:500-535`) but `HirFunction` (`include/langc/sema/hir.h:121`) has no extern/ABI/unsafe/linkage fields, analyzer does not populate externals, `fromSsa` does not populate `typed::Program::externals`, and backend `source_.externals` stays empty. Source-level `extern "C"` cannot compile or link.
+- **C5** `src/frontend/package.cpp:79-86` and `:148-152` still reject bundled roots (`core`, `alloc`, `io`, `fmt`, `math`) as “not available before M12”; no bundled module provider exists. The owner m08061 amendment requires bundled scalar/core/math facilities.
+
+## Major findings
+
+- **M1** `src/backend/regalloc.cpp:155-210`: allocation frees units by vreg id ordering (`other < interval.vreg`), not by interval end; uses `vreg.id` as register-unit index; spill size is always 8 bytes. Allocation is unsound and not typed.
+- **M2** `src/backend/regalloc.cpp:233-257`: `verifyAllocation` indexes `units` by interval position but writes by `interval.vreg`; only checks one interference case; no call-clobber, fixed-register, frame, or alignment checks.
+- **M3** `src/backend/schedule.cpp:46-110`: `last_writer` is updated for uses as well as defs, creating false dependencies; memory alias/effect dependencies are not modeled beyond treating all memory ops as barriers; register pressure is ignored.
+- **M4** `src/backend/x86_64.cpp:1505-1513`: frame size is still `8 * vregs.size()` plus objects; ignores `Layout::frame_size`, spill slots, saved registers, outgoing area, and alignment padding from the allocator.
+- **M5** `src/backend/x86_64.cpp` emitter: no callee-saved save/restore, no outgoing argument area construction, and `Layout::saved`/`outgoing` are unused.
+- **M6** `src/sema/analyzer.cpp:918` (`Unsafe` case) only analyzes the tail expression; there is no unsafe-context state, and `E0410` is not emitted anywhere for extern calls or other unsafe operations.
+- **M7** Optimizer still hardcodes `I32` in key paths (`src/ssa/opt.cpp:440`, `:562`, `:764`, `:1467`, `:1742`), so widened scalars/floats can be miscompiled or dropped by SCCP/folding/strength reduction.
+- **M8** No M13 scheduler/liveness/allocation tests or gate evidence exist (only pre-M13 CTest suites); `reports/m13/FINDINGS.md` is empty.
+
+## Minor findings
+
+- **m1** `include/langc/backend/machine_ir.h:237`: `Layout::scheduled` is never set.
+- **m2** `src/backend/schedule.cpp:152`: `scheduleDagText` reports per-instruction latency as “height,” not critical-path height.
+- **m3** `src/backend/regalloc.cpp:184`: crossing-call GPR intervals are always spilled; no preserved-register allocation.
+- **m4** `src/backend/x86_64.cpp:1375`: `home()`’s new layout-aware branch is unreachable/incorrect because slot offsets are not frame-relative.
+
+## Required corrections and acceptance checks
+
+1. Restore compilability: remove stray brace/return in `x86_64.cpp:1396-1398`; update `store`/`storeX` to accept `const Function&` (or keep old signature) consistently.
+2. Make allocation effective: rewrite emitter to select physical register from `Layout::unit` when `>=0`, otherwise load/store via `Layout::slot` relative to `Layout::frame_size`; apply saved-register save/restore and outgoing area.
+3. Replace degenerate liveness with instruction-position intervals and correct expiry; add call-clobber and fixed-register constraints.
+4. Propagate extern metadata through HIR/MIR/SSA/typed SSA and backend emission; implement E0410 unsafe-context tracking.
+5. Enable bundled module resolution/provider in `package.cpp`.
+6. Add scalar-aware optimizer paths and M13 schedule on/off differential, high-pressure/call/loop, ABI/stack-alignment tests; rerun full CTest matrix on a tree that actually compiles.
+
+No M14+ features or M12 reopenings are proposed.

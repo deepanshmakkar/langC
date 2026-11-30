@@ -1,0 +1,7 @@
+[1/7] Building CXX object CMakeFiles/langc_backend.dir/src/backend/regalloc.cpp.o
+[2/7] Linking CXX static library liblangc_backend.a
+[3/7] Linking CXX executable langc_machine_ir_tests
+[4/7] Linking CXX executable langc_machine_alloc_tests
+[5/7] Linking CXX executable langc
+[6/7] Linking CXX executable langc_native_call_tests
+[7/7] Linking CXX executable langc_native_fat_tests

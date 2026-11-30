@@ -4,8 +4,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <cstdint>
+#include <cstring>
+#include <limits>
 #include <map>
 #include <set>
 #include <sstream>
@@ -16,9 +17,11 @@
 #include <vector>
 
 namespace langc::backend {
-namespace {
+
 using namespace machine;
 using typed_ssa::Type;
+
+namespace {
 
 [[noreturn]] void fail(const std::string& message) {
     throw std::runtime_error(message);
@@ -59,10 +62,23 @@ Width width(const Type& type) {
     return scalarWidth(static_cast<std::uint8_t>(bytes(type)));
 }
 bool integer(const Type& type) {
-    return type.kind == Type::Kind::I32 || type.kind == Type::Kind::U8 ||
-           type.kind == Type::Kind::U32 || type.kind == Type::Kind::U64 ||
-           type.kind == Type::Kind::Usize || type.kind == Type::Kind::Bool ||
-           type.kind == Type::Kind::Char;
+    switch (type.kind) {
+    case Type::Kind::I8:
+    case Type::Kind::I16:
+    case Type::Kind::I32:
+    case Type::Kind::I64:
+    case Type::Kind::Isize:
+    case Type::Kind::U8:
+    case Type::Kind::U16:
+    case Type::Kind::U32:
+    case Type::Kind::U64:
+    case Type::Kind::Usize:
+    case Type::Kind::Bool:
+    case Type::Kind::Char:
+        return true;
+    default:
+        return false;
+    }
 }
 bool supportedScalar(const Type& type) {
     return integer(type) || type.kind == Type::Kind::Pointer || type.kind == Type::Kind::Function ||
@@ -181,7 +197,7 @@ class Selector {
             return found->second;
         const auto home = static_cast<std::uint32_t>(out.frame.size());
         out.frame.push_back(FrameObject{home, 16, 8});
-        const auto address = newReg(out, RegClass::Gpr, Width::B64);
+        const auto address = newReg(out, machine::RegClass::Gpr, Width::B64);
         emit(out, out.entry, Instruction{Opcode::FrameAddr, {address}, {frame(home)}});
         fat_addresses_[id] = address;
         return address;
@@ -203,7 +219,7 @@ class Selector {
                                 : access == Width::B32 ? 4U
                                 : access == Width::B16 ? 2U
                                                      : 1U;
-            const auto scratch = newReg(out, RegClass::Gpr, access);
+            const auto scratch = newReg(out, machine::RegClass::Gpr, access);
             emit(out, block,
                  Instruction{Opcode::Load, {scratch}, {mem(source, access, source_offset)}});
             emit(out, block,
@@ -227,7 +243,7 @@ class Selector {
         out.bundles.push_back(FatBundle{id, data, length});
         for (const auto component : {data, length}) {
             auto& value = out.vregs.at(component);
-            value.reg_class = RegClass::Gpr;
+            value.reg_class = machine::RegClass::Gpr;
             value.width = Width::B64;
             value.bundle = id;
         }
@@ -246,8 +262,8 @@ class Selector {
                          [&](const typed_ssa::FatCarrier& value) { return value.id == carrier; });
         if (found == source.fat_carriers.end())
             fail("native fat reference lacks its carrier");
-        const auto id = fresh ? makeBundle(out, newReg(out, RegClass::Gpr, Width::B64),
-                                           newReg(out, RegClass::Gpr, Width::B64))
+        const auto id = fresh ? makeBundle(out, newReg(out, machine::RegClass::Gpr, Width::B64),
+                                           newReg(out, machine::RegClass::Gpr, Width::B64))
                               : makeBundle(out, found->data, found->length);
         carrier_bundle_[carrier] = id;
         return id;
@@ -341,7 +357,7 @@ class Selector {
             if (!supportedScalar(type) && type.kind != typed_ssa::Type::Kind::Aggregate &&
                 type.kind != typed_ssa::Type::Kind::FatRef)
                 throw Unsupported("unsupported native value type");
-            newReg(out, floating(type) ? RegClass::Xmm : RegClass::Gpr,
+            newReg(out, floating(type) ? RegClass::Xmm : machine::RegClass::Gpr,
                    type.kind == typed_ssa::Type::Kind::Aggregate ||
                            type.kind == typed_ssa::Type::Kind::FatRef
                        ? Width::B64
@@ -384,7 +400,7 @@ class Selector {
                     const auto size = bytes(*phi.type);
                     const auto home = static_cast<std::uint32_t>(out.frame.size());
                     out.frame.push_back(FrameObject{home, size, 8});
-                    const auto address = newReg(out, RegClass::Gpr, Width::B64);
+                    const auto address = newReg(out, machine::RegClass::Gpr, Width::B64);
                     phi_addresses[phi.dest] = address;
                     fat_addresses_[phi.dest] = address;
                     emit(out, out.entry, Instruction{Opcode::FrameAddr, {address}, {frame(home)}});
@@ -409,7 +425,7 @@ class Selector {
                         continue;
                     const auto home = static_cast<std::uint32_t>(out.frame.size());
                     out.frame.push_back(FrameObject{home, 16, 8});
-                    const auto address = newReg(out, RegClass::Gpr, Width::B64);
+                    const auto address = newReg(out, machine::RegClass::Gpr, Width::B64);
                     phi_addresses[phi.dest] = address;
                     emit(out, out.entry, Instruction{Opcode::FrameAddr, {address}, {frame(home)}});
                     const Operand memory{Operand::Kind::Memory, 0, 0, address, 0, 0, Width::B64};
@@ -433,7 +449,7 @@ class Selector {
         const auto locations = argumentLocations(source, returns_aggregate || returns_fat);
         const std::size_t parameter_offset = returns_aggregate || returns_fat ? 1U : 0U;
         if (returns_aggregate || returns_fat) {
-            sret_reg_ = newReg(out, RegClass::Gpr, Width::B64);
+            sret_reg_ = newReg(out, machine::RegClass::Gpr, Width::B64);
             incoming_instructions.push_back(
                 Instruction{Opcode::Param, {sret_reg_}, {imm(0)}, Cond::O, 0, "", Width::B64});
         }
@@ -463,8 +479,8 @@ class Selector {
             const auto& type = source.signature->parameters.at(parameter.source_index);
             if (type.kind != typed_ssa::Type::Kind::FatRef)
                 continue;
-            const auto data = newReg(out, RegClass::Gpr, Width::B64);
-            const auto length = newReg(out, RegClass::Gpr, Width::B64);
+            const auto data = newReg(out, machine::RegClass::Gpr, Width::B64);
+            const auto length = newReg(out, machine::RegClass::Gpr, Width::B64);
             const auto bundle = makeBundle(out, data, length);
             value_bundle_[parameter.value] = bundle;
             emit(out, out.entry,
@@ -524,8 +540,8 @@ class Selector {
                                          [&](const auto& edge) { return edge.first == pred; });
                         if (length == length_phi->incoming.end())
                             fail("typed fat phi lacks its length edge");
-                        const auto data = newReg(out, RegClass::Gpr, Width::B64);
-                        const auto length_reg = newReg(out, RegClass::Gpr, Width::B64);
+                        const auto data = newReg(out, machine::RegClass::Gpr, Width::B64);
+                        const auto length_reg = newReg(out, machine::RegClass::Gpr, Width::B64);
                         const auto edge_bundle = makeBundle(out, data, length_reg);
                         copy(out, pred, data, valueReg(source, out, incoming));
                         copy(out, pred, length_reg, valueReg(source, out, length->second));
@@ -611,15 +627,15 @@ class Selector {
             emit(out, block, Instruction{Opcode::Setcc, {result}, {}, first});
             return;
         }
-        const auto left = newReg(out, RegClass::Gpr, Width::B8);
-        const auto right = newReg(out, RegClass::Gpr, Width::B8);
+        const auto left = newReg(out, machine::RegClass::Gpr, Width::B8);
+        const auto right = newReg(out, machine::RegClass::Gpr, Width::B8);
         emit(out, block, Instruction{Opcode::Setcc, {left}, {}, first});
         emit(out, block, Instruction{Opcode::Setcc, {right}, {}, second});
         std::uint32_t combined = 0;
         if (comparison == typed_ssa::Predicate::Ole) {
-            combined = newReg(out, RegClass::Gpr, Width::B8);
+            combined = newReg(out, machine::RegClass::Gpr, Width::B8);
             emit(out, block, Instruction{combine, {combined}, {reg(left), reg(right)}});
-            const auto ordered = newReg(out, RegClass::Gpr, Width::B8);
+            const auto ordered = newReg(out, machine::RegClass::Gpr, Width::B8);
             emit(out, block, Instruction{Opcode::Setcc, {ordered}, {}, Cond::Np});
             emit(out, block, Instruction{Opcode::And, {result}, {reg(combined), reg(ordered)}});
         } else {
@@ -644,13 +660,13 @@ class Selector {
                                     ? 32U
                                     : 8U;
         const auto conversion_width = bits == 64 ? Width::B64 : Width::B32;
-        const auto converted = newReg(out, RegClass::Gpr, conversion_width);
+        const auto converted = newReg(out, machine::RegClass::Gpr, conversion_width);
         if (bits == 64 && unsigned_conversion) {
             const auto half = floatConstant(out, block, source_type, 9223372036854775808.0);
-            const auto low = newReg(out, RegClass::Gpr, Width::B8);
+            const auto low = newReg(out, machine::RegClass::Gpr, Width::B8);
             floatCompare(out, block, low, typed_ssa::Predicate::Olt, inst.operands.at(0), half);
             const auto adjusted = newReg(out, RegClass::Xmm, source_width);
-            const auto high = newReg(out, RegClass::Gpr, Width::B64);
+            const auto high = newReg(out, machine::RegClass::Gpr, Width::B64);
             emit(out, block,
                  Instruction{Opcode::Fsub, {adjusted}, {reg(inst.operands.at(0)), reg(half)}});
             emit(out, block, Instruction{source_type.kind == typed_ssa::Type::Kind::F32
@@ -688,10 +704,10 @@ class Selector {
         const double upper = std::ldexp(1.0, static_cast<int>(bits));
         const auto lower_value = floatConstant(out, block, source_type, lower);
         const auto upper_value = floatConstant(out, block, source_type, upper);
-        const auto lower_ok = newReg(out, RegClass::Gpr, Width::B8);
-        const auto upper_ok = newReg(out, RegClass::Gpr, Width::B8);
-        const auto ordered = newReg(out, RegClass::Gpr, Width::B8);
-        const auto ranged = newReg(out, RegClass::Gpr, Width::B8);
+        const auto lower_ok = newReg(out, machine::RegClass::Gpr, Width::B8);
+        const auto upper_ok = newReg(out, machine::RegClass::Gpr, Width::B8);
+        const auto ordered = newReg(out, machine::RegClass::Gpr, Width::B8);
+        const auto ranged = newReg(out, machine::RegClass::Gpr, Width::B8);
         floatCompare(out, block, lower_ok,
                      unsigned_conversion ? typed_ssa::Predicate::Ogt : typed_ssa::Predicate::Oge,
                      inst.operands.at(0), lower_value);
@@ -723,7 +739,7 @@ class Selector {
             copy(out, block, inst.results.at(0), reg(converted));
             return;
         }
-        const auto high = newReg(out, RegClass::Gpr, Width::B8);
+        const auto high = newReg(out, machine::RegClass::Gpr, Width::B8);
         emit(out, block, Instruction{Opcode::Test, {},
                                      {reg(inst.operands.at(0)), imm(1LL << 63)}});
         emit(out, block, Instruction{Opcode::Setcc, {high}, {}, Cond::Ne});
@@ -767,7 +783,9 @@ class Selector {
                                           0,
                                           Width::B64,
                                           private_linkage ? mangle(inst.callee)
-                                                          : inst.callee + "@PLT"}}});
+                                                          : (callee->link_name.empty()
+                                                                 ? inst.callee + "@PLT"
+                                                                 : callee->link_name + "@PLT")}}});
             } else if (op == typed_ssa::Opcode::Fadd || op == typed_ssa::Opcode::Fsub ||
                        op == typed_ssa::Opcode::Fmul || op == typed_ssa::Opcode::Fdiv ||
                        op == typed_ssa::Opcode::Fneg || op == typed_ssa::Opcode::Fcmp) {
@@ -826,10 +844,10 @@ class Selector {
                     const auto result_width = out.vregs.at(inst.results.at(0)).width;
                     const auto multiply_width =
                         result_width == Width::B64 ? Width::B64 : Width::B32;
-                    const auto lhs = newReg(out, RegClass::Gpr, multiply_width);
-                    const auto rhs = newReg(out, RegClass::Gpr, multiply_width);
-                    const auto low = newReg(out, RegClass::Gpr, multiply_width);
-                    const auto high = newReg(out, RegClass::Gpr, multiply_width);
+                    const auto lhs = newReg(out, machine::RegClass::Gpr, multiply_width);
+                    const auto rhs = newReg(out, machine::RegClass::Gpr, multiply_width);
+                    const auto low = newReg(out, machine::RegClass::Gpr, multiply_width);
+                    const auto high = newReg(out, machine::RegClass::Gpr, multiply_width);
                     if (out.vregs.at(inst.operands.at(0)).width != multiply_width) {
                         emit(out, block.id,
                              Instruction{Opcode::Movzx, {lhs}, {reg(inst.operands.at(0))}});
@@ -925,8 +943,8 @@ class Selector {
                        op == typed_ssa::Opcode::AshrCheckedCount ||
                        op == typed_ssa::Opcode::LshrCheckedCount) {
                 const auto operand_width = out.vregs.at(inst.results.at(0)).width;
-                const auto limit = newReg(out, RegClass::Gpr, Width::B32);
-                const auto invalid = newReg(out, RegClass::Gpr, Width::B8);
+                const auto limit = newReg(out, machine::RegClass::Gpr, Width::B32);
+                const auto invalid = newReg(out, machine::RegClass::Gpr, Width::B8);
                 copy(out, block.id, limit,
                      imm(operand_width == Width::B8    ? 8
                          : operand_width == Width::B16 ? 16
@@ -958,7 +976,7 @@ class Selector {
                                       reg(inst.operands.at(2))}});
                     continue;
                 }
-                const auto scratch = newReg(out, RegClass::Gpr, width(*inst.type));
+                const auto scratch = newReg(out, machine::RegClass::Gpr, width(*inst.type));
                 emit(out, block.id,
                      Instruction{Opcode::Cmp,
                                  {},
@@ -1035,8 +1053,8 @@ class Selector {
                        op == typed_ssa::Opcode::PtrQualify) {
                 copy(out, block.id, inst.results.at(0), reg(inst.operands.at(0)));
             } else if (op == typed_ssa::Opcode::FatrefMake) {
-                const auto data = newReg(out, RegClass::Gpr, Width::B64);
-                const auto length = newReg(out, RegClass::Gpr, Width::B64);
+                const auto data = newReg(out, machine::RegClass::Gpr, Width::B64);
+                const auto length = newReg(out, machine::RegClass::Gpr, Width::B64);
                 const auto bundle = makeBundle(out, data, length);
                 carrier_bundle_[inst.carrier] = bundle;
                 value_bundle_[inst.results.at(0)] = bundle;
@@ -1112,7 +1130,9 @@ class Selector {
                 if (callee == nullptr || callee->signature == nullptr)
                     fail("native call has no function signature");
                 CallDesc call;
-                call.symbol = indirect ? "" : callee->name;
+                call.symbol = indirect ? ""
+                                       : callee->link_name.empty() ? callee->name
+                                                                   : callee->link_name;
                 call.indirect = indirect;
                 call.private_linkage = !indirect &&
                                        std::any_of(source_.functions.begin(), source_.functions.end(),
@@ -1128,7 +1148,7 @@ class Selector {
                 call.has_sret = has_sret;
                 if (call.has_result) {
                     call.result_class =
-                        floating(*source.values.at(inst.results.at(0))) ? RegClass::Xmm : RegClass::Gpr;
+                        floating(*source.values.at(inst.results.at(0))) ? RegClass::Xmm : machine::RegClass::Gpr;
                 }
                 std::vector<Operand> operands;
                 if (indirect)
@@ -1184,7 +1204,7 @@ class Selector {
                                16);
             }
             if (aggregate_return || fat_return) {
-                const auto result = newReg(out, RegClass::Gpr, Width::B64);
+                const auto result = newReg(out, machine::RegClass::Gpr, Width::B64);
                 copy(out, block.id, result, reg(sret_reg_));
                 out.blocks.at(block.id).terminator =
                     Terminator{Terminator::Kind::Return, 0, 0, 0, reg(result)};
@@ -1232,7 +1252,7 @@ class Selector {
             Instruction instruction{Opcode::Call, {}, std::move(operands), Cond::O, 0,
                                     term.source_location, Width::None};
             instruction.call = CallDesc{term.callee_name, locations,
-                                        RegClass::Gpr, false, false,
+                                        machine::RegClass::Gpr, false, false,
                                         !indirect && !std::any_of(
                                             source_.functions.begin(), source_.functions.end(),
                                             [&](const typed_ssa::Function& function) {
@@ -1259,7 +1279,7 @@ class Selector {
         const auto widen = [&](std::uint32_t source) {
             if (out.vregs.at(source).width == width)
                 return source;
-            const auto extended = newReg(out, RegClass::Gpr, width);
+            const auto extended = newReg(out, machine::RegClass::Gpr, width);
             emit(out, block_id, Instruction{Opcode::Movzx, {extended}, {reg(source)}});
             return extended;
         };
@@ -1267,11 +1287,11 @@ class Selector {
         const auto division_rhs = widen(rhs);
         const bool signed_div = inst.opcode == typed_ssa::Opcode::SdivChecked ||
                                 inst.opcode == typed_ssa::Opcode::SremChecked;
-        const auto safe_lhs = newReg(out, RegClass::Gpr, width);
-        const auto safe_rhs = newReg(out, RegClass::Gpr, width);
-        const auto one = newReg(out, RegClass::Gpr, width);
-        const auto zero = newReg(out, RegClass::Gpr, Width::B8);
-        const auto invalid = newReg(out, RegClass::Gpr, Width::B8);
+        const auto safe_lhs = newReg(out, machine::RegClass::Gpr, width);
+        const auto safe_rhs = newReg(out, machine::RegClass::Gpr, width);
+        const auto one = newReg(out, machine::RegClass::Gpr, width);
+        const auto zero = newReg(out, machine::RegClass::Gpr, Width::B8);
+        const auto invalid = newReg(out, machine::RegClass::Gpr, Width::B8);
         copy(out, block_id, one, imm(1));
         emit(out, block_id,
              Instruction{Opcode::Cmp, {}, {reg(division_rhs), imm(0)}, Cond::O, 0, "", width});
@@ -1279,10 +1299,10 @@ class Selector {
         emit(out, block_id,
              Instruction{Opcode::Cmov, {safe_rhs}, {reg(division_rhs), reg(one)}, Cond::E});
         if (signed_div) {
-            const auto is_min = newReg(out, RegClass::Gpr, Width::B8);
-            const auto is_neg_one = newReg(out, RegClass::Gpr, Width::B8);
-            const auto overflow = newReg(out, RegClass::Gpr, Width::B8);
-            const auto zero_value = newReg(out, RegClass::Gpr, width);
+            const auto is_min = newReg(out, machine::RegClass::Gpr, Width::B8);
+            const auto is_neg_one = newReg(out, machine::RegClass::Gpr, Width::B8);
+            const auto overflow = newReg(out, machine::RegClass::Gpr, Width::B8);
+            const auto zero_value = newReg(out, machine::RegClass::Gpr, width);
             copy(out, block_id, zero_value, imm(0));
             emit(out, block_id,
                  Instruction{
@@ -1316,7 +1336,7 @@ class Selector {
     void emitOperation(Function& out, std::uint32_t block_id, const typed_ssa::Instruction& inst,
                        std::uint32_t lhs, std::uint32_t rhs, bool signed_div, Width result_width) {
         const auto width = out.vregs.at(lhs).width;
-        const auto raw_result = newReg(out, RegClass::Gpr, width);
+        const auto raw_result = newReg(out, machine::RegClass::Gpr, width);
         if (signed_div)
             emit(out, block_id, Instruction{Opcode::Cqo, {}, {reg(lhs)}, Cond::O, 0, "", width});
         emit(out, block_id,
@@ -1356,11 +1376,53 @@ const char* ptr(Width width) {
 std::string label(const Function& function, std::uint32_t block) {
     return ".L" + function.name + "_b" + std::to_string(block);
 }
-std::int64_t home(const std::uint32_t id) {
-    return -8 * (static_cast<std::int64_t>(id) + 1);
+std::int64_t home(const Function& function, const std::uint32_t id) {
+    if (function.layout) {
+        const auto& slots = function.layout->slot;
+        if (id < slots.size() && slots.at(id) >= 0) {
+            return slots.at(id) - function.layout->frame_size;
+        }
+        const auto& units = function.layout->unit;
+        if (id < units.size()) {
+            const auto unit = units.at(id);
+            if (unit < 0) {
+                return -48 - 8 * (static_cast<std::int64_t>(id) + 1);
+            }
+            const auto& saved = function.layout->saved;
+            if (static_cast<std::size_t>(unit) < saved.size() &&
+                saved.at(static_cast<std::size_t>(unit)) > 0) {
+                return saved.at(static_cast<std::size_t>(unit)) -
+                       function.layout->frame_size;
+            }
+        }
+    }
+    return -48 - 8 * (static_cast<std::int64_t>(id) + 1);
 }
 std::string offset(const std::int64_t value) {
     return value == 0 ? "" : value < 0 ? "-" + std::to_string(-value) : "+" + std::to_string(value);
+}
+std::int16_t unitIndex(const Function& function, std::uint32_t id) {
+    if (!function.layout || id >= function.layout->unit.size()) {
+        return -1;
+    }
+    return function.layout->unit.at(id);
+}
+const char* unitGpr(std::int16_t unit, Width width) {
+    static const char* names64[] = {"rbx", "r12", "r13", "r14", "r15"};
+    static const char* names32[] = {"ebx", "r12d", "r13d", "r14d", "r15d"};
+    static const char* names8[] = {"bl", "r12b", "r13b", "r14b", "r15b"};
+    if (unit < 0 || unit >= 5) {
+        return nullptr;
+    }
+    return width == Width::B8 ? names8[unit] : width == Width::B32 ? names32[unit] : names64[unit];
+}
+const char* unitXmm(std::int16_t unit) {
+    if (unit < 5 || unit >= 19) {
+        return nullptr;
+    }
+    static const char* names[] = {"xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8",
+                                  "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15"};
+    return names[unit - 5];
 }
 
 Program lowerPseudos(const Program& program) {
@@ -1426,8 +1488,13 @@ class Emitter {
               unsigned scratch = 0) {
         const char* target = r32(reg_width, scratch);
         if (operand.kind == Operand::Kind::VReg) {
-            out_ << "  mov " << target << ", " << ptr(reg_width) << " ptr [rbp"
-                 << offset(home(operand.reg)) << "]\n";
+            const auto unit = unitIndex(function, operand.reg);
+            if (const char* name = unitGpr(unit, reg_width)) {
+                out_ << "  mov " << target << ", " << name << '\n';
+            } else {
+                out_ << "  mov " << target << ", " << ptr(reg_width) << " ptr [rbp"
+                     << offset(home(function, operand.reg)) << "]\n";
+            }
         } else if (operand.kind == Operand::Kind::Immediate) {
             if (reg_width == Width::B64 &&
                 (operand.immediate > INT32_MAX || operand.immediate < INT32_MIN))
@@ -1445,22 +1512,36 @@ class Emitter {
             fail("assembly operand cannot be loaded");
     }
     std::int64_t frameOffset(const Function& function, std::uint32_t id) {
-        std::int64_t value = -8 * static_cast<std::int64_t>(function.vregs.size());
+        if (function.layout && id < function.layout->object.size() &&
+            function.layout->object.at(id) > 0) {
+            return function.layout->object.at(id);
+        }
+        std::int64_t value = -48 - 8 * static_cast<std::int64_t>(function.vregs.size());
         for (std::uint32_t index = 0; index <= id; ++index) {
             const auto size = static_cast<std::int64_t>(function.frame.at(index).size);
             value -= std::max<std::int64_t>(16, (size + 15) - (size + 15) % 16);
         }
         return value;
     }
-    void store(std::uint32_t dest, Width reg_width, unsigned scratch = 0) {
-        out_ << "  mov " << ptr(reg_width) << " ptr [rbp" << offset(home(dest)) << "], "
-             << r32(reg_width, scratch) << '\n';
+    void store(const Function& function, std::uint32_t dest, Width reg_width, unsigned scratch = 0) {
+        if (const char* name = unitGpr(unitIndex(function, dest), reg_width)) {
+            out_ << "  mov " << name << ", " << r32(reg_width, scratch) << '\n';
+        } else {
+            out_ << "  mov " << ptr(reg_width) << " ptr [rbp" << offset(home(function, dest))
+                 << "], " << r32(reg_width, scratch) << '\n';
+        }
     }
     void loadX(const Function& function, const Operand& operand, unsigned scratch) {
         if (operand.kind == Operand::Kind::VReg) {
             const auto width = function.vregs.at(operand.reg).width;
-            out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " xmm" << scratch
-                 << ", [rbp" << offset(home(operand.reg)) << "]\n";
+            const auto unit = unitIndex(function, operand.reg);
+            if (const char* name = unitXmm(unit)) {
+                out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " xmm" << scratch
+                     << ", " << name << '\n';
+            } else {
+                out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " xmm" << scratch
+                     << ", [rbp" << offset(home(function, operand.reg)) << "]\n";
+            }
         } else if (operand.kind == Operand::Kind::Immediate) {
             out_ << "  movabs rcx, " << operand.immediate << '\n';
             out_ << "  movq xmm" << scratch << ", rcx\n";
@@ -1476,10 +1557,15 @@ class Emitter {
         out_ << "  mov" << (operand.width == Width::B64 ? "sd" : "ss") << " ptr [rdx"
              << offset(operand.offset) << "], xmm" << scratch << '\n';
     }
-    void storeX(std::uint32_t dest, unsigned scratch) {
+    void storeX(const Function& function, std::uint32_t dest, unsigned scratch) {
         const auto width = destWidths_.at(dest);
-        out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " [rbp"
-             << offset(home(dest)) << "], xmm" << scratch << '\n';
+        if (const char* name = unitXmm(unitIndex(function, dest))) {
+            out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " " << name << ", xmm"
+                 << scratch << '\n';
+        } else {
+            out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " [rbp"
+                 << offset(home(function, dest)) << "], xmm" << scratch << '\n';
+        }
     }
     void selectFunction(const Function& function) {
         destWidths_.clear();
@@ -1488,17 +1574,38 @@ class Emitter {
     }
     void emit(const Function& function) {
         selectFunction(function);
-        std::int64_t frame_size = 8 * static_cast<std::int64_t>(function.vregs.size());
-        for (const auto& object : function.frame) {
-            const auto size = static_cast<std::int64_t>(object.size);
-            frame_size += std::max<std::int64_t>(16, (size + 15) - (size + 15) % 16);
+        std::int64_t frame_size = function.layout
+                                      ? function.layout->frame_size
+                                      : 48 + 8 * static_cast<std::int64_t>(function.vregs.size());
+        if (!function.layout) {
+            for (const auto& object : function.frame) {
+                const auto size = static_cast<std::int64_t>(object.size);
+                frame_size += std::max<std::int64_t>(16, (size + 15) - (size + 15) % 16);
+            }
+            frame_size += 15;
+            frame_size -= frame_size % 16;
         }
-        frame_size += 15;
-        frame_size -= frame_size % 16;
+        static const char* saved64[] = {"rbx", "r12", "r13", "r14", "r15"};
+        std::uint32_t saved_count = 0;
+        if (function.layout) {
+            for (std::size_t unit = 0; unit < function.layout->saved.size(); ++unit) {
+                if (function.layout->saved.at(unit) > 0) {
+                    ++saved_count;
+                }
+            }
+        }
         out_ << ".intel_syntax noprefix\n.text\n.globl " << mangle(function.name) << "\n.type "
              << mangle(function.name) << ", @function\n"
-             << mangle(function.name) << ":\n  push rbp\n  mov rbp, rsp\n  sub rsp, " << frame_size
-             << '\n';
+             << mangle(function.name) << ":\n  push rbp\n";
+        if (function.layout) {
+            for (std::size_t unit = 0; unit < function.layout->saved.size(); ++unit) {
+                if (function.layout->saved.at(unit) > 0) {
+                    out_ << "  push " << saved64[unit] << '\n';
+                }
+            }
+        }
+        out_ << "  mov rbp, rsp\n  sub rsp, "
+             << frame_size + static_cast<std::int64_t>(saved_count % 2U) * 8 << '\n';
         for (const auto& block : function.blocks) {
             out_ << label(function, block.id) << ":\n";
             for (const auto& inst : block.instructions)
@@ -1520,7 +1627,15 @@ class Emitter {
                     loadX(function, term.value, 0);
                 else
                     load(function, term.value, resultWidth(function), 0);
-                out_ << "  mov rsp, rbp\n  pop rbp\n  ret\n";
+                out_ << "  mov rsp, rbp\n";
+                if (function.layout) {
+                    for (std::size_t unit = function.layout->saved.size(); unit-- > 0;) {
+                        if (function.layout->saved.at(unit) > 0) {
+                            out_ << "  pop " << saved64[unit] << '\n';
+                        }
+                    }
+                }
+                out_ << "  pop rbp\n  ret\n";
             } else
                 out_ << "  call langc_rt_trap@PLT\n  ud2\n";
         }
@@ -1541,11 +1656,11 @@ class Emitter {
                 out_ << "  lea rax, [rip+" << inst.operands.at(0).symbol << "]\n";
             else
                 load(function, inst.operands.at(0), w);
-            store(inst.defs.at(0), w);
+            store(function, inst.defs.at(0), w);
             break;
         case Opcode::Fmov:
             loadX(function, inst.operands.at(0), 0);
-            storeX(inst.defs.at(0), 0);
+            storeX(function, inst.defs.at(0), 0);
             break;
         case Opcode::Movzx:
         case Opcode::Movsx: {
@@ -1555,20 +1670,20 @@ class Emitter {
             load(function, inst.operands.at(0), source);
             out_ << "  mov" << (inst.opcode == Opcode::Movsx ? "sx" : "zx") << ' ' << r32(w, 0)
                  << ", " << r32(source, 0) << '\n';
-            store(inst.defs.at(0), w);
+            store(function, inst.defs.at(0), w);
         } break;
         case Opcode::Trunc: {
             const Width source = function.vregs.at(inst.operands.at(0).reg).width;
             load(function, inst.operands.at(0), source);
-            store(inst.defs.at(0), w);
+            store(function, inst.defs.at(0), w);
         } break;
         case Opcode::Load:
             if (function.vregs.at(inst.defs.at(0)).reg_class == RegClass::Xmm) {
                 loadX(function, inst.operands.at(0), 0);
-                storeX(inst.defs.at(0), 0);
+                storeX(function, inst.defs.at(0), 0);
             } else {
                 load(function, inst.operands.at(0), w);
-                store(inst.defs.at(0), w);
+                store(function, inst.defs.at(0), w);
             }
             break;
         case Opcode::Store:
@@ -1599,14 +1714,14 @@ class Emitter {
                      : inst.opcode == Opcode::Or   ? "or"
                                                    : "xor")
                  << ' ' << r32(w, 0) << ", " << r32(w, 1) << '\n';
-            store(inst.defs.at(0), w);
+            store(function, inst.defs.at(0), w);
             break;
         case Opcode::Neg:
         case Opcode::Not:
             load(function, inst.operands.at(0), w);
             out_ << "  " << (inst.opcode == Opcode::Neg ? "neg" : "not") << ' ' << r32(w, 0)
                  << '\n';
-            store(inst.defs.at(0), w);
+            store(function, inst.defs.at(0), w);
             break;
         case Opcode::Cmp:
             load(function, inst.operands.at(0), w);
@@ -1623,7 +1738,7 @@ class Emitter {
             // Avoid SETcc's destination-register false dependency.
             out_ << "  mov eax, 0\n  mov ecx, 1\n  cmov" << condName(inst.condition)
                  << " eax, ecx\n";
-            store(inst.defs.at(0), w);
+            store(function, inst.defs.at(0), w);
             break;
         case Opcode::Fconst:
             if (w == Width::B64) {
@@ -1633,7 +1748,7 @@ class Emitter {
                 out_ << "  mov eax, " << inst.operands.at(0).immediate << '\n';
                 out_ << "  movd xmm0, eax\n";
             }
-            storeX(inst.defs.at(0), 0);
+            storeX(function, inst.defs.at(0), 0);
             break;
         case Opcode::Fadd:
         case Opcode::Fsub:
@@ -1650,12 +1765,12 @@ class Emitter {
                                                    : "ucomi")
                  << (w == Width::B64 ? "sd" : "ss") << " xmm0, xmm1\n";
             if (inst.opcode != Opcode::Fcmp)
-                storeX(inst.defs.at(0), 0);
+                storeX(function, inst.defs.at(0), 0);
             break;
         case Opcode::Fsqrt:
             loadX(function, inst.operands.at(0), 0);
             out_ << "  sqrt" << (w == Width::B64 ? "sd" : "ss") << " xmm0, xmm0\n";
-            storeX(inst.defs.at(0), 0);
+            storeX(function, inst.defs.at(0), 0);
             break;
         case Opcode::Fneg:
             loadX(function, inst.operands.at(0), 0);
@@ -1665,28 +1780,28 @@ class Emitter {
                 out_ << "  mov eax, 0x80000000\n  movd xmm1, eax\n";
             }
             out_ << "  xorps xmm0, xmm1\n";
-            storeX(inst.defs.at(0), 0);
+            storeX(function, inst.defs.at(0), 0);
             break;
         case Opcode::Cvtsi2ss:
         case Opcode::Cvtsi2sd:
             load(function, inst.operands.at(0), inst.width);
             out_ << "  cvtsi2" << (inst.opcode == Opcode::Cvtsi2sd ? "sd" : "ss") << " xmm0, "
                  << r32(inst.width, 0) << '\n';
-            storeX(inst.defs.at(0), 0);
+            storeX(function, inst.defs.at(0), 0);
             break;
         case Opcode::Cvttss2si:
         case Opcode::Cvttsd2si:
             loadX(function, inst.operands.at(0), 0);
             out_ << "  cvtt" << (inst.opcode == Opcode::Cvttsd2si ? "sd2si" : "ss2si") << ' '
                  << r32(w, 0) << ", xmm0\n";
-            store(inst.defs.at(0), w);
+            store(function, inst.defs.at(0), w);
             break;
         case Opcode::Cvtss2sd:
         case Opcode::Cvtsd2ss:
             loadX(function, inst.operands.at(0), 0);
             out_ << "  cvt" << (inst.opcode == Opcode::Cvtss2sd ? "ss2sd" : "sd2ss")
                  << " xmm0, xmm0\n";
-            storeX(inst.defs.at(0), 0);
+            storeX(function, inst.defs.at(0), 0);
             break;
         case Opcode::Fselect: {
             load(function, inst.operands.at(0), Width::B8, 0);
@@ -1697,21 +1812,21 @@ class Emitter {
                  << "  mov" << (w == Width::B64 ? "sd" : "ss") << " xmm0, xmm1\n"
                  << "  jmp .Lfselect_end_" << id << "\n.Lfselect_true_" << id << ":\n"
                  << ".Lfselect_end_" << id << ":\n";
-            storeX(inst.defs.at(0), 0);
+            storeX(function, inst.defs.at(0), 0);
         } break;
         case Opcode::Cmov:
             load(function, inst.operands.at(0), w);
             load(function, inst.operands.at(1), w, 1);
             out_ << "  cmov" << condName(inst.condition) << ' ' << r32(w, 0) << ", " << r32(w, 1)
                  << '\n';
-            store(inst.defs.at(0), w);
+            store(function, inst.defs.at(0), w);
             break;
         case Opcode::Mul:
             load(function, inst.operands.at(0), w);
             load(function, inst.operands.at(1), w, 1);
             out_ << "  mul " << r32(w, 1) << '\n';
-            store(inst.defs.at(0), w);
-            store(inst.defs.at(1), w, 2);
+            store(function, inst.defs.at(0), w);
+            store(function, inst.defs.at(1), w, 2);
             break;
         case Opcode::Cqo:
             load(function, inst.operands.at(0), inst.width);
@@ -1725,7 +1840,7 @@ class Emitter {
                 out_ << "  xor " << r32(w, 2) << ", " << r32(w, 2) << '\n';
             out_ << "  " << (inst.opcode == Opcode::Div ? "div" : "idiv") << ' ' << r32(w, 1)
                  << '\n';
-            store(inst.defs.at(0), w, inst.condition == Cond::E ? 2 : 0);
+            store(function, inst.defs.at(0), w, inst.condition == Cond::E ? 2 : 0);
             break;
         case Opcode::Shl:
         case Opcode::Sar:
@@ -1737,20 +1852,20 @@ class Emitter {
                      : inst.opcode == Opcode::Sar ? "sar"
                                                   : "shr")
                  << ' ' << r32(w, 0) << ", cl\n";
-            store(inst.defs.at(0), w);
+            store(function, inst.defs.at(0), w);
             break;
         case Opcode::FatMake:
             load(function, inst.operands.at(0), Width::B64);
-            store(inst.defs.at(0), Width::B64);
+            store(function, inst.defs.at(0), Width::B64);
             load(function, inst.operands.at(1), Width::B64);
-            store(inst.defs.at(1), Width::B64);
+            store(function, inst.defs.at(1), Width::B64);
             break;
         case Opcode::FatLoad:
             load(function, reg(inst.operands.at(0).base), Width::B64, 2);
             out_ << "  mov rax, qword ptr [rdx" << offset(inst.operands.at(0).offset) << "]\n"
                  << "  mov rcx, qword ptr [rdx" << offset(inst.operands.at(0).offset) << "+8]\n";
-            store(inst.defs.at(0), Width::B64);
-            store(inst.defs.at(1), Width::B64, 1);
+            store(function, inst.defs.at(0), Width::B64);
+            store(function, inst.defs.at(1), Width::B64, 1);
             break;
         case Opcode::FatStore:
             load(function, inst.operands.at(0), Width::B64);
@@ -1762,8 +1877,8 @@ class Emitter {
         case Opcode::FatCopy:
             load(function, inst.operands.at(0), Width::B64);
             load(function, inst.operands.at(1), Width::B64, 1);
-            store(inst.defs.at(0), Width::B64);
-            store(inst.defs.at(1), Width::B64, 1);
+            store(function, inst.defs.at(0), Width::B64);
+            store(function, inst.defs.at(1), Width::B64, 1);
             break;
         case Opcode::Param: {
             if (inst.bundle == 1) {
@@ -1779,12 +1894,14 @@ class Emitter {
             } else if (function.vregs.at(inst.defs.at(0)).reg_class == RegClass::Xmm &&
                        inst.bundle == 0) {
                 out_ << "  mov" << (inst.width == Width::B32 ? "ss dword" : "sd qword")
-                     << " ptr [rbp" << offset(home(inst.defs.at(0))) << "], xmm"
+                     << " ptr [rbp" << offset(home(function, inst.defs.at(0))) << "], xmm"
                      << inst.operands.at(0).immediate << "\n";
+                storeX(function, inst.defs.at(0),
+                       static_cast<unsigned>(inst.operands.at(0).immediate));
             }
             if (function.vregs.at(inst.defs.at(0)).reg_class == RegClass::Xmm) {
                 if (inst.bundle == 1) {
-                    storeX(inst.defs.at(0), 0);
+                    storeX(function, inst.defs.at(0), 0);
                 }
             } else if (inst.bundle == 0) {
                 static const char* names8[] = {"dil", "sil", "dl", "cl", "r8b", "r9b"};
@@ -1799,9 +1916,13 @@ class Emitter {
                      << (inst.width == Width::B8
                              ? "byte"
                              : (inst.width == Width::B32 ? "dword" : "qword"))
-                     << " ptr [rbp" << offset(home(inst.defs.at(0))) << "], " << name << "\n";
+                     << " ptr [rbp" << offset(home(function, inst.defs.at(0))) << "], " << name << "\n";
+                if (const char* destination =
+                        unitGpr(unitIndex(function, inst.defs.at(0)), inst.width)) {
+                    out_ << "  mov " << destination << ", " << name << '\n';
+                }
             } else {
-                store(inst.defs.at(0), inst.width);
+                store(function, inst.defs.at(0), inst.width);
             }
             break;
         }
@@ -1870,9 +1991,9 @@ class Emitter {
             if (call.has_result) {
                 if (call.result_class == RegClass::Xmm) {
                     out_ << "  mov" << (inst.width == Width::B32 ? "ss dword" : "sd qword")
-                         << " ptr [rbp" << offset(home(inst.defs.at(0))) << "], xmm0\n";
+                         << " ptr [rbp" << offset(home(function, inst.defs.at(0))) << "], xmm0\n";
                 } else {
-                    store(inst.defs.at(0), inst.width);
+                    store(function, inst.defs.at(0), inst.width);
                 }
             }
             break;

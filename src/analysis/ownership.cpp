@@ -25,6 +25,30 @@ struct LocalState {
 
 using State = std::vector<LocalState>;
 
+bool isScalarType(const sema::TypeKind type) {
+    switch (type) {
+    case sema::TypeKind::I8:
+    case sema::TypeKind::I16:
+    case sema::TypeKind::I32:
+    case sema::TypeKind::I64:
+    case sema::TypeKind::Isize:
+    case sema::TypeKind::U8:
+    case sema::TypeKind::U16:
+    case sema::TypeKind::U32:
+    case sema::TypeKind::U64:
+    case sema::TypeKind::Usize:
+    case sema::TypeKind::F32:
+    case sema::TypeKind::F64:
+    case sema::TypeKind::Bool:
+        return true;
+    case sema::TypeKind::Unit:
+    case sema::TypeKind::Never:
+    case sema::TypeKind::Error:
+        return false;
+    }
+    return false;
+}
+
 bool has(const State& state, const std::uint32_t local, const std::uint8_t atom) {
     return local < state.size() && (state[local].atoms & atom) != 0;
 }
@@ -80,6 +104,7 @@ bool isWrite(const mir::MirInst& inst) {
     switch (inst.kind) {
     case mir::MirInst::Kind::ConstInt:
     case mir::MirInst::Kind::ConstBool:
+    case mir::MirInst::Kind::ConstFloat:
     case mir::MirInst::Kind::Unary:
     case mir::MirInst::Kind::Binary:
     case mir::MirInst::Kind::Call:
@@ -346,6 +371,7 @@ void checkBlock(InitializationReport& report, const mir::MirFunction& function,
             break;
         case mir::MirInst::Kind::ConstInt:
         case mir::MirInst::Kind::ConstBool:
+        case mir::MirInst::Kind::ConstFloat:
             requireWrite(report, function, state, inst.dest, inst.span);
             writeLocal(state, inst.dest);
             break;
@@ -731,7 +757,7 @@ void verifyDropCoverage(const mir::MirProgram& program) {
 void verifyCopyOnly(const mir::MirProgram& program) {
     for (const mir::MirFunction& function : program.functions) {
         for (const mir::MirLocal& local : function.locals) {
-            if (local.type != sema::TypeKind::I32 && local.type != sema::TypeKind::Bool) {
+            if (!isScalarType(local.type)) {
                 throw std::runtime_error("non-Copy local in M4 ownership stage");
             }
         }
@@ -740,6 +766,7 @@ void verifyCopyOnly(const mir::MirProgram& program) {
                 switch (inst.kind) {
                 case mir::MirInst::Kind::ConstInt:
                 case mir::MirInst::Kind::ConstBool:
+                case mir::MirInst::Kind::ConstFloat:
                 case mir::MirInst::Kind::Unary:
                 case mir::MirInst::Kind::Binary:
                 case mir::MirInst::Kind::Call:

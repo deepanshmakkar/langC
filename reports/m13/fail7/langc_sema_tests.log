@@ -1,0 +1,14 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 8: langc_sema_tests
+1/1 Test #8: langc_sema_tests .................Subprocess aborted***Exception:   0.04 sec
+langc_sema_tests: /home/debianuser/projects/compiler/tests/unit/sema_test.cpp:232: void (anonymous namespace)::test_nested_min_literal(): Assertion `!sema.hasErrors()' failed.
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) =   0.04 sec
+
+The following tests FAILED:
+	  8 - langc_sema_tests (Subprocess aborted)
+Errors while running CTest

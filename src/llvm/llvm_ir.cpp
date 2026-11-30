@@ -10,8 +10,24 @@ namespace {
 
 std::string llvmType(const sema::TypeKind type) {
     switch (type) {
+    case sema::TypeKind::I8:
+    case sema::TypeKind::U8:
+        return "i8";
+    case sema::TypeKind::I16:
+    case sema::TypeKind::U16:
+        return "i16";
     case sema::TypeKind::I32:
+    case sema::TypeKind::U32:
         return "i32";
+    case sema::TypeKind::I64:
+    case sema::TypeKind::U64:
+    case sema::TypeKind::Isize:
+    case sema::TypeKind::Usize:
+        return "i64";
+    case sema::TypeKind::F32:
+        return "float";
+    case sema::TypeKind::F64:
+        return "double";
     case sema::TypeKind::Bool:
         return "i1";
     case sema::TypeKind::Unit:

@@ -3,6 +3,7 @@
 #include "langc/frontend/ast.h"
 #include "langc/frontend/diagnostic.h"
 
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -10,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -22,6 +24,28 @@ TypeKind convertType(const frontend::Type& type) {
     switch (type.kind) {
     case frontend::Type::Kind::I32:
         return TypeKind::I32;
+    case frontend::Type::Kind::I8:
+        return TypeKind::I8;
+    case frontend::Type::Kind::I16:
+        return TypeKind::I16;
+    case frontend::Type::Kind::I64:
+        return TypeKind::I64;
+    case frontend::Type::Kind::Isize:
+        return TypeKind::Isize;
+    case frontend::Type::Kind::U8:
+        return TypeKind::U8;
+    case frontend::Type::Kind::U16:
+        return TypeKind::U16;
+    case frontend::Type::Kind::U32:
+        return TypeKind::U32;
+    case frontend::Type::Kind::U64:
+        return TypeKind::U64;
+    case frontend::Type::Kind::Usize:
+        return TypeKind::Usize;
+    case frontend::Type::Kind::F32:
+        return TypeKind::F32;
+    case frontend::Type::Kind::F64:
+        return TypeKind::F64;
     case frontend::Type::Kind::Bool:
         return TypeKind::Bool;
     case frontend::Type::Kind::Unit:
@@ -44,6 +68,16 @@ HirExpr::BinaryOp convertBinary(const frontend::Expr::BinaryOp op) {
         return HirExpr::BinaryOp::Divide;
     case frontend::Expr::BinaryOp::Remainder:
         return HirExpr::BinaryOp::Remainder;
+    case frontend::Expr::BinaryOp::BitAnd:
+        return HirExpr::BinaryOp::BitAnd;
+    case frontend::Expr::BinaryOp::BitOr:
+        return HirExpr::BinaryOp::BitOr;
+    case frontend::Expr::BinaryOp::BitXor:
+        return HirExpr::BinaryOp::BitXor;
+    case frontend::Expr::BinaryOp::Shl:
+        return HirExpr::BinaryOp::Shl;
+    case frontend::Expr::BinaryOp::Shr:
+        return HirExpr::BinaryOp::Shr;
     case frontend::Expr::BinaryOp::Equal:
         return HirExpr::BinaryOp::Equal;
     case frontend::Expr::BinaryOp::NotEqual:
@@ -60,10 +94,41 @@ HirExpr::BinaryOp convertBinary(const frontend::Expr::BinaryOp op) {
     return HirExpr::BinaryOp::Add;
 }
 
+bool isInteger(const TypeKind type) noexcept {
+    return type == TypeKind::I8 || type == TypeKind::I16 || type == TypeKind::I32 ||
+           type == TypeKind::I64 || type == TypeKind::Isize || type == TypeKind::U8 ||
+           type == TypeKind::U16 || type == TypeKind::U32 || type == TypeKind::U64 ||
+           type == TypeKind::Usize;
+}
+
+TypeKind literalSuffixType(const std::string_view suffix) {
+    if (suffix == "i8") return TypeKind::I8;
+    if (suffix == "i16") return TypeKind::I16;
+    if (suffix == "i32") return TypeKind::I32;
+    if (suffix == "i64") return TypeKind::I64;
+    if (suffix == "isize") return TypeKind::Isize;
+    if (suffix == "u8") return TypeKind::U8;
+    if (suffix == "u16") return TypeKind::U16;
+    if (suffix == "u32") return TypeKind::U32;
+    if (suffix == "u64") return TypeKind::U64;
+    if (suffix == "usize") return TypeKind::Usize;
+    return TypeKind::Error;
+}
+
+bool isFloat(const TypeKind type) noexcept {
+    return type == TypeKind::F32 || type == TypeKind::F64;
+}
+
+bool isCAbiScalar(const TypeKind type) noexcept {
+    return isInteger(type) || isFloat(type) || type == TypeKind::Bool;
+}
+
 bool isArithmetic(const frontend::Expr::BinaryOp op) {
     return op == frontend::Expr::BinaryOp::Add || op == frontend::Expr::BinaryOp::Subtract ||
            op == frontend::Expr::BinaryOp::Multiply || op == frontend::Expr::BinaryOp::Divide ||
-           op == frontend::Expr::BinaryOp::Remainder;
+           op == frontend::Expr::BinaryOp::Remainder || op == frontend::Expr::BinaryOp::BitAnd ||
+           op == frontend::Expr::BinaryOp::BitOr || op == frontend::Expr::BinaryOp::BitXor ||
+           op == frontend::Expr::BinaryOp::Shl || op == frontend::Expr::BinaryOp::Shr;
 }
 
 bool isEquality(const frontend::Expr::BinaryOp op) {
@@ -177,6 +242,9 @@ class Analyzer final {
                     static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
                 add("E0305", expression.span, "integer is not a valid `i32` constant");
                 return TypeKind::Error;
+            }
+            if (!literal.suffix.empty()) {
+                return literalSuffixType(literal.suffix);
             }
             return TypeKind::I32;
         }
@@ -297,21 +365,27 @@ class Analyzer final {
             case frontend::Expr::BinaryOp::LessEqual:
             case frontend::Expr::BinaryOp::Greater:
             case frontend::Expr::BinaryOp::GreaterEqual:
-                if (lhs != TypeKind::I32) {
-                    add("E0305", expression.span, "constant comparison requires `i32`");
+                if (!isInteger(lhs) && !isFloat(lhs)) {
+                    add("E0305", expression.span, "constant comparison requires a numeric type");
                     return TypeKind::Error;
                 }
                 return TypeKind::Bool;
-            case frontend::Expr::BinaryOp::Add:
-            case frontend::Expr::BinaryOp::Subtract:
-            case frontend::Expr::BinaryOp::Multiply:
-            case frontend::Expr::BinaryOp::Divide:
-            case frontend::Expr::BinaryOp::Remainder:
-                if (lhs != TypeKind::I32) {
-                    add("E0305", expression.span, "constant arithmetic requires `i32`");
+            default:
+                if (lhs != rhs || (!isInteger(lhs) && !isFloat(lhs))) {
+                    add("E0305", expression.span,
+                        "constant arithmetic requires matching numeric types");
                     return TypeKind::Error;
                 }
-                return TypeKind::I32;
+                if (isFloat(lhs) && (expression.binary_op == frontend::Expr::BinaryOp::Remainder ||
+                                     expression.binary_op == frontend::Expr::BinaryOp::BitAnd ||
+                                     expression.binary_op == frontend::Expr::BinaryOp::BitOr ||
+                                     expression.binary_op == frontend::Expr::BinaryOp::BitXor ||
+                                     expression.binary_op == frontend::Expr::BinaryOp::Shl ||
+                                     expression.binary_op == frontend::Expr::BinaryOp::Shr)) {
+                    add("E0305", expression.span, "operator requires integer operands");
+                    return TypeKind::Error;
+                }
+                return lhs;
             }
             add("E0305", expression.span, "unsupported constant operation");
             return TypeKind::Error;
@@ -324,7 +398,7 @@ class Analyzer final {
 
     struct ConstValue {
         TypeKind type = TypeKind::Error;
-        std::int32_t integer = 0;
+        std::int64_t integer = 0;
         bool boolean = false;
     };
 
@@ -341,6 +415,11 @@ class Analyzer final {
         std::vector<TypeKind> parameter_types;
         TypeKind result = TypeKind::Unit;
         frontend::Span span;
+        bool is_extern = false;
+        bool is_c_abi = false;
+        bool is_unsafe = false;
+        bool is_declaration = false;
+        std::string link_name;
     };
 
     void indexFunctions() {
@@ -357,6 +436,24 @@ class Analyzer final {
             info.name = function.name;
             info.result = convertType(function.result);
             info.span = function.span;
+            info.is_extern = function.is_extern;
+            info.is_c_abi = function.is_c_abi;
+            info.is_unsafe = function.is_unsafe;
+            info.is_declaration = function.is_declaration;
+            info.link_name = function.link_name;
+            if (function.is_c_abi) {
+                if (!isCAbiScalar(info.result)) {
+                    add("E0701", function.span,
+                        "unsupported C ABI result type in `" + function.name + "`");
+                }
+                for (const frontend::Parameter& parameter : function.parameters) {
+                    const TypeKind type = convertType(parameter.type);
+                    if (!isCAbiScalar(type)) {
+                        add("E0701", parameter.span,
+                            "unsupported C ABI parameter type in `" + function.name + "`");
+                    }
+                }
+            }
             for (const frontend::Parameter& parameter : function.parameters) {
                 info.parameter_types.push_back(convertType(parameter.type));
             }
@@ -463,7 +560,22 @@ class Analyzer final {
                 add("E0305", expression.span, "integer is not a valid `i32` constant");
                 return std::nullopt;
             }
-            return ConstValue{TypeKind::I32, static_cast<std::int32_t>(literal.magnitude), false};
+            if (literal.magnitude & (1ULL << 63U)) {
+                return std::nullopt;
+            }
+            const std::int64_t signed_value = static_cast<std::int64_t>(literal.magnitude);
+            if (literal.suffix == "i32" || literal.suffix.empty()) {
+                if (signed_value<std::numeric_limits<std::int32_t>::min() ||
+                    signed_value>std::numeric_limits<std::int32_t>::max()) {
+                    return std::nullopt;
+                }
+                return ConstValue{TypeKind::I32, signed_value, false};
+            }
+            const TypeKind type = literalSuffixType(literal.suffix);
+            if (type == TypeKind::Error) {
+                return std::nullopt;
+            }
+            return ConstValue{type, signed_value, false};
         }
         case frontend::Expr::Kind::Bool:
             return ConstValue{TypeKind::Bool, 0, expression.bool_value};
@@ -678,6 +790,11 @@ class Analyzer final {
         hir.file = function.file;
         hir.result = convertType(function.result);
         hir.span = function.span;
+        hir.is_extern = function.is_extern;
+        hir.is_c_abi = function.is_c_abi;
+        hir.is_unsafe = function.is_unsafe;
+        hir.is_declaration = function.is_declaration;
+        hir.link_name = function.link_name;
         local_count_ = 0;
         scopes_.clear();
         scopes_.emplace_back();
@@ -693,6 +810,13 @@ class Analyzer final {
             scopes_.back().emplace(parameter.name,
                                    Local{id, type, parameter.name, parameter.span, false});
             hir.parameters.push_back(HirParameter{parameter.name, type, parameter.span});
+        }
+
+        if (function.is_declaration) {
+            hir.body.type = hir.result;
+            hir.local_count = local_count_;
+            functions_.push_back(std::move(hir));
+            return;
         }
 
         analyzeBlock(function.body, hir.body);
@@ -755,8 +879,9 @@ class Analyzer final {
                 "cannot infer a local type from an expression that never returns");
             type = TypeKind::Error;
         }
-        if (type != TypeKind::I32 && type != TypeKind::Bool && type != TypeKind::Error) {
-            add("E0701", statement.span, "local bindings must have type `i32` or `bool`");
+        if (type != TypeKind::I32 && type != TypeKind::Bool && !isInteger(type) &&
+            !isFloat(type) && type != TypeKind::Error) {
+            add("E0701", statement.span, "unsupported local binding type");
             type = TypeKind::Error;
         }
         out.local = local_count_++;
@@ -805,6 +930,8 @@ class Analyzer final {
         switch (expression.kind) {
         case frontend::Expr::Kind::Integer:
             return analyzeInteger(expression, out);
+        case frontend::Expr::Kind::Float:
+            return analyzeFloat(expression, out);
         case frontend::Expr::Kind::Bool: {
             out = makeExpr(HirExpr::Kind::Bool, TypeKind::Bool, expression.span);
             out->bool_value = expression.bool_value;
@@ -827,6 +954,14 @@ class Analyzer final {
             return analyzeIf(expression, out);
         case frontend::Expr::Kind::Block:
             return analyzeBlockExpression(expression, out);
+        case frontend::Expr::Kind::Unsafe:
+            out = makeExpr(HirExpr::Kind::Block, TypeKind::Error, expression.span);
+            out->block = std::make_unique<HirBlock>();
+            ++unsafe_depth_;
+            analyzeBlock(*expression.block, *out->block);
+            --unsafe_depth_;
+            out->type = out->block->type;
+            return out->type;
         case frontend::Expr::Kind::Error:
             out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
             return TypeKind::Error;
@@ -838,17 +973,59 @@ class Analyzer final {
     [[nodiscard]] TypeKind analyzeInteger(const frontend::Expr& expression,
                                           std::unique_ptr<HirExpr>& out) {
         Literal literal;
-        if (!parseLiteral(expression.text, literal) ||
-            (!literal.suffix.empty() && literal.suffix != "i32") ||
-            literal.magnitude >
-                static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
-            add("E0002", expression.span, "integer literal is out of range for `i32`");
+        if (!parseLiteral(expression.text, literal)) {
+            add("E0002", expression.span, "integer literal is malformed");
             out = makeExpr(HirExpr::Kind::Integer, TypeKind::Error, expression.span);
             return TypeKind::Error;
         }
-        out = makeExpr(HirExpr::Kind::Integer, TypeKind::I32, expression.span);
-        out->integer = static_cast<std::int32_t>(literal.magnitude);
-        return TypeKind::I32;
+        const TypeKind type = literal.suffix.empty() ? TypeKind::I32
+                                                     : literalSuffixType(literal.suffix);
+        if (type == TypeKind::Error ||
+            literal.magnitude > (1ULL << 63U)) {
+            add("E0002", expression.span, "integer literal rejected: magnitude over int64");
+            out = makeExpr(HirExpr::Kind::Integer, TypeKind::Error, expression.span);
+            return TypeKind::Error;
+        }
+        if ((type == TypeKind::I8 || type == TypeKind::I16 || type == TypeKind::I32 ||
+             type == TypeKind::U8 || type == TypeKind::U16 || type == TypeKind::U32) &&
+            literal.magnitude == (1ULL << 31)) {
+            out = makeExpr(HirExpr::Kind::Integer, type, expression.span);
+            out->integer = std::numeric_limits<std::int32_t>::min();
+            return type;
+        }
+        if ((type == TypeKind::I64 || type == TypeKind::Isize || type == TypeKind::U64 ||
+             type == TypeKind::Usize) &&
+            literal.magnitude == (1ULL << 63)) {
+            out = makeExpr(HirExpr::Kind::Integer, type, expression.span);
+            out->integer = std::numeric_limits<std::int64_t>::min();
+            return type;
+        }
+        const std::int64_t value = type == TypeKind::I32
+                                       ? static_cast<std::int64_t>(static_cast<std::int32_t>(literal.magnitude))
+                                       : type == TypeKind::I64 || type == TypeKind::Isize
+                                             ? static_cast<std::int64_t>(literal.magnitude)
+                                             : static_cast<std::int64_t>(literal.magnitude);
+        out = makeExpr(HirExpr::Kind::Integer, type, expression.span);
+        out->integer = value;
+        return type;
+    }
+
+    [[nodiscard]] TypeKind analyzeFloat(const frontend::Expr& expression,
+                                        std::unique_ptr<HirExpr>& out) {
+        const bool f32_suffix = std::string_view(expression.text).ends_with("f32");
+        const std::string_view text(expression.text.data(),
+                                    expression.text.size() - (f32_suffix ? 3U : 0U));
+        double value = 0;
+        const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+        if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
+            add("E0002", expression.span, "invalid floating literal");
+            out = makeExpr(HirExpr::Kind::Float, TypeKind::Error, expression.span);
+            return TypeKind::Error;
+        }
+        const TypeKind type = f32_suffix ? TypeKind::F32 : TypeKind::F64;
+        out = makeExpr(HirExpr::Kind::Float, type, expression.span);
+        out->floating = value;
+        return type;
     }
 
     [[nodiscard]] TypeKind analyzeName(const frontend::Expr& expression,
@@ -918,22 +1095,23 @@ class Analyzer final {
 
         for (std::size_t applied = 0; applied < remaining; ++applied) {
             const frontend::Expr& unary = *chain[chain.size() - 1 - applied];
-            if (unary.unary_op != frontend::Expr::UnaryOp::Negate) {
+            if (unary.unary_op == frontend::Expr::UnaryOp::Unsupported) {
                 add("E0701", unary.span, "unsupported unary operator");
                 type = TypeKind::Error;
-            } else if (!isError(type)) {
-                if (type != TypeKind::I32) {
-                    add("E0301", unary.span,
-                        "unary `-` requires `i32`, found `" + std::string(typeName(type)) + "`");
-                    type = TypeKind::Error;
-                }
+            } else if (!isError(type) && !isInteger(type) && !isFloat(type)) {
+                add("E0701", unary.span, "unsupported unary operator");
+                type = TypeKind::Error;
             }
             if (type == TypeKind::Error) {
                 continue;
             }
-            auto node = makeExpr(HirExpr::Kind::Unary, TypeKind::I32, unary.span);
+            auto node = makeExpr(HirExpr::Kind::Unary, type, unary.span);
             node->span.byte_end = current->span.byte_end;
-            node->unary_op = HirExpr::UnaryOp::Negate;
+            node->unary_op = unary.unary_op == frontend::Expr::UnaryOp::BoolNot
+                                 ? HirExpr::UnaryOp::BoolNot
+                                 : unary.unary_op == frontend::Expr::UnaryOp::BitNot
+                                       ? HirExpr::UnaryOp::BitNot
+                                       : HirExpr::UnaryOp::Negate;
             node->operand = std::move(current);
             current = std::move(node);
         }
@@ -980,21 +1158,37 @@ class Analyzer final {
             return TypeKind::Error;
         }
         if (isArithmetic(op)) {
-            if (lhs != TypeKind::I32 || rhs != TypeKind::I32) {
-                add("E0301", span, "arithmetic operands must both be `i32`");
+            if (isFloat(lhs) && lhs == rhs &&
+                op != frontend::Expr::BinaryOp::Remainder &&
+                op != frontend::Expr::BinaryOp::BitAnd &&
+                op != frontend::Expr::BinaryOp::BitOr &&
+                op != frontend::Expr::BinaryOp::BitXor &&
+                op != frontend::Expr::BinaryOp::Shl &&
+                op != frontend::Expr::BinaryOp::Shr) {
+                return lhs;
+            }
+            if (!isInteger(lhs) || lhs != rhs) {
+                add("E0301", span, "arithmetic operands must have the same integer type");
                 return TypeKind::Error;
             }
-            return TypeKind::I32;
+            if ((op == frontend::Expr::BinaryOp::Divide ||
+                 op == frontend::Expr::BinaryOp::Remainder ||
+                 op == frontend::Expr::BinaryOp::Shl || op == frontend::Expr::BinaryOp::Shr) &&
+                (lhs == TypeKind::U8 || lhs == TypeKind::U16)) {
+                add("E0301", span, "operation is not supported for this integer width");
+                return TypeKind::Error;
+            }
+            return lhs;
         }
         if (isEquality(op)) {
-            if (lhs != rhs || (lhs != TypeKind::I32 && lhs != TypeKind::Bool)) {
-                add("E0301", span, "equality operands must have the same `i32` or `bool` type");
+            if (lhs != rhs || (!isInteger(lhs) && !isFloat(lhs) && lhs != TypeKind::Bool)) {
+                add("E0301", span, "equality operands must have the same scalar type");
                 return TypeKind::Error;
             }
             return TypeKind::Bool;
         }
-        if (lhs != TypeKind::I32 || rhs != TypeKind::I32) {
-            add("E0301", span, "ordered comparisons require `i32` operands");
+        if (lhs != rhs || (!isInteger(lhs) && !isFloat(lhs))) {
+            add("E0301", span, "ordered comparisons require matching numeric operands");
             return TypeKind::Error;
         }
         return TypeKind::Bool;
@@ -1005,17 +1199,29 @@ class Analyzer final {
         std::unique_ptr<HirExpr> operand;
         const TypeKind operand_type = analyzeExpr(*expression.operand, operand);
         const TypeKind target = convertType(expression.cast_type);
-        const bool integer_target = target == TypeKind::I32;
-        const bool integer_source = operand_type == TypeKind::I32;
+        const bool integer_target = isInteger(target);
+        const bool integer_source = isInteger(operand_type);
+        const bool float_target = isFloat(target);
+        const bool float_source = isFloat(operand_type);
         if (isError(operand_type) || isError(target)) {
             out = makeExpr(HirExpr::Kind::Cast, TypeKind::Error, expression.span);
             out->operand = std::move(operand);
             out->cast_target = TypeKind::Error;
             return TypeKind::Error;
         }
-        if (!integer_target || !integer_source) {
-            add("E0301", expression.span,
-                "only normative `i32` casts are supported in the post-MVP bridge");
+        if (target == TypeKind::Bool || target == TypeKind::I8 || target == TypeKind::I16 ||
+            target == TypeKind::Isize || target == TypeKind::U8 ||
+            target == TypeKind::U16 || target == TypeKind::U32 || target == TypeKind::U64 ||
+            target == TypeKind::Usize) {
+            add("E0701", expression.span, "unsupported scalar cast");
+            out = makeExpr(HirExpr::Kind::Cast, TypeKind::Error, expression.span);
+            out->operand = std::move(operand);
+            out->cast_target = TypeKind::Error;
+            return TypeKind::Error;
+        }
+        if (!(integer_target && (integer_source || float_source || operand_type == TypeKind::Bool)) &&
+            !(float_target && (integer_source || float_source))) {
+            add("E0301", expression.span, "unsupported scalar cast");
             out = makeExpr(HirExpr::Kind::Cast, TypeKind::Error, expression.span);
             out->operand = std::move(operand);
             out->cast_target = TypeKind::Error;
@@ -1051,6 +1257,10 @@ class Analyzer final {
         }
         out->function_index = found->second;
         const FunctionInfo& function = signatures_[found->second];
+        if (function.is_extern && unsafe_depth_ == 0) {
+            add("E0410", expression.span,
+                "foreign function `" + expression.callee + "` requires an unsafe block");
+        }
         if (argumentTypes.size() != function.parameter_types.size()) {
             add("E0301", expression.span,
                 "function `" + expression.callee + "` expects " +
@@ -1173,6 +1383,7 @@ class Analyzer final {
     std::unordered_set<std::string> const_active_;
     std::unordered_set<std::string> const_failed_;
     std::unordered_map<std::string, std::size_t> function_index_;
+    std::size_t unsafe_depth_ = 0;
     std::unordered_set<std::string> function_names_;
     std::unordered_set<std::string> duplicate_functions_;
     std::vector<std::unordered_map<std::string, Local>> scopes_;

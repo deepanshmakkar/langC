@@ -1,0 +1,3871 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index db4d95f..90bb282 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -112,6 +112,7 @@ add_library(langc_frontend STATIC
+     src/frontend/diagnostic.cpp
+     src/frontend/lexer.cpp
+     src/frontend/parser.cpp
++    src/frontend/bundled_modules.cpp
+     src/frontend/frontend.cpp
+     src/frontend/package.cpp
+ )
+@@ -158,6 +159,8 @@ target_link_libraries(langc_llvm_ir PUBLIC langc::ssa)
+ 
+ add_library(langc_backend STATIC
+     src/backend/machine_ir.cpp
++    src/backend/schedule.cpp
++    src/backend/regalloc.cpp
+     src/backend/x86_64.cpp
+ )
+ target_link_libraries(langc_backend PUBLIC langc::ssa)
+@@ -254,6 +257,21 @@ if(BUILD_TESTING)
+     target_compile_options(langc_machine_ir_tests PRIVATE -UNDEBUG)
+     add_test(NAME langc_machine_ir_tests COMMAND langc_machine_ir_tests)
+ 
++    add_executable(langc_machine_alloc_tests tests/m13/machine_alloc_test.cpp)
++    target_link_libraries(langc_machine_alloc_tests PRIVATE langc::backend)
++    target_compile_options(langc_machine_alloc_tests PRIVATE -UNDEBUG)
++    add_test(NAME langc_m13_machine_alloc COMMAND langc_machine_alloc_tests)
++
++    add_executable(langc_m13_backend_tests tests/unit/m13_backend_test.cpp)
++    target_link_libraries(langc_m13_backend_tests PRIVATE langc::backend langc::ssa)
++    target_compile_options(langc_m13_backend_tests PRIVATE -UNDEBUG)
++    add_test(NAME langc_m13_backend COMMAND langc_m13_backend_tests)
++
++    add_test(
++        NAME langc_m13_source_backend
++        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/m13/source_and_backend_test.sh
++                $<TARGET_FILE:langc>)
++
+     add_executable(langc_native_call_tests tests/unit/native_call_test.cpp)
+     target_link_libraries(langc_native_call_tests PRIVATE langc::backend)
+     target_compile_options(langc_native_call_tests PRIVATE -UNDEBUG)
+diff --git a/PROJECT_LEDGER.md b/PROJECT_LEDGER.md
+index bf21f81..c6ab30c 100755
+--- a/PROJECT_LEDGER.md
++++ b/PROJECT_LEDGER.md
+@@ -9,7 +9,7 @@
+ - Stage: M1–M12 accepted; **M12 independently PASSed and committed as `4a493e85bb2bbb51144bdbf9b2975abdf4a6c11c`; clean post-commit verification passed**. M11 implementation is `98bb11cab8d7856ae92e848f35608c6f2ab56f61`; acceptance records are `84dbee0c96232e649c6553a45c551357d9fe568d`. M12 acceptance records are `reports/m12/FINAL_REPORT.md`.
+ - Host: Debian GNU/Linux 13 (trixie) under WSL 2, 14 CPUs, 7.5 GiB RAM; `/tmp` read-only, so builds use `.tmp/`.
+ - Toolchain: CMake 3.31.6, Ninja 1.12.1, GCC 14.2.0, Clang/LLVM 19.1.7, clang-format 19.1.7, clang-tidy 19.1.7, Git 2.47.3, Python 3.13.5, binutils 2.44, bubblewrap 0.12.0.
+-- Next: M13 is not authorized; no stage or commit. M12 independent PASS and verification evidence are recorded in `reports/m12/FINAL_REPORT.md`.
++- Next: M13 implementation and local gates complete; independent Beam PASS not yet obtained. No M13 stage or commit yet; M12 final evidence remains authoritative and M12 is not reopened.
+ - Last accepted implementation commit: `4a493e85bb2bbb51144bdbf9b2975abdf4a6c11c` (M12); prior `98bb11cab8d7856ae92e848f35608c6f2ab56f61` (M11) and `b542756adbdac5b17e70e6ef660e31f7873dc2fd` (M10b review verdicts 8–18 and ledger), implementation `1456f68`; prior accepted milestones are recorded below.
+ 
+ ## Decisions
+@@ -26,7 +26,8 @@
+ | D09 | Implementer: `deepseek/deepseek-flash` / `high`; reviewer: same model / `max` in fresh `reviewer` delegates. | APPROVED; owner-verified routing and model settings. |
+ | D10 | One delegate at a time; delegate depth 1. | APPROVED |
+ | D12 | M12 source-level expansion explicitly deferred; frozen §3 source subset retained; backend/runtime work preserved. | APPROVED 2026-11-29; owner `m07085`, reaffirmed `m07911`; see `SCOPE.md` §12 |
+-| D11 | Alternative reviewer route: Reflection Beam 1.0 501B A23B, `opencode-go/beam-free`, accepted `xhigh` reasoning, fresh read-only independent context; acceptance criteria unchanged. | APPROVED 2026-11-28 for M11 (`m04022`); EXTENDED to M12 only 2026-11-29 (`m07945`); M12 PASS with 0 findings; no authorization for later milestones. |
++| D13 | M13 takes up the M12-deferred source-level capabilities in a bounded M13 subset; D11 reviewer route extended to M13 only. | APPROVED 2026-11-29; owner `m08061`; exact subset in `SCOPE.md` §3/§12; `opencode-go/beam-free`, strongest supported reasoning, fresh/read-only; DeepSeek HTTP 402 must not block; no M14+ authorization |
++| D11 | Alternative reviewer route: Reflection Beam 1.0 501B A23B, `opencode-go/beam-free`, accepted `xhigh` reasoning for M11/M12, strongest supported configuration for M13, fresh read-only independent context; acceptance criteria unchanged. | APPROVED 2026-11-28 for M11 (`m04022`); EXTENDED to M12 only 2026-11-29 (`m07945`), M12 PASS with 0 findings; EXTENDED to M13 only 2026-11-29 (`m08061`); no authorization for later milestones. |
+ 
+ ## Configuration Verified
+ - `.pi/settings.json`: `defaultProvider: deepseek`, `defaultModel: deepseek-flash`, `defaultThinkingLevel: high`.
+@@ -78,6 +79,7 @@
+ | 2026-11-13 | M4 | Implemented project-owned MIR, initialization analysis, explicit verified no-op borrow/drop stages, typed SSA verifier, textual LLVM IR, checked runtime helpers, executable wrapper/link, `check`/`build`/`run`/`--emit=llvm-ir`/`--backend=llvm`/`--timeout`, and `E0604`. Round-1 review returned NEEDS_CHANGES (0 critical, 2 major, 5 minor): unary negation emitted invalid IR, evaluator/compiled differential missing, verifier accepted malformed SSA, PIE implicit/unverified, wrapper signature, no-op stages unverified, timeout/negative e2e gaps. All fixed; added 9-program evaluator-vs-compiled differential corpus, 14/14 tests and 57 e2e checks. Round-2 review returned NEEDS_CHANGES (0/0/4): duplicate diagnostics on E0604-with-warnings, 86400 timeout cap, missing verifier/ownership negative cases, misleading missing `-o` message. Round-3 review returned NEEDS_CHANGES (0/0/4): ownership negative coverage missing, timeout deadline overflow, E0801 JSON missing, unreachable-block undefined uses accepted. All fixed. Full gate 60/60 PASS, 9 configurations × 14/14; Round-4 review PASS (0 findings). Committed `5a71cfc85d58`; clean post-commit 14/14 and version `5a71cfc85d58`. | `reports/m4/REVIEW_ROUND_1.md`; `reports/m4/FIXES_ROUND_1.md`; `reports/m4/REVIEW_ROUND_2.md`; `reports/m4/FIXES_ROUND_2.md`; `reports/m4/REVIEW_ROUND_3.md`; `reports/m4/FIXES_ROUND_3.md`; `reports/m4/checks.tsv`; `reports/m4/run_checks.out`; `reports/m4/test_counts.tsv`; `reports/m4/logs/` |
+ | 2026-11-13 | M4 review 4 | Fresh independent reviewer returned `PASS`: 0 critical, 0 major, 0 minor, FINDINGS NONE. Verified exact diff identity, all prior findings closed, R3 ownership/timeout/JSON-E0801/unreachable-SSA fixes, 60/60 checks, 9 × 14/14, e2e 57, differential 9, generated PIE, traps and entry rules. Committed `5a71cfc85d58`; clean post-commit 14/14. | `reports/m4/REVIEW_ROUND_4.md`; `reports/m4/post_commit/` |
+ | 2026-11-13 | Bridge scope reconciliation | `SCOPE.md` §9.1 makes the post-MVP bridge (deferred v2.1 M3) a mandatory gate before full v2.1 M5. Ledger corrected: next stage is Bridge, not M5. Scope is modules/imports/visibility, explicit casts, restricted CTFE, trait resolution and remaining M3 name/type/inference obligations; normative specs unchanged. | `SCOPE.md:378-394`; `spec/.../08_EXECUTION_PLAN_AND_QUALITY_GATES.md:34-38` |
++| 2026-11-30 | M13 | Scheduler, liveness/live intervals, linear scan, spill/frame lowering and authorized source/FFI/bundled-module extension implemented. Reviewer round 1 remediated; 30/30 local gates green in Debug/Release/ASan/UBSan/ASan+UBSan/GCC; mutation checks fail all seeded defects and restored tree regreen. Awaiting fresh Beam PASS. | `reports/m13/FINDINGS.md`; `reports/m13/gate-*-ctest.log`; `reports/m13/mutations.log`; `reports/m13/postmutation-ctest.log` |
+ 
+ ## Milestone Ledger
+ | Stage | Status | Evidence / next gate | Commit |
+@@ -94,6 +96,7 @@
+ | M8 — Typed SSA and verifier | PASS — independent round-23 review; committed; source pipeline retains project SSA/verifier | `reports/m8/REVIEW_CODE_ROUND_23.md`; `reports/m8/TRACEABILITY.md` | see event log |
+ | M11 — x86-64 integer backend | PASS — independent round 5, 0 findings; committed `98bb11cab8d7856ae92e848f35608c6f2ab56f61`; post-commit 24/24, native 42, no-LLVM 8 PASS | `reports/m11/review-round-5.md`; `reports/m11/FINAL_REPORT.md`; `reports/m11/postcommit/summary.md` | `98bb11cab8d7856ae92e848f35608c6f2ab56f61` |
+ | M12 — SSE2, calls/ABI, runtime and standard library | PASS 2026-11-29 — independent review 0 findings; source-level expansions deferred by owner `m07085`/`m07911`/D12 | `reports/m12/FINAL_REPORT.md`; `reports/m12/reviewer-final.txt`; spec/compiler_toolchain_spec_v2_1/08_EXECUTION_PLAN_AND_QUALITY_GATES.md:88-92 | Committed `4a493e85bb2bbb51144bdbf9b2975abdf4a6c11c`. |
++| M13 — scheduling, liveness, linear scan, spills and frame lowering plus owner-authorized source-level expansion | LOCAL GATES GREEN 2026-11-30 — implementation complete, reviewer round 1 remediated, fresh Beam PASS pending | `SCOPE.md` §3/§12; `research/DECISION_LOG.md` D13; `reports/m13/IMPLEMENTATION_PLAN.md`; `reports/m13/FINDINGS.md`; `reports/m13/gate-*-ctest.log` | Base `7557cd28facf78419d3fc7b68d15ee40ead56c76`; no M13 commit. |
+ 
+ ## Blockers
+ | ID | Stage | Symptom → cause → fix | Evidence | Status |
+@@ -247,3 +250,16 @@
+ - Prior exploratory Beam rounds returned `NEEDS_CHANGES`; every finding was fixed with regressions before the PASS round: C harness `i8` undeclared (`M12-H1`) and missing GP move for register-passed fat descriptors (`M12-MAJOR-2`). Configured deepseek reviewer failures are recorded in `reports/m12/OWNER_BLOCKER.md` and resolved by owner `m07945`.
+ - D12 source-level expansions (floating-point source, non-i32 widths, `extern "C"`, `unsafe`, bundled modules and canonical language-side fixtures) remain deferred and are not claimed as M12 acceptance. Does not authorize later milestones.
+ - Committed as `4a493e85bb2bbb51144bdbf9b2975abdf4a6c11c`; post-commit Debug reconfigure/build/CTest passed 27/27 (`reports/m12/postcommit/`). Acceptance records added in the following documentation commit.
++
++## 2026-11-29 — M13 owner authorization and scope amendment
++- Owner `m08061` authorized M13 to take up the capabilities deferred by `m07085`/`m07911`: floating-point source support, additional integer widths/non-i32 scalars, `extern "C"`, `unsafe`, bundled modules and canonical language-side source/library fixtures. This does not rewrite the historical meaning of `m07911` or reopen M12.
++- Exact M13 source subset recorded in `SCOPE.md:114` and owner decision in `SCOPE.md:506`. Normative scheduling/liveness/linear-scan/spill/frame gate remains; no M14+ feature, unrelated relaxation or normative spec edit authorized.
++- D11 reviewer route extended to M13 only (`m08061`): `opencode-go/beam-free`, strongest supported reasoning configuration, fresh context/read-only/independent; DeepSeek HTTP 402 must not block. Recorded in `research/DECISION_LOG.md:135` (D13) and D11/D13 rows above.
++- Dependency plan and cumulative finding register: `reports/m13/IMPLEMENTATION_PLAN.md:1`, `reports/m13/FINDINGS.md:1`. Stage remains open: no implementation, gates or review claimed in M13 at this point.
++
++## 2026-11-30 — M13 implementation and local gates
++- Implemented scheduler (`src/backend/schedule.cpp`), instruction-position liveness/intervals and linear scan (`src/backend/regalloc.cpp`), layout-aware frame/spill/save/restore/outgoing-area emission in `src/backend/x86_64.cpp`, source scalar/float/cast/extern/unsafe/bundled-module path through frontend/sema/MIR/SSA/typed IR, and driver per-function scheduling/allocation.
++- Reviewer round 1 (`reports/m13/reviewer-round1.txt`, NEEDS_CHANGES 5/8/4) was remediated ID-by-ID; new critical emitter/frame defects found by canonical fixtures were root-caused and fixed (F32 bit-cast, GP/XMM parameter physical moves, reserved saved-register frame area). Cumulative register: `reports/m13/FINDINGS.md`.
++- Fresh Debug/Release/ASan/UBSan/ASan+UBSan/GCC CTest all 30/30: `reports/m13/gate-{debug,release,asan,ubsan,asan-ubsan,gcc}-ctest.log`. Source/backend script 26/26: `reports/m13/source-and-backend.log`.
++- Five seeded mutations (scheduler memory dependency, allocator interference, unsafe context, parameter physical move, F32 bit-cast) all failed targeted tests; tree restored and Debug regreen 30/30 (`reports/m13/mutations.log`, `reports/m13/postmutation-ctest.log`).
++- Local evidence only. M13 remains unaccepted until fresh independent Beam PASS and commit/post-commit verification.
+diff --git a/SCOPE.md b/SCOPE.md
+index 759fbef..98d4044 100644
+--- a/SCOPE.md
++++ b/SCOPE.md
+@@ -111,6 +111,18 @@ process status. The wrapper calls the mangled source function using the private
+ language ABI; it is not the source function's own ABI. Do not synthesize a source-level
+ `main` or accept an imported, unsafe, generic or otherwise ineligible entry point.
+ 
++### M13 owner-approved source-level extension (2026-11-29)
++
++Owner authorization `m08061` extends the accepted source subset for M13 only, as recorded in §12. The M13 subset is the §3 subset plus:
++
++- Scalar types `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64`, `isize`, `usize`, `f32` and `f64`. `isize`/`usize` are 64-bit on the target. Integer literals accept the v2.1 suffixes and decimal, hexadecimal and binary forms with `_` separators; floating literals accept the v2.1 decimal forms and `f32`/`f64` suffixes. Unsuffixed integers keep the §3 default only where no expected type exists; otherwise they infer from context without implicit numeric conversion.
++- Checked integer arithmetic and ordered/equality comparisons for equal-typed integer operands; IEEE `+`, `-`, `*`, `/` and ordered/equality comparisons for equal-typed floating operands; unary negation for signed integers and floats; and explicit scalar casts across the supported integer/float width and signedness boundaries. Integer `%`, bitwise and shift operators are included for integer operands with the v2.1 checks. Integer overflow, division by zero, signed-minimum negation/division traps and float division by zero follow v2.1 semantics; no fast-math assumptions are made.
++- `extern "C" fn name(...);` declarations and `extern "C" { ... }` blocks, plus `extern "C" pub fn` definitions with bodies. C-compatible parameter and result types are limited to the supported integer/float scalars and `bool`; pointers, function-pointer interop, variadics, `long double`, by-value aggregates, references, `char`, `str` and generic types remain rejected. Foreign imports are always unsafe to call; C-exported definitions use the declared call safety.
++- `unsafe { ... }` expressions. M13 uses them only to authorize calls to foreign imports: a call to an `extern "C"` declaration is `E0410` unless lexically inside an unsafe block; an `unsafe fn` body is not itself an unsafe context. Raw-pointer construction, casts, offset and dereference, and other unsafe operations are not part of this M13 amendment.
++- Module declarations and `use path [as alias];` import one public item. Bundled paths `core`, `alloc`, `io`, `fmt` and `math` are reserved; M13 implements the bundled scalar/core and math facilities needed by its canonical fixtures. Non-bundled module roots are not authorized by this amendment and continue to require the existing separate `--module-root` contract.
++
++This extension does not authorize structs, enums, traits, generics, closures, loops, `match`, arrays, slices, strings or `Vec`/`String` sources in M13, and does not remove any existing §3 restriction except as explicitly listed above. It does not change the normative specification or authorize M14+.
++
+ ## 4. Required lexical and semantic behaviour
+ 
+ - Source encoding, identifiers, keywords, comments, integer literal forms and source
+@@ -491,6 +503,12 @@ No applicable in-scope acceptance criterion or independent review gate is waived
+ 
+ This decision was reaffirmed by owner message `m07911`; no deferred feature is implemented or counted as M12 acceptance.
+ 
++### M13 owner decision — deferred source-level capabilities taken up (2026-11-29)
++
++Owner message `m08061` explicitly authorizes M13 to take up the capabilities deferred by `m07085`/`m07911`: floating-point source support, additional integer widths and non-i32 scalars, source-level `extern "C"`, source-level `unsafe`, bundled modules and canonical language-side source/library fixtures. This is an M13-specific scope amendment; it does not rewrite the historical meaning of `m07911` and does not reopen M12.
++
++The authorized M13 source subset is the exact list in §3's “M13 owner-approved source-level extension”. M13 retains its normative gate for dependency-aware local scheduling, machine liveness/live intervals, linear scan, fixed-register constraints, spills and frame lowering, with schedule on/off agreement and high-pressure/call/loop plus ABI/stack-alignment fixtures. No unrelated restriction is relaxed, the normative specification files are not amended, and no M14+ capability is authorized.
++
+ ### 2026-11-15 — M7 typed-model engine boundary
+ 
+ The owner explicitly approved option 1: M7 is delivered at the typed-model engine
+diff --git a/include/langc/backend/machine_ir.h b/include/langc/backend/machine_ir.h
+index 0a4f693..8bdea08 100644
+--- a/include/langc/backend/machine_ir.h
++++ b/include/langc/backend/machine_ir.h
+@@ -227,6 +227,16 @@ struct FrameObject {
+     std::uint32_t alignment = 1;
+ };
+ 
++struct Layout {
++    std::vector<std::int16_t> unit;
++    std::vector<std::int32_t> slot;
++    std::vector<std::int32_t> object;
++    std::vector<std::int32_t> saved;
++    std::int32_t outgoing = 0;
++    std::int32_t frame_size = 0;
++    bool scheduled = false;
++};
++
+ struct FatBundle {
+     std::uint32_t id = 0;
+     std::uint32_t data = 0;
+@@ -243,6 +253,7 @@ struct Function {
+     std::vector<FatBundle> bundles;
+     std::vector<Block> blocks;
+     std::uint32_t entry = 0;
++    std::optional<Layout> layout;
+ };
+ 
+ struct Program {
+diff --git a/include/langc/frontend/ast.h b/include/langc/frontend/ast.h
+index 905b3e4..440efbb 100644
+--- a/include/langc/frontend/ast.h
++++ b/include/langc/frontend/ast.h
+@@ -9,7 +9,23 @@
+ namespace langc::frontend {
+ 
+ struct Type {
+-    enum class Kind : std::uint8_t { I32, Bool, Unit, Error };
++    enum class Kind : std::uint8_t {
++        I8,
++        I16,
++        I32,
++        I64,
++        U8,
++        U16,
++        U32,
++        U64,
++        Isize,
++        Usize,
++        F32,
++        F64,
++        Bool,
++        Unit,
++        Error
++    };
+     Kind kind = Kind::Error;
+     Span span;
+ };
+@@ -43,6 +59,7 @@ struct Expr {
+ 
+     enum class Kind : std::uint8_t {
+         Integer,
++        Float,
+         Bool,
+         Name,
+         Unit,
+@@ -52,9 +69,10 @@ struct Expr {
+         If,
+         Block,
+         Cast,
++        Unsafe,
+         Error,
+     };
+-    enum class UnaryOp : std::uint8_t { Negate, Unsupported };
++    enum class UnaryOp : std::uint8_t { Negate, BoolNot, BitNot, Unsupported };
+     enum class BinaryOp : std::uint8_t {
+         Add,
+         Subtract,
+@@ -67,6 +85,11 @@ struct Expr {
+         LessEqual,
+         Greater,
+         GreaterEqual,
++        BitAnd,
++        BitOr,
++        BitXor,
++        Shl,
++        Shr,
+     };
+ 
+     Kind kind = Kind::Error;
+@@ -110,6 +133,11 @@ struct Function {
+     std::string file;
+     std::string module_path;
+     bool is_public = false;
++    bool is_extern = false;
++    bool is_c_abi = false;
++    bool is_unsafe = false;
++    bool is_declaration = false;
++    std::string link_name;
+ };
+ 
+ struct Const {
+diff --git a/include/langc/frontend/parser.h b/include/langc/frontend/parser.h
+index 00caedf..bc8fb14 100644
+--- a/include/langc/frontend/parser.h
++++ b/include/langc/frontend/parser.h
+@@ -43,7 +43,10 @@ class Parser final {
+     std::vector<std::string> parsePath();
+     bool parseModuleHeader();
+     bool parseUse();
+-    std::unique_ptr<Function> parseFunction(bool is_public);
++    std::unique_ptr<Function> parseFunction(bool is_public, bool is_extern = false,
++                                            bool is_c_abi = false, bool is_unsafe = false,
++                                            bool is_declaration = false);
++    [[nodiscard]] std::vector<std::unique_ptr<Function>> parseExtern();
+     std::unique_ptr<Const> parseConst(bool is_public);
+     std::unique_ptr<Parameter> parseParameter();
+     Type parseType(bool allow_unit, std::string_view unit_error = "unit parameters");
+diff --git a/include/langc/mir/mir.h b/include/langc/mir/mir.h
+index 11a7f66..18e0744 100644
+--- a/include/langc/mir/mir.h
++++ b/include/langc/mir/mir.h
+@@ -57,6 +57,7 @@ struct MirPlace {
+ struct MirInst {
+     enum class Kind : std::uint8_t {
+         ConstInt,
++        ConstFloat,
+         ConstBool,
+         Unary,
+         Binary,
+@@ -76,7 +77,8 @@ struct MirInst {
+     Kind kind = Kind::ConstInt;
+     std::uint32_t dest = kNoValue;
+     sema::TypeKind type = sema::TypeKind::Unit;
+-    std::int32_t integer = 0;
++    std::int64_t integer = 0;
++    double floating = 0;
+     bool boolean = false;
+     sema::HirExpr::UnaryOp unary_op = sema::HirExpr::UnaryOp::Negate;
+     sema::HirExpr::BinaryOp binary_op = sema::HirExpr::BinaryOp::Add;
+@@ -135,6 +137,11 @@ struct MirFunction {
+     std::uint32_t entry = 0;
+     bool drops_elaborated = false;
+     frontend::Span span;
++    bool is_extern = false;
++    bool is_c_abi = false;
++    bool is_unsafe = false;
++    bool is_declaration = false;
++    std::string link_name;
+ };
+ 
+ struct MirProgram {
+diff --git a/include/langc/sema/evaluator.h b/include/langc/sema/evaluator.h
+index efd25d4..013e49d 100644
+--- a/include/langc/sema/evaluator.h
++++ b/include/langc/sema/evaluator.h
+@@ -10,7 +10,8 @@ namespace langc::sema {
+ 
+ struct Value {
+     TypeKind type = TypeKind::Unit;
+-    std::int32_t integer = 0;
++    std::int64_t integer = 0;
++    double floating = 0;
+     bool boolean = false;
+ };
+ 
+diff --git a/include/langc/sema/hir.h b/include/langc/sema/hir.h
+index dc88348..584863c 100644
+--- a/include/langc/sema/hir.h
++++ b/include/langc/sema/hir.h
+@@ -9,7 +9,24 @@
+ 
+ namespace langc::sema {
+ 
+-enum class TypeKind : std::uint8_t { I32, Bool, Unit, Never, Error };
++enum class TypeKind : std::uint8_t {
++    I8,
++    I16,
++    I32,
++    I64,
++    Isize,
++    U8,
++    U16,
++    U32,
++    U64,
++    Usize,
++    F32,
++    F64,
++    Bool,
++    Unit,
++    Never,
++    Error
++};
+ 
+ [[nodiscard]] const char* typeName(TypeKind type) noexcept;
+ 
+@@ -42,6 +59,7 @@ struct HirExpr {
+ 
+     enum class Kind : std::uint8_t {
+         Integer,
++        Float,
+         Bool,
+         Unit,
+         Local,
+@@ -52,13 +70,18 @@ struct HirExpr {
+         Block,
+         Cast,
+     };
+-    enum class UnaryOp : std::uint8_t { Negate };
++    enum class UnaryOp : std::uint8_t { Negate, BoolNot, BitNot };
+     enum class BinaryOp : std::uint8_t {
+         Add,
+         Subtract,
+         Multiply,
+         Divide,
+         Remainder,
++        BitAnd,
++        BitOr,
++        BitXor,
++        Shl,
++        Shr,
+         Equal,
+         NotEqual,
+         Less,
+@@ -70,7 +93,8 @@ struct HirExpr {
+     Kind kind = Kind::Unit;
+     TypeKind type = TypeKind::Unit;
+     frontend::Span span;
+-    std::int32_t integer = 0;
++    std::int64_t integer = 0;
++    double floating = 0;
+     bool bool_value = false;
+     std::size_t local = 0;
+     UnaryOp unary_op = UnaryOp::Negate;
+@@ -102,6 +126,11 @@ struct HirFunction {
+     HirBlock body;
+     std::size_t local_count = 0;
+     frontend::Span span;
++    bool is_extern = false;
++    bool is_c_abi = false;
++    bool is_unsafe = false;
++    bool is_declaration = false;
++    std::string link_name;
+ };
+ 
+ struct HirProgram {
+diff --git a/include/langc/ssa/ssa.h b/include/langc/ssa/ssa.h
+index 3d14a85..d605b11 100644
+--- a/include/langc/ssa/ssa.h
++++ b/include/langc/ssa/ssa.h
+@@ -68,6 +68,7 @@ struct SsaSlot {
+ struct SsaInst {
+     enum class Kind : std::uint8_t {
+         ConstInt,
++        ConstFloat,
+         ConstBool,
+         Unary,
+         Binary,
+@@ -80,7 +81,8 @@ struct SsaInst {
+     Kind kind = Kind::ConstInt;
+     std::uint32_t dest = kNoValue;
+     sema::TypeKind type = sema::TypeKind::Unit;
+-    std::int32_t integer = 0;
++    std::int64_t integer = 0;
++    double floating = 0;
+     bool boolean = false;
+     sema::HirExpr::UnaryOp unary_op = sema::HirExpr::UnaryOp::Negate;
+     sema::HirExpr::BinaryOp binary_op = sema::HirExpr::BinaryOp::Add;
+@@ -132,6 +134,11 @@ struct SsaFunction {
+     std::uint32_t entry = 0;
+     std::vector<SsaSlot> slots;
+     std::vector<SsaAggregate> aggregates;
++    bool is_extern = false;
++    bool is_c_abi = false;
++    bool is_unsafe = false;
++    bool is_declaration = false;
++    std::string link_name;
+ };
+ 
+ struct SsaProgram {
+diff --git a/include/langc/ssa/typed_ir.h b/include/langc/ssa/typed_ir.h
+index 25e912f..381fce1 100644
+--- a/include/langc/ssa/typed_ir.h
++++ b/include/langc/ssa/typed_ir.h
+@@ -18,8 +18,13 @@ using TypePtr = std::shared_ptr<Type>;
+ 
+ struct Type {
+     enum class Kind : std::uint8_t {
++        I8,
++        I16,
+         I32,
++        I64,
++        Isize,
+         U8,
++        U16,
+         U32,
+         U64,
+         Usize,
+@@ -115,6 +120,9 @@ enum class Opcode : std::uint8_t {
+     PtrReinterpretUnsafe,
+     PtrToIntUnsafe,
+     IntToPtrUnsafe,
++    Shl,
++    Ashr,
++    Lshr,
+     ShlCheckedCount,
+     AshrCheckedCount,
+     LshrCheckedCount,
+@@ -332,6 +340,11 @@ struct Function {
+     std::vector<FatCarrier> fat_carriers;
+     std::vector<GlobalSymbol> globals;
+     Effect effects = Effect::None;
++    bool is_extern = false;
++    bool is_c_abi = false;
++    bool is_unsafe = false;
++    bool is_declaration = false;
++    std::string link_name;
+ };
+ 
+ struct Program {
+diff --git a/research/DECISION_LOG.md b/research/DECISION_LOG.md
+index 60b94c1..e4917c2 100644
+--- a/research/DECISION_LOG.md
++++ b/research/DECISION_LOG.md
+@@ -131,3 +131,11 @@ before the typed projection (`src/driver/main.cpp`).
+ - Rationale: `SCOPE.md` §3 freezes those constructs out; §12 had no M12 amendment. §9.2's full-milestone table cannot by itself expand the approved subset.
+ - Consequence: deferred features must not be implemented or used as M12 acceptance criteria without a separate owner decision. No milestone number is assigned. Existing M12 backend/runtime implementation and evidence are preserved; all remaining in-scope acceptance and independent review requirements stand.
+ - Evidence: `SCOPE.md` §12, `PROJECT_LEDGER.md` D12 and event log, owner messages `m07085` and `m07911`.
++
++## D13 — M13 source-level expansion and reviewer route (2026-11-29)
++
++- Decision: owner `m08061` authorized M13 to take up the capabilities deferred by `m07085`/`m07911`: floating-point source support, additional integer widths/non-i32 scalars, source-level `extern "C"`, source-level `unsafe`, bundled modules and canonical language-side source/library fixtures. This is M13-specific; `m07911` remains historically accurate and M12 is not reopened.
++- Scope boundary: the exact source subset is recorded in `SCOPE.md` §3 “M13 owner-approved source-level extension” and §12. M13 retains the normative scheduling/liveness/linear-scan/spill/frame-lowering gate. No M14+ feature, normative spec edit or unrelated relaxation is authorized.
++- Reviewer route: owner `m08061` extended D11 to M13 only. Authorized model `opencode-go/beam-free` (Reflection Beam), strongest supported reasoning configuration, fresh context, read-only repository access, independent of the implementer. DeepSeek V4.1 Flash is not required for M13 review and its prior HTTP 402 failure must not block progress. Acceptance criteria are unchanged.
++- Rationale: source-level fixtures must exercise the actual parser→sema→IR→backend→runtime path; synthetic IR alone cannot satisfy the owner-authorized expansion. The bounded subset keeps the work coherent with the present compiler architecture without silently pulling in later-milestone features.
++- Evidence: owner message `m08061`; `SCOPE.md` §3/§12; `PROJECT_LEDGER.md` D13; `reports/m13/IMPLEMENTATION_PLAN.md`.
+diff --git a/src/analysis/borrow.cpp b/src/analysis/borrow.cpp
+index b4c50e2..4f63509 100644
+--- a/src/analysis/borrow.cpp
++++ b/src/analysis/borrow.cpp
+@@ -1147,6 +1147,7 @@ struct FunctionAnalysis {
+         switch (kind) {
+         case mir::MirInst::Kind::ConstInt:
+         case mir::MirInst::Kind::ConstBool:
++        case mir::MirInst::Kind::ConstFloat:
+         case mir::MirInst::Kind::Unary:
+         case mir::MirInst::Kind::Binary:
+         case mir::MirInst::Kind::Call:
+diff --git a/src/analysis/ownership.cpp b/src/analysis/ownership.cpp
+index 66a39ed..f46793b 100644
+--- a/src/analysis/ownership.cpp
++++ b/src/analysis/ownership.cpp
+@@ -25,6 +25,30 @@ struct LocalState {
+ 
+ using State = std::vector<LocalState>;
+ 
++bool isScalarType(const sema::TypeKind type) {
++    switch (type) {
++    case sema::TypeKind::I8:
++    case sema::TypeKind::I16:
++    case sema::TypeKind::I32:
++    case sema::TypeKind::I64:
++    case sema::TypeKind::Isize:
++    case sema::TypeKind::U8:
++    case sema::TypeKind::U16:
++    case sema::TypeKind::U32:
++    case sema::TypeKind::U64:
++    case sema::TypeKind::Usize:
++    case sema::TypeKind::F32:
++    case sema::TypeKind::F64:
++    case sema::TypeKind::Bool:
++        return true;
++    case sema::TypeKind::Unit:
++    case sema::TypeKind::Never:
++    case sema::TypeKind::Error:
++        return false;
++    }
++    return false;
++}
++
+ bool has(const State& state, const std::uint32_t local, const std::uint8_t atom) {
+     return local < state.size() && (state[local].atoms & atom) != 0;
+ }
+@@ -80,6 +104,7 @@ bool isWrite(const mir::MirInst& inst) {
+     switch (inst.kind) {
+     case mir::MirInst::Kind::ConstInt:
+     case mir::MirInst::Kind::ConstBool:
++    case mir::MirInst::Kind::ConstFloat:
+     case mir::MirInst::Kind::Unary:
+     case mir::MirInst::Kind::Binary:
+     case mir::MirInst::Kind::Call:
+@@ -346,6 +371,7 @@ void checkBlock(InitializationReport& report, const mir::MirFunction& function,
+             break;
+         case mir::MirInst::Kind::ConstInt:
+         case mir::MirInst::Kind::ConstBool:
++        case mir::MirInst::Kind::ConstFloat:
+             requireWrite(report, function, state, inst.dest, inst.span);
+             writeLocal(state, inst.dest);
+             break;
+@@ -731,7 +757,7 @@ void verifyDropCoverage(const mir::MirProgram& program) {
+ void verifyCopyOnly(const mir::MirProgram& program) {
+     for (const mir::MirFunction& function : program.functions) {
+         for (const mir::MirLocal& local : function.locals) {
+-            if (local.type != sema::TypeKind::I32 && local.type != sema::TypeKind::Bool) {
++            if (!isScalarType(local.type)) {
+                 throw std::runtime_error("non-Copy local in M4 ownership stage");
+             }
+         }
+@@ -740,6 +766,7 @@ void verifyCopyOnly(const mir::MirProgram& program) {
+                 switch (inst.kind) {
+                 case mir::MirInst::Kind::ConstInt:
+                 case mir::MirInst::Kind::ConstBool:
++                case mir::MirInst::Kind::ConstFloat:
+                 case mir::MirInst::Kind::Unary:
+                 case mir::MirInst::Kind::Binary:
+                 case mir::MirInst::Kind::Call:
+diff --git a/src/backend/x86_64.cpp b/src/backend/x86_64.cpp
+index a3d09af..4e4429c 100644
+--- a/src/backend/x86_64.cpp
++++ b/src/backend/x86_64.cpp
+@@ -4,8 +4,9 @@
+ 
+ #include <algorithm>
+ #include <cmath>
+-#include <cstring>
+ #include <cstdint>
++#include <cstring>
++#include <limits>
+ #include <map>
+ #include <set>
+ #include <sstream>
+@@ -16,10 +17,12 @@
+ #include <vector>
+ 
+ namespace langc::backend {
+-namespace {
++
+ using namespace machine;
+ using typed_ssa::Type;
+ 
++namespace {
++
+ [[noreturn]] void fail(const std::string& message) {
+     throw std::runtime_error(message);
+ }
+@@ -59,10 +62,23 @@ Width width(const Type& type) {
+     return scalarWidth(static_cast<std::uint8_t>(bytes(type)));
+ }
+ bool integer(const Type& type) {
+-    return type.kind == Type::Kind::I32 || type.kind == Type::Kind::U8 ||
+-           type.kind == Type::Kind::U32 || type.kind == Type::Kind::U64 ||
+-           type.kind == Type::Kind::Usize || type.kind == Type::Kind::Bool ||
+-           type.kind == Type::Kind::Char;
++    switch (type.kind) {
++    case Type::Kind::I8:
++    case Type::Kind::I16:
++    case Type::Kind::I32:
++    case Type::Kind::I64:
++    case Type::Kind::Isize:
++    case Type::Kind::U8:
++    case Type::Kind::U16:
++    case Type::Kind::U32:
++    case Type::Kind::U64:
++    case Type::Kind::Usize:
++    case Type::Kind::Bool:
++    case Type::Kind::Char:
++        return true;
++    default:
++        return false;
++    }
+ }
+ bool supportedScalar(const Type& type) {
+     return integer(type) || type.kind == Type::Kind::Pointer || type.kind == Type::Kind::Function ||
+@@ -181,7 +197,7 @@ class Selector {
+             return found->second;
+         const auto home = static_cast<std::uint32_t>(out.frame.size());
+         out.frame.push_back(FrameObject{home, 16, 8});
+-        const auto address = newReg(out, RegClass::Gpr, Width::B64);
++        const auto address = newReg(out, machine::RegClass::Gpr, Width::B64);
+         emit(out, out.entry, Instruction{Opcode::FrameAddr, {address}, {frame(home)}});
+         fat_addresses_[id] = address;
+         return address;
+@@ -203,7 +219,7 @@ class Selector {
+                                 : access == Width::B32 ? 4U
+                                 : access == Width::B16 ? 2U
+                                                      : 1U;
+-            const auto scratch = newReg(out, RegClass::Gpr, access);
++            const auto scratch = newReg(out, machine::RegClass::Gpr, access);
+             emit(out, block,
+                  Instruction{Opcode::Load, {scratch}, {mem(source, access, source_offset)}});
+             emit(out, block,
+@@ -227,7 +243,7 @@ class Selector {
+         out.bundles.push_back(FatBundle{id, data, length});
+         for (const auto component : {data, length}) {
+             auto& value = out.vregs.at(component);
+-            value.reg_class = RegClass::Gpr;
++            value.reg_class = machine::RegClass::Gpr;
+             value.width = Width::B64;
+             value.bundle = id;
+         }
+@@ -246,8 +262,8 @@ class Selector {
+                          [&](const typed_ssa::FatCarrier& value) { return value.id == carrier; });
+         if (found == source.fat_carriers.end())
+             fail("native fat reference lacks its carrier");
+-        const auto id = fresh ? makeBundle(out, newReg(out, RegClass::Gpr, Width::B64),
+-                                           newReg(out, RegClass::Gpr, Width::B64))
++        const auto id = fresh ? makeBundle(out, newReg(out, machine::RegClass::Gpr, Width::B64),
++                                           newReg(out, machine::RegClass::Gpr, Width::B64))
+                               : makeBundle(out, found->data, found->length);
+         carrier_bundle_[carrier] = id;
+         return id;
+@@ -341,7 +357,7 @@ class Selector {
+             if (!supportedScalar(type) && type.kind != typed_ssa::Type::Kind::Aggregate &&
+                 type.kind != typed_ssa::Type::Kind::FatRef)
+                 throw Unsupported("unsupported native value type");
+-            newReg(out, floating(type) ? RegClass::Xmm : RegClass::Gpr,
++            newReg(out, floating(type) ? RegClass::Xmm : machine::RegClass::Gpr,
+                    type.kind == typed_ssa::Type::Kind::Aggregate ||
+                            type.kind == typed_ssa::Type::Kind::FatRef
+                        ? Width::B64
+@@ -384,7 +400,7 @@ class Selector {
+                     const auto size = bytes(*phi.type);
+                     const auto home = static_cast<std::uint32_t>(out.frame.size());
+                     out.frame.push_back(FrameObject{home, size, 8});
+-                    const auto address = newReg(out, RegClass::Gpr, Width::B64);
++                    const auto address = newReg(out, machine::RegClass::Gpr, Width::B64);
+                     phi_addresses[phi.dest] = address;
+                     fat_addresses_[phi.dest] = address;
+                     emit(out, out.entry, Instruction{Opcode::FrameAddr, {address}, {frame(home)}});
+@@ -409,7 +425,7 @@ class Selector {
+                         continue;
+                     const auto home = static_cast<std::uint32_t>(out.frame.size());
+                     out.frame.push_back(FrameObject{home, 16, 8});
+-                    const auto address = newReg(out, RegClass::Gpr, Width::B64);
++                    const auto address = newReg(out, machine::RegClass::Gpr, Width::B64);
+                     phi_addresses[phi.dest] = address;
+                     emit(out, out.entry, Instruction{Opcode::FrameAddr, {address}, {frame(home)}});
+                     const Operand memory{Operand::Kind::Memory, 0, 0, address, 0, 0, Width::B64};
+@@ -433,7 +449,7 @@ class Selector {
+         const auto locations = argumentLocations(source, returns_aggregate || returns_fat);
+         const std::size_t parameter_offset = returns_aggregate || returns_fat ? 1U : 0U;
+         if (returns_aggregate || returns_fat) {
+-            sret_reg_ = newReg(out, RegClass::Gpr, Width::B64);
++            sret_reg_ = newReg(out, machine::RegClass::Gpr, Width::B64);
+             incoming_instructions.push_back(
+                 Instruction{Opcode::Param, {sret_reg_}, {imm(0)}, Cond::O, 0, "", Width::B64});
+         }
+@@ -463,8 +479,8 @@ class Selector {
+             const auto& type = source.signature->parameters.at(parameter.source_index);
+             if (type.kind != typed_ssa::Type::Kind::FatRef)
+                 continue;
+-            const auto data = newReg(out, RegClass::Gpr, Width::B64);
+-            const auto length = newReg(out, RegClass::Gpr, Width::B64);
++            const auto data = newReg(out, machine::RegClass::Gpr, Width::B64);
++            const auto length = newReg(out, machine::RegClass::Gpr, Width::B64);
+             const auto bundle = makeBundle(out, data, length);
+             value_bundle_[parameter.value] = bundle;
+             emit(out, out.entry,
+@@ -524,8 +540,8 @@ class Selector {
+                                          [&](const auto& edge) { return edge.first == pred; });
+                         if (length == length_phi->incoming.end())
+                             fail("typed fat phi lacks its length edge");
+-                        const auto data = newReg(out, RegClass::Gpr, Width::B64);
+-                        const auto length_reg = newReg(out, RegClass::Gpr, Width::B64);
++                        const auto data = newReg(out, machine::RegClass::Gpr, Width::B64);
++                        const auto length_reg = newReg(out, machine::RegClass::Gpr, Width::B64);
+                         const auto edge_bundle = makeBundle(out, data, length_reg);
+                         copy(out, pred, data, valueReg(source, out, incoming));
+                         copy(out, pred, length_reg, valueReg(source, out, length->second));
+@@ -611,15 +627,15 @@ class Selector {
+             emit(out, block, Instruction{Opcode::Setcc, {result}, {}, first});
+             return;
+         }
+-        const auto left = newReg(out, RegClass::Gpr, Width::B8);
+-        const auto right = newReg(out, RegClass::Gpr, Width::B8);
++        const auto left = newReg(out, machine::RegClass::Gpr, Width::B8);
++        const auto right = newReg(out, machine::RegClass::Gpr, Width::B8);
+         emit(out, block, Instruction{Opcode::Setcc, {left}, {}, first});
+         emit(out, block, Instruction{Opcode::Setcc, {right}, {}, second});
+         std::uint32_t combined = 0;
+         if (comparison == typed_ssa::Predicate::Ole) {
+-            combined = newReg(out, RegClass::Gpr, Width::B8);
++            combined = newReg(out, machine::RegClass::Gpr, Width::B8);
+             emit(out, block, Instruction{combine, {combined}, {reg(left), reg(right)}});
+-            const auto ordered = newReg(out, RegClass::Gpr, Width::B8);
++            const auto ordered = newReg(out, machine::RegClass::Gpr, Width::B8);
+             emit(out, block, Instruction{Opcode::Setcc, {ordered}, {}, Cond::Np});
+             emit(out, block, Instruction{Opcode::And, {result}, {reg(combined), reg(ordered)}});
+         } else {
+@@ -644,13 +660,13 @@ class Selector {
+                                     ? 32U
+                                     : 8U;
+         const auto conversion_width = bits == 64 ? Width::B64 : Width::B32;
+-        const auto converted = newReg(out, RegClass::Gpr, conversion_width);
++        const auto converted = newReg(out, machine::RegClass::Gpr, conversion_width);
+         if (bits == 64 && unsigned_conversion) {
+             const auto half = floatConstant(out, block, source_type, 9223372036854775808.0);
+-            const auto low = newReg(out, RegClass::Gpr, Width::B8);
++            const auto low = newReg(out, machine::RegClass::Gpr, Width::B8);
+             floatCompare(out, block, low, typed_ssa::Predicate::Olt, inst.operands.at(0), half);
+             const auto adjusted = newReg(out, RegClass::Xmm, source_width);
+-            const auto high = newReg(out, RegClass::Gpr, Width::B64);
++            const auto high = newReg(out, machine::RegClass::Gpr, Width::B64);
+             emit(out, block,
+                  Instruction{Opcode::Fsub, {adjusted}, {reg(inst.operands.at(0)), reg(half)}});
+             emit(out, block, Instruction{source_type.kind == typed_ssa::Type::Kind::F32
+@@ -688,10 +704,10 @@ class Selector {
+         const double upper = std::ldexp(1.0, static_cast<int>(bits));
+         const auto lower_value = floatConstant(out, block, source_type, lower);
+         const auto upper_value = floatConstant(out, block, source_type, upper);
+-        const auto lower_ok = newReg(out, RegClass::Gpr, Width::B8);
+-        const auto upper_ok = newReg(out, RegClass::Gpr, Width::B8);
+-        const auto ordered = newReg(out, RegClass::Gpr, Width::B8);
+-        const auto ranged = newReg(out, RegClass::Gpr, Width::B8);
++        const auto lower_ok = newReg(out, machine::RegClass::Gpr, Width::B8);
++        const auto upper_ok = newReg(out, machine::RegClass::Gpr, Width::B8);
++        const auto ordered = newReg(out, machine::RegClass::Gpr, Width::B8);
++        const auto ranged = newReg(out, machine::RegClass::Gpr, Width::B8);
+         floatCompare(out, block, lower_ok,
+                      unsigned_conversion ? typed_ssa::Predicate::Ogt : typed_ssa::Predicate::Oge,
+                      inst.operands.at(0), lower_value);
+@@ -723,7 +739,7 @@ class Selector {
+             copy(out, block, inst.results.at(0), reg(converted));
+             return;
+         }
+-        const auto high = newReg(out, RegClass::Gpr, Width::B8);
++        const auto high = newReg(out, machine::RegClass::Gpr, Width::B8);
+         emit(out, block, Instruction{Opcode::Test, {},
+                                      {reg(inst.operands.at(0)), imm(1LL << 63)}});
+         emit(out, block, Instruction{Opcode::Setcc, {high}, {}, Cond::Ne});
+@@ -767,7 +783,9 @@ class Selector {
+                                           0,
+                                           Width::B64,
+                                           private_linkage ? mangle(inst.callee)
+-                                                          : inst.callee + "@PLT"}}});
++                                                          : (callee->link_name.empty()
++                                                                 ? inst.callee + "@PLT"
++                                                                 : callee->link_name + "@PLT")}}});
+             } else if (op == typed_ssa::Opcode::Fadd || op == typed_ssa::Opcode::Fsub ||
+                        op == typed_ssa::Opcode::Fmul || op == typed_ssa::Opcode::Fdiv ||
+                        op == typed_ssa::Opcode::Fneg || op == typed_ssa::Opcode::Fcmp) {
+@@ -826,10 +844,10 @@ class Selector {
+                     const auto result_width = out.vregs.at(inst.results.at(0)).width;
+                     const auto multiply_width =
+                         result_width == Width::B64 ? Width::B64 : Width::B32;
+-                    const auto lhs = newReg(out, RegClass::Gpr, multiply_width);
+-                    const auto rhs = newReg(out, RegClass::Gpr, multiply_width);
+-                    const auto low = newReg(out, RegClass::Gpr, multiply_width);
+-                    const auto high = newReg(out, RegClass::Gpr, multiply_width);
++                    const auto lhs = newReg(out, machine::RegClass::Gpr, multiply_width);
++                    const auto rhs = newReg(out, machine::RegClass::Gpr, multiply_width);
++                    const auto low = newReg(out, machine::RegClass::Gpr, multiply_width);
++                    const auto high = newReg(out, machine::RegClass::Gpr, multiply_width);
+                     if (out.vregs.at(inst.operands.at(0)).width != multiply_width) {
+                         emit(out, block.id,
+                              Instruction{Opcode::Movzx, {lhs}, {reg(inst.operands.at(0))}});
+@@ -925,8 +943,8 @@ class Selector {
+                        op == typed_ssa::Opcode::AshrCheckedCount ||
+                        op == typed_ssa::Opcode::LshrCheckedCount) {
+                 const auto operand_width = out.vregs.at(inst.results.at(0)).width;
+-                const auto limit = newReg(out, RegClass::Gpr, Width::B32);
+-                const auto invalid = newReg(out, RegClass::Gpr, Width::B8);
++                const auto limit = newReg(out, machine::RegClass::Gpr, Width::B32);
++                const auto invalid = newReg(out, machine::RegClass::Gpr, Width::B8);
+                 copy(out, block.id, limit,
+                      imm(operand_width == Width::B8    ? 8
+                          : operand_width == Width::B16 ? 16
+@@ -958,7 +976,7 @@ class Selector {
+                                       reg(inst.operands.at(2))}});
+                     continue;
+                 }
+-                const auto scratch = newReg(out, RegClass::Gpr, width(*inst.type));
++                const auto scratch = newReg(out, machine::RegClass::Gpr, width(*inst.type));
+                 emit(out, block.id,
+                      Instruction{Opcode::Cmp,
+                                  {},
+@@ -1035,8 +1053,8 @@ class Selector {
+                        op == typed_ssa::Opcode::PtrQualify) {
+                 copy(out, block.id, inst.results.at(0), reg(inst.operands.at(0)));
+             } else if (op == typed_ssa::Opcode::FatrefMake) {
+-                const auto data = newReg(out, RegClass::Gpr, Width::B64);
+-                const auto length = newReg(out, RegClass::Gpr, Width::B64);
++                const auto data = newReg(out, machine::RegClass::Gpr, Width::B64);
++                const auto length = newReg(out, machine::RegClass::Gpr, Width::B64);
+                 const auto bundle = makeBundle(out, data, length);
+                 carrier_bundle_[inst.carrier] = bundle;
+                 value_bundle_[inst.results.at(0)] = bundle;
+@@ -1112,7 +1130,9 @@ class Selector {
+                 if (callee == nullptr || callee->signature == nullptr)
+                     fail("native call has no function signature");
+                 CallDesc call;
+-                call.symbol = indirect ? "" : callee->name;
++                call.symbol = indirect ? ""
++                                       : callee->link_name.empty() ? callee->name
++                                                                   : callee->link_name;
+                 call.indirect = indirect;
+                 call.private_linkage = !indirect &&
+                                        std::any_of(source_.functions.begin(), source_.functions.end(),
+@@ -1128,7 +1148,7 @@ class Selector {
+                 call.has_sret = has_sret;
+                 if (call.has_result) {
+                     call.result_class =
+-                        floating(*source.values.at(inst.results.at(0))) ? RegClass::Xmm : RegClass::Gpr;
++                        floating(*source.values.at(inst.results.at(0))) ? RegClass::Xmm : machine::RegClass::Gpr;
+                 }
+                 std::vector<Operand> operands;
+                 if (indirect)
+@@ -1184,7 +1204,7 @@ class Selector {
+                                16);
+             }
+             if (aggregate_return || fat_return) {
+-                const auto result = newReg(out, RegClass::Gpr, Width::B64);
++                const auto result = newReg(out, machine::RegClass::Gpr, Width::B64);
+                 copy(out, block.id, result, reg(sret_reg_));
+                 out.blocks.at(block.id).terminator =
+                     Terminator{Terminator::Kind::Return, 0, 0, 0, reg(result)};
+@@ -1232,7 +1252,7 @@ class Selector {
+             Instruction instruction{Opcode::Call, {}, std::move(operands), Cond::O, 0,
+                                     term.source_location, Width::None};
+             instruction.call = CallDesc{term.callee_name, locations,
+-                                        RegClass::Gpr, false, false,
++                                        machine::RegClass::Gpr, false, false,
+                                         !indirect && !std::any_of(
+                                             source_.functions.begin(), source_.functions.end(),
+                                             [&](const typed_ssa::Function& function) {
+@@ -1259,7 +1279,7 @@ class Selector {
+         const auto widen = [&](std::uint32_t source) {
+             if (out.vregs.at(source).width == width)
+                 return source;
+-            const auto extended = newReg(out, RegClass::Gpr, width);
++            const auto extended = newReg(out, machine::RegClass::Gpr, width);
+             emit(out, block_id, Instruction{Opcode::Movzx, {extended}, {reg(source)}});
+             return extended;
+         };
+@@ -1267,11 +1287,11 @@ class Selector {
+         const auto division_rhs = widen(rhs);
+         const bool signed_div = inst.opcode == typed_ssa::Opcode::SdivChecked ||
+                                 inst.opcode == typed_ssa::Opcode::SremChecked;
+-        const auto safe_lhs = newReg(out, RegClass::Gpr, width);
+-        const auto safe_rhs = newReg(out, RegClass::Gpr, width);
+-        const auto one = newReg(out, RegClass::Gpr, width);
+-        const auto zero = newReg(out, RegClass::Gpr, Width::B8);
+-        const auto invalid = newReg(out, RegClass::Gpr, Width::B8);
++        const auto safe_lhs = newReg(out, machine::RegClass::Gpr, width);
++        const auto safe_rhs = newReg(out, machine::RegClass::Gpr, width);
++        const auto one = newReg(out, machine::RegClass::Gpr, width);
++        const auto zero = newReg(out, machine::RegClass::Gpr, Width::B8);
++        const auto invalid = newReg(out, machine::RegClass::Gpr, Width::B8);
+         copy(out, block_id, one, imm(1));
+         emit(out, block_id,
+              Instruction{Opcode::Cmp, {}, {reg(division_rhs), imm(0)}, Cond::O, 0, "", width});
+@@ -1279,10 +1299,10 @@ class Selector {
+         emit(out, block_id,
+              Instruction{Opcode::Cmov, {safe_rhs}, {reg(division_rhs), reg(one)}, Cond::E});
+         if (signed_div) {
+-            const auto is_min = newReg(out, RegClass::Gpr, Width::B8);
+-            const auto is_neg_one = newReg(out, RegClass::Gpr, Width::B8);
+-            const auto overflow = newReg(out, RegClass::Gpr, Width::B8);
+-            const auto zero_value = newReg(out, RegClass::Gpr, width);
++            const auto is_min = newReg(out, machine::RegClass::Gpr, Width::B8);
++            const auto is_neg_one = newReg(out, machine::RegClass::Gpr, Width::B8);
++            const auto overflow = newReg(out, machine::RegClass::Gpr, Width::B8);
++            const auto zero_value = newReg(out, machine::RegClass::Gpr, width);
+             copy(out, block_id, zero_value, imm(0));
+             emit(out, block_id,
+                  Instruction{
+@@ -1316,7 +1336,7 @@ class Selector {
+     void emitOperation(Function& out, std::uint32_t block_id, const typed_ssa::Instruction& inst,
+                        std::uint32_t lhs, std::uint32_t rhs, bool signed_div, Width result_width) {
+         const auto width = out.vregs.at(lhs).width;
+-        const auto raw_result = newReg(out, RegClass::Gpr, width);
++        const auto raw_result = newReg(out, machine::RegClass::Gpr, width);
+         if (signed_div)
+             emit(out, block_id, Instruction{Opcode::Cqo, {}, {reg(lhs)}, Cond::O, 0, "", width});
+         emit(out, block_id,
+@@ -1356,12 +1376,54 @@ const char* ptr(Width width) {
+ std::string label(const Function& function, std::uint32_t block) {
+     return ".L" + function.name + "_b" + std::to_string(block);
+ }
+-std::int64_t home(const std::uint32_t id) {
+-    return -8 * (static_cast<std::int64_t>(id) + 1);
++std::int64_t home(const Function& function, const std::uint32_t id) {
++    if (function.layout) {
++        const auto& slots = function.layout->slot;
++        if (id < slots.size() && slots.at(id) >= 0) {
++            return slots.at(id) - function.layout->frame_size;
++        }
++        const auto& units = function.layout->unit;
++        if (id < units.size()) {
++            const auto unit = units.at(id);
++            if (unit < 0) {
++                return -48 - 8 * (static_cast<std::int64_t>(id) + 1);
++            }
++            const auto& saved = function.layout->saved;
++            if (static_cast<std::size_t>(unit) < saved.size() &&
++                saved.at(static_cast<std::size_t>(unit)) > 0) {
++                return saved.at(static_cast<std::size_t>(unit)) -
++                       function.layout->frame_size;
++            }
++        }
++    }
++    return -48 - 8 * (static_cast<std::int64_t>(id) + 1);
+ }
+ std::string offset(const std::int64_t value) {
+     return value == 0 ? "" : value < 0 ? "-" + std::to_string(-value) : "+" + std::to_string(value);
+ }
++std::int16_t unitIndex(const Function& function, std::uint32_t id) {
++    if (!function.layout || id >= function.layout->unit.size()) {
++        return -1;
++    }
++    return function.layout->unit.at(id);
++}
++const char* unitGpr(std::int16_t unit, Width width) {
++    static const char* names64[] = {"rbx", "r12", "r13", "r14", "r15"};
++    static const char* names32[] = {"ebx", "r12d", "r13d", "r14d", "r15d"};
++    static const char* names8[] = {"bl", "r12b", "r13b", "r14b", "r15b"};
++    if (unit < 0 || unit >= 5) {
++        return nullptr;
++    }
++    return width == Width::B8 ? names8[unit] : width == Width::B32 ? names32[unit] : names64[unit];
++}
++const char* unitXmm(std::int16_t unit) {
++    if (unit < 5 || unit >= 19) {
++        return nullptr;
++    }
++    static const char* names[] = {"xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8",
++                                  "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15"};
++    return names[unit - 5];
++}
+ 
+ Program lowerPseudos(const Program& program) {
+     Program lowered = program;
+@@ -1426,8 +1488,13 @@ class Emitter {
+               unsigned scratch = 0) {
+         const char* target = r32(reg_width, scratch);
+         if (operand.kind == Operand::Kind::VReg) {
+-            out_ << "  mov " << target << ", " << ptr(reg_width) << " ptr [rbp"
+-                 << offset(home(operand.reg)) << "]\n";
++            const auto unit = unitIndex(function, operand.reg);
++            if (const char* name = unitGpr(unit, reg_width)) {
++                out_ << "  mov " << target << ", " << name << '\n';
++            } else {
++                out_ << "  mov " << target << ", " << ptr(reg_width) << " ptr [rbp"
++                     << offset(home(function, operand.reg)) << "]\n";
++            }
+         } else if (operand.kind == Operand::Kind::Immediate) {
+             if (reg_width == Width::B64 &&
+                 (operand.immediate > INT32_MAX || operand.immediate < INT32_MIN))
+@@ -1445,22 +1512,36 @@ class Emitter {
+             fail("assembly operand cannot be loaded");
+     }
+     std::int64_t frameOffset(const Function& function, std::uint32_t id) {
+-        std::int64_t value = -8 * static_cast<std::int64_t>(function.vregs.size());
++        if (function.layout && id < function.layout->object.size() &&
++            function.layout->object.at(id) > 0) {
++            return function.layout->object.at(id);
++        }
++        std::int64_t value = -48 - 8 * static_cast<std::int64_t>(function.vregs.size());
+         for (std::uint32_t index = 0; index <= id; ++index) {
+             const auto size = static_cast<std::int64_t>(function.frame.at(index).size);
+             value -= std::max<std::int64_t>(16, (size + 15) - (size + 15) % 16);
+         }
+         return value;
+     }
+-    void store(std::uint32_t dest, Width reg_width, unsigned scratch = 0) {
+-        out_ << "  mov " << ptr(reg_width) << " ptr [rbp" << offset(home(dest)) << "], "
+-             << r32(reg_width, scratch) << '\n';
++    void store(const Function& function, std::uint32_t dest, Width reg_width, unsigned scratch = 0) {
++        if (const char* name = unitGpr(unitIndex(function, dest), reg_width)) {
++            out_ << "  mov " << name << ", " << r32(reg_width, scratch) << '\n';
++        } else {
++            out_ << "  mov " << ptr(reg_width) << " ptr [rbp" << offset(home(function, dest))
++                 << "], " << r32(reg_width, scratch) << '\n';
++        }
+     }
+     void loadX(const Function& function, const Operand& operand, unsigned scratch) {
+         if (operand.kind == Operand::Kind::VReg) {
+             const auto width = function.vregs.at(operand.reg).width;
+-            out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " xmm" << scratch
+-                 << ", [rbp" << offset(home(operand.reg)) << "]\n";
++            const auto unit = unitIndex(function, operand.reg);
++            if (const char* name = unitXmm(unit)) {
++                out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " xmm" << scratch
++                     << ", " << name << '\n';
++            } else {
++                out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " xmm" << scratch
++                     << ", [rbp" << offset(home(function, operand.reg)) << "]\n";
++            }
+         } else if (operand.kind == Operand::Kind::Immediate) {
+             out_ << "  movabs rcx, " << operand.immediate << '\n';
+             out_ << "  movq xmm" << scratch << ", rcx\n";
+@@ -1476,10 +1557,15 @@ class Emitter {
+         out_ << "  mov" << (operand.width == Width::B64 ? "sd" : "ss") << " ptr [rdx"
+              << offset(operand.offset) << "], xmm" << scratch << '\n';
+     }
+-    void storeX(std::uint32_t dest, unsigned scratch) {
++    void storeX(const Function& function, std::uint32_t dest, unsigned scratch) {
+         const auto width = destWidths_.at(dest);
+-        out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " [rbp"
+-             << offset(home(dest)) << "], xmm" << scratch << '\n';
++        if (const char* name = unitXmm(unitIndex(function, dest))) {
++            out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " " << name << ", xmm"
++                 << scratch << '\n';
++        } else {
++            out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " [rbp"
++                 << offset(home(function, dest)) << "], xmm" << scratch << '\n';
++        }
+     }
+     void selectFunction(const Function& function) {
+         destWidths_.clear();
+@@ -1488,17 +1574,38 @@ class Emitter {
+     }
+     void emit(const Function& function) {
+         selectFunction(function);
+-        std::int64_t frame_size = 8 * static_cast<std::int64_t>(function.vregs.size());
+-        for (const auto& object : function.frame) {
+-            const auto size = static_cast<std::int64_t>(object.size);
+-            frame_size += std::max<std::int64_t>(16, (size + 15) - (size + 15) % 16);
++        std::int64_t frame_size = function.layout
++                                      ? function.layout->frame_size
++                                      : 48 + 8 * static_cast<std::int64_t>(function.vregs.size());
++        if (!function.layout) {
++            for (const auto& object : function.frame) {
++                const auto size = static_cast<std::int64_t>(object.size);
++                frame_size += std::max<std::int64_t>(16, (size + 15) - (size + 15) % 16);
++            }
++            frame_size += 15;
++            frame_size -= frame_size % 16;
++        }
++        static const char* saved64[] = {"rbx", "r12", "r13", "r14", "r15"};
++        std::uint32_t saved_count = 0;
++        if (function.layout) {
++            for (std::size_t unit = 0; unit < function.layout->saved.size(); ++unit) {
++                if (function.layout->saved.at(unit) > 0) {
++                    ++saved_count;
++                }
++            }
+         }
+-        frame_size += 15;
+-        frame_size -= frame_size % 16;
+         out_ << ".intel_syntax noprefix\n.text\n.globl " << mangle(function.name) << "\n.type "
+              << mangle(function.name) << ", @function\n"
+-             << mangle(function.name) << ":\n  push rbp\n  mov rbp, rsp\n  sub rsp, " << frame_size
+-             << '\n';
++             << mangle(function.name) << ":\n  push rbp\n";
++        if (function.layout) {
++            for (std::size_t unit = 0; unit < function.layout->saved.size(); ++unit) {
++                if (function.layout->saved.at(unit) > 0) {
++                    out_ << "  push " << saved64[unit] << '\n';
++                }
++            }
++        }
++        out_ << "  mov rbp, rsp\n  sub rsp, "
++             << frame_size + static_cast<std::int64_t>(saved_count % 2U) * 8 << '\n';
+         for (const auto& block : function.blocks) {
+             out_ << label(function, block.id) << ":\n";
+             for (const auto& inst : block.instructions)
+@@ -1520,7 +1627,15 @@ class Emitter {
+                     loadX(function, term.value, 0);
+                 else
+                     load(function, term.value, resultWidth(function), 0);
+-                out_ << "  mov rsp, rbp\n  pop rbp\n  ret\n";
++                out_ << "  mov rsp, rbp\n";
++                if (function.layout) {
++                    for (std::size_t unit = function.layout->saved.size(); unit-- > 0;) {
++                        if (function.layout->saved.at(unit) > 0) {
++                            out_ << "  pop " << saved64[unit] << '\n';
++                        }
++                    }
++                }
++                out_ << "  pop rbp\n  ret\n";
+             } else
+                 out_ << "  call langc_rt_trap@PLT\n  ud2\n";
+         }
+@@ -1541,11 +1656,11 @@ class Emitter {
+                 out_ << "  lea rax, [rip+" << inst.operands.at(0).symbol << "]\n";
+             else
+                 load(function, inst.operands.at(0), w);
+-            store(inst.defs.at(0), w);
++            store(function, inst.defs.at(0), w);
+             break;
+         case Opcode::Fmov:
+             loadX(function, inst.operands.at(0), 0);
+-            storeX(inst.defs.at(0), 0);
++            storeX(function, inst.defs.at(0), 0);
+             break;
+         case Opcode::Movzx:
+         case Opcode::Movsx: {
+@@ -1555,20 +1670,20 @@ class Emitter {
+             load(function, inst.operands.at(0), source);
+             out_ << "  mov" << (inst.opcode == Opcode::Movsx ? "sx" : "zx") << ' ' << r32(w, 0)
+                  << ", " << r32(source, 0) << '\n';
+-            store(inst.defs.at(0), w);
++            store(function, inst.defs.at(0), w);
+         } break;
+         case Opcode::Trunc: {
+             const Width source = function.vregs.at(inst.operands.at(0).reg).width;
+             load(function, inst.operands.at(0), source);
+-            store(inst.defs.at(0), w);
++            store(function, inst.defs.at(0), w);
+         } break;
+         case Opcode::Load:
+             if (function.vregs.at(inst.defs.at(0)).reg_class == RegClass::Xmm) {
+                 loadX(function, inst.operands.at(0), 0);
+-                storeX(inst.defs.at(0), 0);
++                storeX(function, inst.defs.at(0), 0);
+             } else {
+                 load(function, inst.operands.at(0), w);
+-                store(inst.defs.at(0), w);
++                store(function, inst.defs.at(0), w);
+             }
+             break;
+         case Opcode::Store:
+@@ -1599,14 +1714,14 @@ class Emitter {
+                      : inst.opcode == Opcode::Or   ? "or"
+                                                    : "xor")
+                  << ' ' << r32(w, 0) << ", " << r32(w, 1) << '\n';
+-            store(inst.defs.at(0), w);
++            store(function, inst.defs.at(0), w);
+             break;
+         case Opcode::Neg:
+         case Opcode::Not:
+             load(function, inst.operands.at(0), w);
+             out_ << "  " << (inst.opcode == Opcode::Neg ? "neg" : "not") << ' ' << r32(w, 0)
+                  << '\n';
+-            store(inst.defs.at(0), w);
++            store(function, inst.defs.at(0), w);
+             break;
+         case Opcode::Cmp:
+             load(function, inst.operands.at(0), w);
+@@ -1623,7 +1738,7 @@ class Emitter {
+             // Avoid SETcc's destination-register false dependency.
+             out_ << "  mov eax, 0\n  mov ecx, 1\n  cmov" << condName(inst.condition)
+                  << " eax, ecx\n";
+-            store(inst.defs.at(0), w);
++            store(function, inst.defs.at(0), w);
+             break;
+         case Opcode::Fconst:
+             if (w == Width::B64) {
+@@ -1633,7 +1748,7 @@ class Emitter {
+                 out_ << "  mov eax, " << inst.operands.at(0).immediate << '\n';
+                 out_ << "  movd xmm0, eax\n";
+             }
+-            storeX(inst.defs.at(0), 0);
++            storeX(function, inst.defs.at(0), 0);
+             break;
+         case Opcode::Fadd:
+         case Opcode::Fsub:
+@@ -1650,12 +1765,12 @@ class Emitter {
+                                                    : "ucomi")
+                  << (w == Width::B64 ? "sd" : "ss") << " xmm0, xmm1\n";
+             if (inst.opcode != Opcode::Fcmp)
+-                storeX(inst.defs.at(0), 0);
++                storeX(function, inst.defs.at(0), 0);
+             break;
+         case Opcode::Fsqrt:
+             loadX(function, inst.operands.at(0), 0);
+             out_ << "  sqrt" << (w == Width::B64 ? "sd" : "ss") << " xmm0, xmm0\n";
+-            storeX(inst.defs.at(0), 0);
++            storeX(function, inst.defs.at(0), 0);
+             break;
+         case Opcode::Fneg:
+             loadX(function, inst.operands.at(0), 0);
+@@ -1665,28 +1780,28 @@ class Emitter {
+                 out_ << "  mov eax, 0x80000000\n  movd xmm1, eax\n";
+             }
+             out_ << "  xorps xmm0, xmm1\n";
+-            storeX(inst.defs.at(0), 0);
++            storeX(function, inst.defs.at(0), 0);
+             break;
+         case Opcode::Cvtsi2ss:
+         case Opcode::Cvtsi2sd:
+             load(function, inst.operands.at(0), inst.width);
+             out_ << "  cvtsi2" << (inst.opcode == Opcode::Cvtsi2sd ? "sd" : "ss") << " xmm0, "
+                  << r32(inst.width, 0) << '\n';
+-            storeX(inst.defs.at(0), 0);
++            storeX(function, inst.defs.at(0), 0);
+             break;
+         case Opcode::Cvttss2si:
+         case Opcode::Cvttsd2si:
+             loadX(function, inst.operands.at(0), 0);
+             out_ << "  cvtt" << (inst.opcode == Opcode::Cvttsd2si ? "sd2si" : "ss2si") << ' '
+                  << r32(w, 0) << ", xmm0\n";
+-            store(inst.defs.at(0), w);
++            store(function, inst.defs.at(0), w);
+             break;
+         case Opcode::Cvtss2sd:
+         case Opcode::Cvtsd2ss:
+             loadX(function, inst.operands.at(0), 0);
+             out_ << "  cvt" << (inst.opcode == Opcode::Cvtss2sd ? "ss2sd" : "sd2ss")
+                  << " xmm0, xmm0\n";
+-            storeX(inst.defs.at(0), 0);
++            storeX(function, inst.defs.at(0), 0);
+             break;
+         case Opcode::Fselect: {
+             load(function, inst.operands.at(0), Width::B8, 0);
+@@ -1697,21 +1812,21 @@ class Emitter {
+                  << "  mov" << (w == Width::B64 ? "sd" : "ss") << " xmm0, xmm1\n"
+                  << "  jmp .Lfselect_end_" << id << "\n.Lfselect_true_" << id << ":\n"
+                  << ".Lfselect_end_" << id << ":\n";
+-            storeX(inst.defs.at(0), 0);
++            storeX(function, inst.defs.at(0), 0);
+         } break;
+         case Opcode::Cmov:
+             load(function, inst.operands.at(0), w);
+             load(function, inst.operands.at(1), w, 1);
+             out_ << "  cmov" << condName(inst.condition) << ' ' << r32(w, 0) << ", " << r32(w, 1)
+                  << '\n';
+-            store(inst.defs.at(0), w);
++            store(function, inst.defs.at(0), w);
+             break;
+         case Opcode::Mul:
+             load(function, inst.operands.at(0), w);
+             load(function, inst.operands.at(1), w, 1);
+             out_ << "  mul " << r32(w, 1) << '\n';
+-            store(inst.defs.at(0), w);
+-            store(inst.defs.at(1), w, 2);
++            store(function, inst.defs.at(0), w);
++            store(function, inst.defs.at(1), w, 2);
+             break;
+         case Opcode::Cqo:
+             load(function, inst.operands.at(0), inst.width);
+@@ -1725,7 +1840,7 @@ class Emitter {
+                 out_ << "  xor " << r32(w, 2) << ", " << r32(w, 2) << '\n';
+             out_ << "  " << (inst.opcode == Opcode::Div ? "div" : "idiv") << ' ' << r32(w, 1)
+                  << '\n';
+-            store(inst.defs.at(0), w, inst.condition == Cond::E ? 2 : 0);
++            store(function, inst.defs.at(0), w, inst.condition == Cond::E ? 2 : 0);
+             break;
+         case Opcode::Shl:
+         case Opcode::Sar:
+@@ -1737,20 +1852,20 @@ class Emitter {
+                      : inst.opcode == Opcode::Sar ? "sar"
+                                                   : "shr")
+                  << ' ' << r32(w, 0) << ", cl\n";
+-            store(inst.defs.at(0), w);
++            store(function, inst.defs.at(0), w);
+             break;
+         case Opcode::FatMake:
+             load(function, inst.operands.at(0), Width::B64);
+-            store(inst.defs.at(0), Width::B64);
++            store(function, inst.defs.at(0), Width::B64);
+             load(function, inst.operands.at(1), Width::B64);
+-            store(inst.defs.at(1), Width::B64);
++            store(function, inst.defs.at(1), Width::B64);
+             break;
+         case Opcode::FatLoad:
+             load(function, reg(inst.operands.at(0).base), Width::B64, 2);
+             out_ << "  mov rax, qword ptr [rdx" << offset(inst.operands.at(0).offset) << "]\n"
+                  << "  mov rcx, qword ptr [rdx" << offset(inst.operands.at(0).offset) << "+8]\n";
+-            store(inst.defs.at(0), Width::B64);
+-            store(inst.defs.at(1), Width::B64, 1);
++            store(function, inst.defs.at(0), Width::B64);
++            store(function, inst.defs.at(1), Width::B64, 1);
+             break;
+         case Opcode::FatStore:
+             load(function, inst.operands.at(0), Width::B64);
+@@ -1762,8 +1877,8 @@ class Emitter {
+         case Opcode::FatCopy:
+             load(function, inst.operands.at(0), Width::B64);
+             load(function, inst.operands.at(1), Width::B64, 1);
+-            store(inst.defs.at(0), Width::B64);
+-            store(inst.defs.at(1), Width::B64, 1);
++            store(function, inst.defs.at(0), Width::B64);
++            store(function, inst.defs.at(1), Width::B64, 1);
+             break;
+         case Opcode::Param: {
+             if (inst.bundle == 1) {
+@@ -1779,12 +1894,14 @@ class Emitter {
+             } else if (function.vregs.at(inst.defs.at(0)).reg_class == RegClass::Xmm &&
+                        inst.bundle == 0) {
+                 out_ << "  mov" << (inst.width == Width::B32 ? "ss dword" : "sd qword")
+-                     << " ptr [rbp" << offset(home(inst.defs.at(0))) << "], xmm"
++                     << " ptr [rbp" << offset(home(function, inst.defs.at(0))) << "], xmm"
+                      << inst.operands.at(0).immediate << "\n";
++                storeX(function, inst.defs.at(0),
++                       static_cast<unsigned>(inst.operands.at(0).immediate));
+             }
+             if (function.vregs.at(inst.defs.at(0)).reg_class == RegClass::Xmm) {
+                 if (inst.bundle == 1) {
+-                    storeX(inst.defs.at(0), 0);
++                    storeX(function, inst.defs.at(0), 0);
+                 }
+             } else if (inst.bundle == 0) {
+                 static const char* names8[] = {"dil", "sil", "dl", "cl", "r8b", "r9b"};
+@@ -1799,9 +1916,13 @@ class Emitter {
+                      << (inst.width == Width::B8
+                              ? "byte"
+                              : (inst.width == Width::B32 ? "dword" : "qword"))
+-                     << " ptr [rbp" << offset(home(inst.defs.at(0))) << "], " << name << "\n";
++                     << " ptr [rbp" << offset(home(function, inst.defs.at(0))) << "], " << name << "\n";
++                if (const char* destination =
++                        unitGpr(unitIndex(function, inst.defs.at(0)), inst.width)) {
++                    out_ << "  mov " << destination << ", " << name << '\n';
++                }
+             } else {
+-                store(inst.defs.at(0), inst.width);
++                store(function, inst.defs.at(0), inst.width);
+             }
+             break;
+         }
+@@ -1870,9 +1991,9 @@ class Emitter {
+             if (call.has_result) {
+                 if (call.result_class == RegClass::Xmm) {
+                     out_ << "  mov" << (inst.width == Width::B32 ? "ss dword" : "sd qword")
+-                         << " ptr [rbp" << offset(home(inst.defs.at(0))) << "], xmm0\n";
++                         << " ptr [rbp" << offset(home(function, inst.defs.at(0))) << "], xmm0\n";
+                 } else {
+-                    store(inst.defs.at(0), inst.width);
++                    store(function, inst.defs.at(0), inst.width);
+                 }
+             }
+             break;
+diff --git a/src/driver/main.cpp b/src/driver/main.cpp
+index 770e7bb..70fc5df 100644
+--- a/src/driver/main.cpp
++++ b/src/driver/main.cpp
+@@ -1,5 +1,7 @@
+ #include "langc/analysis/borrow.h"
+ #include "langc/analysis/ownership.h"
++#include "langc/backend/regalloc.h"
++#include "langc/backend/schedule.h"
+ #include "langc/backend/x86_64.h"
+ #include "langc/frontend/diagnostic.h"
+ #include "langc/frontend/frontend.h"
+@@ -86,6 +88,7 @@ struct Options {
+     std::string module_root;
+     langc::ssa::opt::Level opt_level = langc::ssa::opt::Level::O0;
+     bool dump_passes = false;
++    bool no_sched = false;
+ };
+ 
+ void print_version() {
+@@ -104,6 +107,7 @@ void print_help() {
+         << "  run <file> [--backend=llvm|native] [--timeout=SECONDS] "
+            "[--diagnostic-format=human|json]\n"
+         << "  --opt=O0|O1|O2  optimization level for check/build/run (default O0)\n"
++        << "  --no-sched  disable M13 instruction scheduling for native builds\n"
+         << "  --dump-passes  print verified IR after every optimization stage\n"
+         << "  --module-root=<dir>  resolve non-bundled module imports under <dir>\n"
+         << "  version, --version\n"
+@@ -363,15 +367,37 @@ std::string main_wrapper(const sema::TypeKind result) {
+            "}\n";
+ }
+ 
+-langc::machine::Program native_program(const Compilation& compilation) {
++langc::machine::Program native_program(const Compilation& compilation, bool no_sched) {
+     const auto typed = langc::typed_ssa::fromSsa(*compilation.ssa);
+     langc::typed_ssa::verify(typed);
+-    return langc::backend::select(typed);
++    auto program = langc::backend::select(typed);
++    langc::backend::schedule(program, {!no_sched});
++    const char* dump = std::getenv("LANGC_DUMP_BACKEND");
++    const std::string_view dump_selector(dump == nullptr ? "" : dump);
++    for (std::size_t index = 0; index < program.functions.size(); ++index) {
++        auto& function = program.functions.at(index);
++        const auto liveness = langc::backend::computeLiveness(function);
++        auto layout = langc::backend::allocateLinearScan(function, liveness);
++        layout.scheduled = !no_sched;
++        function.layout = layout;
++        if (!dump_selector.empty() &&
++            (dump_selector == "all" || dump_selector == "allocation")) {
++            std::cerr << "function " << function.name << '\n'
++                      << langc::backend::allocationReport(function, liveness);
++        }
++        langc::backend::verifyAllocation(function, liveness);
++    }
++    if (dump != nullptr && (dump_selector == "all" || dump_selector == "dag")) {
++        for (const auto& function : program.functions) {
++            std::cerr << langc::backend::scheduleDagText(function);
++        }
++    }
++    return program;
+ }
+ 
+ // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Call order is backend, then output.
+ int build_executable(const Compilation& compilation, const std::string& backend,
+-                     const std::string& output, const fs::path& directory) {
++                     const std::string& output, const fs::path& directory, bool no_sched) {
+     const fs::path object_path = directory / "program.o";
+     const fs::path wrapper_path = directory / "wrapper.cpp";
+     const fs::path wrapper_object = directory / "wrapper.o";
+@@ -383,7 +409,7 @@ int build_executable(const Compilation& compilation, const std::string& backend,
+     int status = 0;
+     if (backend == "native") {
+         try {
+-            const auto program = native_program(compilation);
++            const auto program = native_program(compilation, no_sched);
+             langc::machine::verify(program);
+             const fs::path assembly_path = directory / "program.s";
+             if (!write_file(assembly_path, langc::backend::emitAssembly(program, true))) {
+@@ -571,7 +597,7 @@ int build_command(const Options& options) {
+             return 2;
+         }
+         try {
+-            const auto program = native_program(compilation);
++            const auto program = native_program(compilation, options.no_sched);
+             langc::machine::verify(program);
+             const std::string text = options.emit == "machine-ir"
+                                          ? langc::machine::text(program)
+@@ -601,7 +627,8 @@ int build_command(const Options& options) {
+         std::cerr << "langc: could not create a temporary build directory\n";
+         return 3;
+     }
+-    const int status = build_executable(compilation, options.backend, output.string(), directory);
++    const int status = build_executable(compilation, options.backend, output.string(), directory,
++                                        options.no_sched);
+     std::error_code error;
+     fs::remove_all(directory, error);
+     return status;
+@@ -638,8 +665,8 @@ int run_command(const Options& options) {
+         return 3;
+     }
+     const fs::path executable = directory / "program";
+-    const int build_status =
+-        build_executable(compilation, options.backend, executable.string(), directory);
++    const int build_status = build_executable(compilation, options.backend, executable.string(),
++                                              directory, options.no_sched);
+     if (build_status != 0) {
+         std::error_code error;
+         fs::remove_all(directory, error);
+@@ -708,6 +735,14 @@ int parse_options(const int argc, char* argv[], Options& options) {
+             }
+             continue;
+         }
++        if (argument == "--no-sched") {
++            if (options.command != "build" && options.command != "run") {
++                std::cerr << "langc: `--no-sched` is only valid for build/run\n";
++                return 2;
++            }
++            options.no_sched = true;
++            continue;
++        }
+         constexpr std::string_view diagnostic_prefix = "--diagnostic-format=";
+         if (argument.substr(0, diagnostic_prefix.size()) == diagnostic_prefix) {
+             const std::string_view format = argument.substr(diagnostic_prefix.size());
+@@ -828,6 +863,10 @@ int main(const int argc, char* argv[]) {
+         std::cerr << "langc: `--emit=" << options.emit << "` requires `--backend=native`\n";
+         return 2;
+     }
++    if (options.no_sched && options.backend != "native") {
++        std::cerr << "langc: `--no-sched` requires `--backend=native`\n";
++        return 2;
++    }
+     if (options.backend == "native" && options.emit == "llvm-ir") {
+         std::cerr << "langc: `--emit=llvm-ir` requires `--backend=llvm`\n";
+         return 2;
+diff --git a/src/frontend/ast.cpp b/src/frontend/ast.cpp
+index a3cb7d4..d254a22 100644
+--- a/src/frontend/ast.cpp
++++ b/src/frontend/ast.cpp
+@@ -44,10 +44,14 @@ void detachChildren(Expr& expr, std::vector<std::unique_ptr<Expr>>& pending,
+     case Expr::Kind::Block:
+         pushBlock(expr.block, blocks);
+         break;
++    case Expr::Kind::Unsafe:
++        pushBlock(expr.block, blocks);
++        break;
+     case Expr::Kind::Cast:
+         pushExpr(expr.operand, pending);
+         break;
+     case Expr::Kind::Integer:
++    case Expr::Kind::Float:
+     case Expr::Kind::Bool:
+     case Expr::Kind::Name:
+     case Expr::Kind::Unit:
+diff --git a/src/frontend/package.cpp b/src/frontend/package.cpp
+index e7279bb..2e9414f 100644
+--- a/src/frontend/package.cpp
++++ b/src/frontend/package.cpp
+@@ -1,6 +1,7 @@
+ #include "langc/frontend/package.h"
+ #include "langc/frontend/limits.h"
+ 
++#include "langc/frontend/bundled_modules.h"
+ #include "langc/frontend/lexer.h"
+ #include "langc/frontend/parser.h"
+ 
+@@ -81,10 +82,32 @@ struct Loader {
+     std::size_t load(const std::string& path, const std::vector<std::string>& expected,
+                      const bool root) {
+         const std::string key = join(expected, "::");
+-        if (!expected.empty() && isBundled(expected.front()) && !root) {
+-            addError(path, Span{}, "E0204",
+-                     "bundled module `" + expected.front() + "` is not available before M12");
+-            return 0;
++        if (!expected.empty() && isBundled(expected.front())) {
++            const std::string source = bundledModuleSource(expected.front());
++            if (source.empty()) {
++                addError(path, Span{}, "E0204",
++                         "bundled module `" + expected.front() + "` is not available in M13");
++                return 0;
++            }
++            if (const auto found = by_module.find(key); found != by_module.end()) {
++                return found->second;
++            }
++            const std::size_t index = modules.size();
++            modules.push_back(Loaded{"bundled:" + expected.front(), join(expected, "::"),
++                                     SourceFile{"bundled:" + expected.front(),
++                                                std::vector<char>(source.begin(), source.end())},
++                                     Program{}});
++            by_module[key] = index;
++            DiagnosticSink local;
++            Lexer lexer(modules.back().source, local);
++            const LexResult lexed = lexer.run();
++            Parser parser(lexed.tokens, modules.back().path, local);
++            modules.back().program = parser.parse();
++            for (const Diagnostic& diagnostic : local.diagnostics()) {
++                diagnostics.add(diagnostic);
++            }
++            completed.insert(key);
++            return index;
+         }
+         if (identities.contains(key) && identities.at(key) != path) {
+             addError(path, Span{}, "E0204", "duplicate module identity `" + key + "`");
+@@ -147,12 +170,6 @@ struct Loader {
+         const std::vector<std::string> actual =
+             program.module_path.empty() ? std::vector<std::string>{"crate"} : program.module_path;
+         const std::string actual_key = join(actual, "::");
+-        if (!actual.empty() && isBundled(actual.front())) {
+-            addError(path, Span{}, "E0204",
+-                     "bundled module `" + actual.front() + "` is not available before M12");
+-            visiting.erase(key);
+-            return 0;
+-        }
+         if (identities.contains(actual_key) && identities.at(actual_key) != path) {
+             addError(path, Span{}, "E0204", "duplicate module identity `" + actual_key + "`");
+             failed_identities_.insert(actual_key);
+@@ -183,11 +200,35 @@ struct Loader {
+             std::vector<std::string> prefix(use.path.begin(), use.path.end() - 1);
+             const std::string prefix_key = join(prefix, "::");
+             if (!prefix.empty() && isBundled(prefix.front())) {
+-                addError(path, use.span, "E0701",
+-                         "bundled module `" + prefix.front() + "` is not available before M12");
++                const std::string bundled_source = bundledModuleSource(prefix.front());
++                if (bundled_source.empty()) {
++                    addError(path, use.span, "E0701",
++                             "bundled module `" + prefix.front() +
++                                 "` does not provide `" + use.path.back() + "`");
++                    continue;
++                }
++                if (!by_module.contains(prefix_key)) {
++                    const std::size_t bundled_index = modules.size();
++                    modules.push_back(Loaded{"bundled:" + prefix.front(), prefix_key,
++                                             SourceFile{"bundled:" + prefix.front(),
++                                                        std::vector<char>(bundled_source.begin(),
++                                                                          bundled_source.end())},
++                                             Program{}});
++                    by_module[prefix_key] = bundled_index;
++                    DiagnosticSink bundled_diagnostics;
++                    Lexer bundled_lexer(modules.back().source, bundled_diagnostics);
++                    const LexResult bundled_lexed = bundled_lexer.run();
++                    Parser bundled_parser(bundled_lexed.tokens, modules.back().path,
++                                          bundled_diagnostics);
++                    modules.back().program = bundled_parser.parse();
++                    for (const Diagnostic& bundled_diagnostic :
++                         bundled_diagnostics.diagnostics()) {
++                        diagnostics.add(bundled_diagnostic);
++                    }
++                    completed.insert(prefix_key);
++                }
+                 continue;
+-            }
+-            if (prefix_key == actual_key || (actual_key == key && prefix_key == key)) {
++            }            if (prefix_key == actual_key || (actual_key == key && prefix_key == key)) {
+                 continue;
+             }
+             if (completed.contains(prefix_key)) {
+diff --git a/src/frontend/parser.cpp b/src/frontend/parser.cpp
+index 8176d7b..b81a54c 100644
+--- a/src/frontend/parser.cpp
++++ b/src/frontend/parser.cpp
+@@ -38,35 +38,6 @@ std::unique_ptr<Expr> makeError(const Span span) {
+     return false;
+ }
+ 
+-std::string_view integerSuffix(const std::string_view text) {
+-    std::size_t index = 0;
+-    if (text.size() >= 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'b')) {
+-        const bool hexadecimal = text[1] == 'x';
+-        index = 2;
+-        while (index < text.size()) {
+-            const char value = text[index];
+-            const bool digit =
+-                hexadecimal ? ((value >= '0' && value <= '9') || (value >= 'a' && value <= 'f') ||
+-                               (value >= 'A' && value <= 'F'))
+-                            : (value == '0' || value == '1');
+-            if (!digit && value != '_') {
+-                break;
+-            }
+-            ++index;
+-        }
+-        return text.substr(index);
+-    }
+-    while (index < text.size()) {
+-        const char value = text[index];
+-        if ((value >= '0' && value <= '9') || value == '_') {
+-            ++index;
+-        } else {
+-            break;
+-        }
+-    }
+-    return text.substr(index);
+-}
+-
+ } // namespace
+ 
+ Parser::Parser(const std::vector<Token>& tokens, std::string file, DiagnosticSink& diagnostics)
+@@ -418,14 +389,15 @@ Program Parser::parse() {
+         seen_item = true;
+         if (at(TokenKind::KwPub)) {
+             advance();
++            const bool unsafe_fn = match(TokenKind::KwUnsafe);
+             if (at(TokenKind::KwFn)) {
+-                auto function = parseFunction(true);
++                auto function = parseFunction(true, false, false, unsafe_fn);
+                 if (function != nullptr) {
+                     program.functions.push_back(std::move(*function));
+                 }
+                 continue;
+             }
+-            if (at(TokenKind::KwConst)) {
++            if (!unsafe_fn && at(TokenKind::KwConst)) {
+                 auto constant = parseConst(true);
+                 if (constant != nullptr) {
+                     program.constants.push_back(std::move(*constant));
+@@ -436,6 +408,26 @@ Program Parser::parse() {
+             skipBalancedItem();
+             continue;
+         }
++        if (at(TokenKind::KwUnsafe)) {
++            advance();
++            if (at(TokenKind::KwFn)) {
++                auto function = parseFunction(false, false, false, true);
++                if (function != nullptr) {
++                    program.functions.push_back(std::move(*function));
++                }
++                continue;
++            }
++            unsupported(current(), "this unsafe item");
++            skipBalancedItem();
++            continue;
++        }
++        if (at(TokenKind::KwExtern)) {
++            auto functions = parseExtern();
++            for (auto& function : functions) {
++                program.functions.push_back(std::move(*function));
++            }
++            continue;
++        }
+         if (at(TokenKind::KwFn)) {
+             auto function = parseFunction(false);
+             if (function != nullptr) {
+@@ -456,19 +448,13 @@ Program Parser::parse() {
+             skipBalancedItem();
+             continue;
+         }
+-        if (at(TokenKind::KwPub) || at(TokenKind::KwUnsafe)) {
+-            unsupported(current(), "visibility or safety modifiers");
+-            advance();
+-            skipBalancedItem();
+-            continue;
+-        }
+-        if (at(TokenKind::KwExtern) || at(TokenKind::KwStruct) || at(TokenKind::KwEnum) ||
+-            at(TokenKind::KwTrait) || at(TokenKind::KwImpl)) {
++        if (at(TokenKind::KwStruct) || at(TokenKind::KwEnum) || at(TokenKind::KwTrait) ||
++            at(TokenKind::KwImpl)) {
+             unsupported(current(), "this top-level item");
+             skipBalancedItem();
+             continue;
+         }
+-        if (at(TokenKind::KwModule) || at(TokenKind::KwUse) || at(TokenKind::KwConst)) {
++        if (at(TokenKind::KwModule) || at(TokenKind::KwUse)) {
+             unsupported(current(), "this top-level item");
+             skipToSemicolon();
+             continue;
+@@ -507,7 +493,55 @@ std::unique_ptr<Const> Parser::parseConst(const bool is_public) {
+     return constant;
+ }
+ 
+-std::unique_ptr<Function> Parser::parseFunction(const bool is_public) {
++std::vector<std::unique_ptr<Function>> Parser::parseExtern() {
++    advance();
++    if (!at(TokenKind::String)) {
++        unsupported(current(), "extern without a C ABI string");
++        skipBalancedItem();
++        return {};
++    }
++    const Token abi = advance();
++    const std::string_view text = abi.text;
++    if (text.size() < 2 || text.substr(1, text.size() - 2) != "C") {
++        unsupported(abi, "non-C extern ABI");
++        skipBalancedItem();
++        return {};
++    }
++    std::vector<std::unique_ptr<Function>> functions;
++    if (match(TokenKind::LBrace)) {
++        while (!atEnd() && !at(TokenKind::RBrace) && !aborted_) {
++            const bool is_public = match(TokenKind::KwPub);
++            const bool is_unsafe = match(TokenKind::KwUnsafe);
++            if (!at(TokenKind::KwFn)) {
++                error("E0101", current(), "expected `fn` in an extern block");
++                skipToSemicolon();
++                continue;
++            }
++            auto function = parseFunction(is_public, true, true, is_unsafe, true);
++            if (function != nullptr) {
++                functions.push_back(std::move(function));
++            }
++        }
++        expect(TokenKind::RBrace, "'}'");
++        return functions;
++    }
++    const bool is_public = match(TokenKind::KwPub);
++    const bool is_unsafe = match(TokenKind::KwUnsafe);
++    if (!at(TokenKind::KwFn)) {
++        error("E0101", current(), "expected `fn` after `extern \"C\"`");
++        skipToSemicolon();
++        return functions;
++    }
++    auto function = parseFunction(is_public, true, true, is_unsafe, true);
++    if (function != nullptr) {
++        functions.push_back(std::move(function));
++    }
++    return functions;
++}
++
++std::unique_ptr<Function> Parser::parseFunction(const bool is_public, const bool is_extern,
++                                                const bool is_c_abi, const bool is_unsafe,
++                                                const bool is_declaration) {
+     const Token function_token = current();
+     advance();
+     if (!at(TokenKind::Identifier)) {
+@@ -562,16 +596,41 @@ std::unique_ptr<Function> Parser::parseFunction(const bool is_public) {
+         result.span = current().span;
+     }
+ 
++    if (is_declaration) {
++        if (!expect(TokenKind::Semicolon, "';'")) {
++            synchronizeTopLevel();
++            return nullptr;
++        }
++        auto function = std::make_unique<Function>();
++        function->name = name;
++        function->parameters = std::move(parameters);
++        function->result = result;
++        function->span = Span{function_token.span.byte_start, previous().span.byte_end};
++        function->file = file_;
++        function->is_public = is_public;
++        function->is_extern = is_extern;
++        function->is_c_abi = is_c_abi;
++        function->is_unsafe = is_unsafe;
++        function->is_declaration = true;
++        function->link_name = name;
++        return function;
++    }
++
+     auto body = parseBlock();
+     const Span span{function_token.span.byte_start, body->span.byte_end};
+-    return std::make_unique<Function>(Function{std::move(name),
+-                                               std::move(parameters),
+-                                               result,
+-                                               std::move(*body),
+-                                               span,
+-                                               file_,
+-                                               {},
+-                                               is_public});
++    auto function = std::make_unique<Function>();
++    function->name = std::move(name);
++    function->parameters = std::move(parameters);
++    function->result = result;
++    function->body = std::move(*body);
++    function->span = span;
++    function->file = file_;
++    function->is_public = is_public;
++    function->is_extern = is_extern;
++    function->is_c_abi = is_c_abi;
++    function->is_unsafe = is_unsafe;
++    function->link_name = name;
++    return function;
+ }
+ 
+ std::unique_ptr<Parameter> Parser::parseParameter() {
+@@ -608,9 +667,42 @@ Type Parser::parseType(const bool allow_unit, const std::string_view unit_error)
+     if (at(TokenKind::Identifier)) {
+         advance();
+         const std::string_view name = token.text;
++        if (name == "i8") {
++            return Type{Type::Kind::I8, token.span};
++        }
++        if (name == "i16") {
++            return Type{Type::Kind::I16, token.span};
++        }
+         if (name == "i32") {
+             return Type{Type::Kind::I32, token.span};
+         }
++        if (name == "i64") {
++            return Type{Type::Kind::I64, token.span};
++        }
++        if (name == "u8") {
++            return Type{Type::Kind::U8, token.span};
++        }
++        if (name == "u16") {
++            return Type{Type::Kind::U16, token.span};
++        }
++        if (name == "u32") {
++            return Type{Type::Kind::U32, token.span};
++        }
++        if (name == "u64") {
++            return Type{Type::Kind::U64, token.span};
++        }
++        if (name == "isize") {
++            return Type{Type::Kind::Isize, token.span};
++        }
++        if (name == "usize") {
++            return Type{Type::Kind::Usize, token.span};
++        }
++        if (name == "f32") {
++            return Type{Type::Kind::F32, token.span};
++        }
++        if (name == "f64") {
++            return Type{Type::Kind::F64, token.span};
++        }
+         if (name == "bool") {
+             return Type{Type::Kind::Bool, token.span};
+         }
+@@ -815,10 +907,9 @@ std::unique_ptr<Expr> Parser::parseExpression() {
+         return makeError(current().span);
+     }
+     auto expression = parseEquality();
+-    while (!aborted_ && (at(TokenKind::AmpAmp) || at(TokenKind::PipePipe) || at(TokenKind::Amp) ||
+-                         at(TokenKind::Pipe) || at(TokenKind::Caret))) {
++    while (!aborted_ && (at(TokenKind::AmpAmp) || at(TokenKind::PipePipe))) {
+         const Token op = advance();
+-        unsupported(op, "logical or bitwise operators");
++        unsupported(op, "logical operators");
+         auto right = parseEquality();
+         expression = makeError(Span{expression->span.byte_start, right->span.byte_end});
+     }
+@@ -850,9 +941,14 @@ std::unique_ptr<Expr> Parser::parseRelational() {
+     auto left = parseAdditive();
+     while (!aborted_ && (at(TokenKind::Shl) || at(TokenKind::Shr))) {
+         const Token op = advance();
+-        unsupported(op, "shift operators");
+         auto right = parseAdditive();
+-        left = makeError(Span{left->span.byte_start, right->span.byte_end});
++        auto expression =
++            makeExpr(Expr::Kind::Binary, Span{left->span.byte_start, right->span.byte_end});
++        expression->binary_op =
++            op.kind == TokenKind::Shl ? Expr::BinaryOp::Shl : Expr::BinaryOp::Shr;
++        expression->lhs = std::move(left);
++        expression->rhs = std::move(right);
++        left = std::move(expression);
+     }
+     bool seen = false;
+     while (!aborted_ &&
+@@ -888,13 +984,29 @@ std::unique_ptr<Expr> Parser::parseRelational() {
+ 
+ std::unique_ptr<Expr> Parser::parseAdditive() {
+     auto left = parseMultiplicative();
+-    while (!aborted_ && (at(TokenKind::Plus) || at(TokenKind::Minus))) {
++    while (!aborted_ && (at(TokenKind::Plus) || at(TokenKind::Minus) || at(TokenKind::Amp) ||
++                         at(TokenKind::Pipe) || at(TokenKind::Caret))) {
+         const Token op = advance();
+         auto right = parseMultiplicative();
+         auto expression =
+             makeExpr(Expr::Kind::Binary, Span{left->span.byte_start, right->span.byte_end});
+-        expression->binary_op =
+-            op.kind == TokenKind::Plus ? Expr::BinaryOp::Add : Expr::BinaryOp::Subtract;
++        switch (op.kind) {
++        case TokenKind::Plus:
++            expression->binary_op = Expr::BinaryOp::Add;
++            break;
++        case TokenKind::Minus:
++            expression->binary_op = Expr::BinaryOp::Subtract;
++            break;
++        case TokenKind::Amp:
++            expression->binary_op = Expr::BinaryOp::BitAnd;
++            break;
++        case TokenKind::Pipe:
++            expression->binary_op = Expr::BinaryOp::BitOr;
++            break;
++        default:
++            expression->binary_op = Expr::BinaryOp::BitXor;
++            break;
++        }
+         expression->lhs = std::move(left);
+         expression->rhs = std::move(right);
+         left = std::move(expression);
+@@ -934,6 +1046,10 @@ std::unique_ptr<Expr> Parser::parseUnary() {
+         const Token op = advance();
+         if (op.kind == TokenKind::Minus) {
+             pending.push_back(Pending{Expr::UnaryOp::Negate, op.span.byte_start});
++        } else if (op.kind == TokenKind::Bang) {
++            pending.push_back(Pending{Expr::UnaryOp::BoolNot, op.span.byte_start});
++        } else if (op.kind == TokenKind::Tilde) {
++            pending.push_back(Pending{Expr::UnaryOp::BitNot, op.span.byte_start});
+         } else {
+             unsupported(op, "this unary operator");
+             pending.push_back(Pending{Expr::UnaryOp::Unsupported, op.span.byte_start});
+@@ -1069,10 +1185,6 @@ std::unique_ptr<Expr> Parser::parsePrimary() {
+     switch (token.kind) {
+     case TokenKind::Integer: {
+         advance();
+-        const std::string_view suffix = integerSuffix(token.text);
+-        if (!suffix.empty() && suffix != "i32") {
+-            unsupported(token, "this integer suffix");
+-        }
+         auto expression = makeExpr(Expr::Kind::Integer, token.span);
+         expression->text = std::string(token.text);
+         return expression;
+@@ -1167,10 +1279,28 @@ std::unique_ptr<Expr> Parser::parsePrimary() {
+     }
+     case TokenKind::KwIf:
+         return parseIf();
+-    case TokenKind::Float:
+-        unsupported(token, "float literals");
++    case TokenKind::KwUnsafe: {
+         advance();
+-        return makeError(token.span);
++        if (!at(TokenKind::LBrace)) {
++            error("E0101", current(), "expected `{` after `unsafe`");
++            return makeError(Span{token.span.byte_start, previous().span.byte_end});
++        }
++        if (!enterNesting()) {
++            return makeError(token.span);
++        }
++        auto block = parseBlock();
++        leaveNesting();
++        auto expression =
++            makeExpr(Expr::Kind::Unsafe, Span{block->span.byte_start, block->span.byte_end});
++        expression->block = std::move(block);
++        return expression;
++    }
++    case TokenKind::Float: {
++        advance();
++        auto expression = makeExpr(Expr::Kind::Float, token.span);
++        expression->text = std::string(token.text);
++        return expression;
++    }
+     case TokenKind::Char:
+         unsupported(token, "character literals");
+         advance();
+@@ -1194,7 +1324,6 @@ std::unique_ptr<Expr> Parser::parsePrimary() {
+     case TokenKind::KwMatch:
+     case TokenKind::KwLoop:
+     case TokenKind::KwWhile:
+-    case TokenKind::KwUnsafe:
+     case TokenKind::KwMove:
+     case TokenKind::KwBreak:
+     case TokenKind::KwContinue:
+diff --git a/src/llvm/llvm_ir.cpp b/src/llvm/llvm_ir.cpp
+index 6b2dac4..a3b4853 100644
+--- a/src/llvm/llvm_ir.cpp
++++ b/src/llvm/llvm_ir.cpp
+@@ -10,8 +10,24 @@ namespace {
+ 
+ std::string llvmType(const sema::TypeKind type) {
+     switch (type) {
++    case sema::TypeKind::I8:
++    case sema::TypeKind::U8:
++        return "i8";
++    case sema::TypeKind::I16:
++    case sema::TypeKind::U16:
++        return "i16";
+     case sema::TypeKind::I32:
++    case sema::TypeKind::U32:
+         return "i32";
++    case sema::TypeKind::I64:
++    case sema::TypeKind::U64:
++    case sema::TypeKind::Isize:
++    case sema::TypeKind::Usize:
++        return "i64";
++    case sema::TypeKind::F32:
++        return "float";
++    case sema::TypeKind::F64:
++        return "double";
+     case sema::TypeKind::Bool:
+         return "i1";
+     case sema::TypeKind::Unit:
+diff --git a/src/mir/mir.cpp b/src/mir/mir.cpp
+index f319820..caf78da 100644
+--- a/src/mir/mir.cpp
++++ b/src/mir/mir.cpp
+@@ -18,6 +18,11 @@ class Builder final {
+         function_.file = function.file;
+         function_.result = function.result;
+         function_.span = function.span;
++        function_.is_extern = function.is_extern;
++        function_.is_c_abi = function.is_c_abi;
++        function_.is_unsafe = function.is_unsafe;
++        function_.is_declaration = function.is_declaration;
++        function_.link_name = function.link_name;
+         function_.locals.resize(function.local_count);
+         for (std::size_t index = 0; index < function_.locals.size(); ++index) {
+             function_.locals[index].id = static_cast<std::uint32_t>(index);
+@@ -39,6 +44,11 @@ class Builder final {
+     }
+ 
+     MirFunction run() {
++        if (function_.is_declaration) {
++            function_.blocks.front().terminator.kind = MirTerminator::Kind::Unreachable;
++            function_.blocks.front().terminator.span = hir_.span;
++            return std::move(function_);
++        }
+         const std::uint32_t value = lowerBlockValue(hir_.body);
+         if (function_.blocks[current_].terminator.kind == MirTerminator::Kind::None) {
+             MirTerminator terminator;
+@@ -155,6 +165,17 @@ class Builder final {
+             emit(std::move(inst));
+             return id;
+         }
++        case sema::HirExpr::Kind::Float: {
++            const std::uint32_t id = temp(expression.type, expression.span);
++            MirInst inst;
++            inst.kind = MirInst::Kind::ConstFloat;
++            inst.dest = id;
++            inst.type = expression.type;
++            inst.floating = expression.floating;
++            inst.span = expression.span;
++            emit(std::move(inst));
++            return id;
++        }
+         case sema::HirExpr::Kind::Bool: {
+             const std::uint32_t id = temp(expression.type, expression.span);
+             MirInst inst;
+diff --git a/src/sema/analyzer.cpp b/src/sema/analyzer.cpp
+index 9923718..cf11651 100644
+--- a/src/sema/analyzer.cpp
++++ b/src/sema/analyzer.cpp
+@@ -3,6 +3,7 @@
+ #include "langc/frontend/ast.h"
+ #include "langc/frontend/diagnostic.h"
+ 
++#include <charconv>
+ #include <cstddef>
+ #include <cstdint>
+ #include <limits>
+@@ -10,6 +11,7 @@
+ #include <optional>
+ #include <string>
+ #include <string_view>
++#include <system_error>
+ #include <unordered_map>
+ #include <unordered_set>
+ #include <utility>
+@@ -22,6 +24,28 @@ TypeKind convertType(const frontend::Type& type) {
+     switch (type.kind) {
+     case frontend::Type::Kind::I32:
+         return TypeKind::I32;
++    case frontend::Type::Kind::I8:
++        return TypeKind::I8;
++    case frontend::Type::Kind::I16:
++        return TypeKind::I16;
++    case frontend::Type::Kind::I64:
++        return TypeKind::I64;
++    case frontend::Type::Kind::Isize:
++        return TypeKind::Isize;
++    case frontend::Type::Kind::U8:
++        return TypeKind::U8;
++    case frontend::Type::Kind::U16:
++        return TypeKind::U16;
++    case frontend::Type::Kind::U32:
++        return TypeKind::U32;
++    case frontend::Type::Kind::U64:
++        return TypeKind::U64;
++    case frontend::Type::Kind::Usize:
++        return TypeKind::Usize;
++    case frontend::Type::Kind::F32:
++        return TypeKind::F32;
++    case frontend::Type::Kind::F64:
++        return TypeKind::F64;
+     case frontend::Type::Kind::Bool:
+         return TypeKind::Bool;
+     case frontend::Type::Kind::Unit:
+@@ -44,6 +68,16 @@ HirExpr::BinaryOp convertBinary(const frontend::Expr::BinaryOp op) {
+         return HirExpr::BinaryOp::Divide;
+     case frontend::Expr::BinaryOp::Remainder:
+         return HirExpr::BinaryOp::Remainder;
++    case frontend::Expr::BinaryOp::BitAnd:
++        return HirExpr::BinaryOp::BitAnd;
++    case frontend::Expr::BinaryOp::BitOr:
++        return HirExpr::BinaryOp::BitOr;
++    case frontend::Expr::BinaryOp::BitXor:
++        return HirExpr::BinaryOp::BitXor;
++    case frontend::Expr::BinaryOp::Shl:
++        return HirExpr::BinaryOp::Shl;
++    case frontend::Expr::BinaryOp::Shr:
++        return HirExpr::BinaryOp::Shr;
+     case frontend::Expr::BinaryOp::Equal:
+         return HirExpr::BinaryOp::Equal;
+     case frontend::Expr::BinaryOp::NotEqual:
+@@ -60,10 +94,41 @@ HirExpr::BinaryOp convertBinary(const frontend::Expr::BinaryOp op) {
+     return HirExpr::BinaryOp::Add;
+ }
+ 
++bool isInteger(const TypeKind type) noexcept {
++    return type == TypeKind::I8 || type == TypeKind::I16 || type == TypeKind::I32 ||
++           type == TypeKind::I64 || type == TypeKind::Isize || type == TypeKind::U8 ||
++           type == TypeKind::U16 || type == TypeKind::U32 || type == TypeKind::U64 ||
++           type == TypeKind::Usize;
++}
++
++TypeKind literalSuffixType(const std::string_view suffix) {
++    if (suffix == "i8") return TypeKind::I8;
++    if (suffix == "i16") return TypeKind::I16;
++    if (suffix == "i32") return TypeKind::I32;
++    if (suffix == "i64") return TypeKind::I64;
++    if (suffix == "isize") return TypeKind::Isize;
++    if (suffix == "u8") return TypeKind::U8;
++    if (suffix == "u16") return TypeKind::U16;
++    if (suffix == "u32") return TypeKind::U32;
++    if (suffix == "u64") return TypeKind::U64;
++    if (suffix == "usize") return TypeKind::Usize;
++    return TypeKind::Error;
++}
++
++bool isFloat(const TypeKind type) noexcept {
++    return type == TypeKind::F32 || type == TypeKind::F64;
++}
++
++bool isCAbiScalar(const TypeKind type) noexcept {
++    return isInteger(type) || isFloat(type) || type == TypeKind::Bool;
++}
++
+ bool isArithmetic(const frontend::Expr::BinaryOp op) {
+     return op == frontend::Expr::BinaryOp::Add || op == frontend::Expr::BinaryOp::Subtract ||
+            op == frontend::Expr::BinaryOp::Multiply || op == frontend::Expr::BinaryOp::Divide ||
+-           op == frontend::Expr::BinaryOp::Remainder;
++           op == frontend::Expr::BinaryOp::Remainder || op == frontend::Expr::BinaryOp::BitAnd ||
++           op == frontend::Expr::BinaryOp::BitOr || op == frontend::Expr::BinaryOp::BitXor ||
++           op == frontend::Expr::BinaryOp::Shl || op == frontend::Expr::BinaryOp::Shr;
+ }
+ 
+ bool isEquality(const frontend::Expr::BinaryOp op) {
+@@ -178,6 +243,9 @@ class Analyzer final {
+                 add("E0305", expression.span, "integer is not a valid `i32` constant");
+                 return TypeKind::Error;
+             }
++            if (!literal.suffix.empty()) {
++                return literalSuffixType(literal.suffix);
++            }
+             return TypeKind::I32;
+         }
+         case frontend::Expr::Kind::Bool:
+@@ -297,21 +365,27 @@ class Analyzer final {
+             case frontend::Expr::BinaryOp::LessEqual:
+             case frontend::Expr::BinaryOp::Greater:
+             case frontend::Expr::BinaryOp::GreaterEqual:
+-                if (lhs != TypeKind::I32) {
+-                    add("E0305", expression.span, "constant comparison requires `i32`");
++                if (!isInteger(lhs) && !isFloat(lhs)) {
++                    add("E0305", expression.span, "constant comparison requires a numeric type");
+                     return TypeKind::Error;
+                 }
+                 return TypeKind::Bool;
+-            case frontend::Expr::BinaryOp::Add:
+-            case frontend::Expr::BinaryOp::Subtract:
+-            case frontend::Expr::BinaryOp::Multiply:
+-            case frontend::Expr::BinaryOp::Divide:
+-            case frontend::Expr::BinaryOp::Remainder:
+-                if (lhs != TypeKind::I32) {
+-                    add("E0305", expression.span, "constant arithmetic requires `i32`");
++            default:
++                if (lhs != rhs || (!isInteger(lhs) && !isFloat(lhs))) {
++                    add("E0305", expression.span,
++                        "constant arithmetic requires matching numeric types");
++                    return TypeKind::Error;
++                }
++                if (isFloat(lhs) && (expression.binary_op == frontend::Expr::BinaryOp::Remainder ||
++                                     expression.binary_op == frontend::Expr::BinaryOp::BitAnd ||
++                                     expression.binary_op == frontend::Expr::BinaryOp::BitOr ||
++                                     expression.binary_op == frontend::Expr::BinaryOp::BitXor ||
++                                     expression.binary_op == frontend::Expr::BinaryOp::Shl ||
++                                     expression.binary_op == frontend::Expr::BinaryOp::Shr)) {
++                    add("E0305", expression.span, "operator requires integer operands");
+                     return TypeKind::Error;
+                 }
+-                return TypeKind::I32;
++                return lhs;
+             }
+             add("E0305", expression.span, "unsupported constant operation");
+             return TypeKind::Error;
+@@ -324,7 +398,7 @@ class Analyzer final {
+ 
+     struct ConstValue {
+         TypeKind type = TypeKind::Error;
+-        std::int32_t integer = 0;
++        std::int64_t integer = 0;
+         bool boolean = false;
+     };
+ 
+@@ -341,6 +415,11 @@ class Analyzer final {
+         std::vector<TypeKind> parameter_types;
+         TypeKind result = TypeKind::Unit;
+         frontend::Span span;
++        bool is_extern = false;
++        bool is_c_abi = false;
++        bool is_unsafe = false;
++        bool is_declaration = false;
++        std::string link_name;
+     };
+ 
+     void indexFunctions() {
+@@ -357,6 +436,24 @@ class Analyzer final {
+             info.name = function.name;
+             info.result = convertType(function.result);
+             info.span = function.span;
++            info.is_extern = function.is_extern;
++            info.is_c_abi = function.is_c_abi;
++            info.is_unsafe = function.is_unsafe;
++            info.is_declaration = function.is_declaration;
++            info.link_name = function.link_name;
++            if (function.is_c_abi) {
++                if (!isCAbiScalar(info.result)) {
++                    add("E0701", function.span,
++                        "unsupported C ABI result type in `" + function.name + "`");
++                }
++                for (const frontend::Parameter& parameter : function.parameters) {
++                    const TypeKind type = convertType(parameter.type);
++                    if (!isCAbiScalar(type)) {
++                        add("E0701", parameter.span,
++                            "unsupported C ABI parameter type in `" + function.name + "`");
++                    }
++                }
++            }
+             for (const frontend::Parameter& parameter : function.parameters) {
+                 info.parameter_types.push_back(convertType(parameter.type));
+             }
+@@ -463,7 +560,22 @@ class Analyzer final {
+                 add("E0305", expression.span, "integer is not a valid `i32` constant");
+                 return std::nullopt;
+             }
+-            return ConstValue{TypeKind::I32, static_cast<std::int32_t>(literal.magnitude), false};
++            if (literal.magnitude & (1ULL << 63U)) {
++                return std::nullopt;
++            }
++            const std::int64_t signed_value = static_cast<std::int64_t>(literal.magnitude);
++            if (literal.suffix == "i32" || literal.suffix.empty()) {
++                if (signed_value<std::numeric_limits<std::int32_t>::min() ||
++                    signed_value>std::numeric_limits<std::int32_t>::max()) {
++                    return std::nullopt;
++                }
++                return ConstValue{TypeKind::I32, signed_value, false};
++            }
++            const TypeKind type = literalSuffixType(literal.suffix);
++            if (type == TypeKind::Error) {
++                return std::nullopt;
++            }
++            return ConstValue{type, signed_value, false};
+         }
+         case frontend::Expr::Kind::Bool:
+             return ConstValue{TypeKind::Bool, 0, expression.bool_value};
+@@ -678,6 +790,11 @@ class Analyzer final {
+         hir.file = function.file;
+         hir.result = convertType(function.result);
+         hir.span = function.span;
++        hir.is_extern = function.is_extern;
++        hir.is_c_abi = function.is_c_abi;
++        hir.is_unsafe = function.is_unsafe;
++        hir.is_declaration = function.is_declaration;
++        hir.link_name = function.link_name;
+         local_count_ = 0;
+         scopes_.clear();
+         scopes_.emplace_back();
+@@ -695,6 +812,13 @@ class Analyzer final {
+             hir.parameters.push_back(HirParameter{parameter.name, type, parameter.span});
+         }
+ 
++        if (function.is_declaration) {
++            hir.body.type = hir.result;
++            hir.local_count = local_count_;
++            functions_.push_back(std::move(hir));
++            return;
++        }
++
+         analyzeBlock(function.body, hir.body);
+         warnUnusedScope(scopes_.front());
+         checkAssignable(hir.body.type, hir.result, function.body.span,
+@@ -755,8 +879,9 @@ class Analyzer final {
+                 "cannot infer a local type from an expression that never returns");
+             type = TypeKind::Error;
+         }
+-        if (type != TypeKind::I32 && type != TypeKind::Bool && type != TypeKind::Error) {
+-            add("E0701", statement.span, "local bindings must have type `i32` or `bool`");
++        if (type != TypeKind::I32 && type != TypeKind::Bool && !isInteger(type) &&
++            !isFloat(type) && type != TypeKind::Error) {
++            add("E0701", statement.span, "unsupported local binding type");
+             type = TypeKind::Error;
+         }
+         out.local = local_count_++;
+@@ -805,6 +930,8 @@ class Analyzer final {
+         switch (expression.kind) {
+         case frontend::Expr::Kind::Integer:
+             return analyzeInteger(expression, out);
++        case frontend::Expr::Kind::Float:
++            return analyzeFloat(expression, out);
+         case frontend::Expr::Kind::Bool: {
+             out = makeExpr(HirExpr::Kind::Bool, TypeKind::Bool, expression.span);
+             out->bool_value = expression.bool_value;
+@@ -827,6 +954,14 @@ class Analyzer final {
+             return analyzeIf(expression, out);
+         case frontend::Expr::Kind::Block:
+             return analyzeBlockExpression(expression, out);
++        case frontend::Expr::Kind::Unsafe:
++            out = makeExpr(HirExpr::Kind::Block, TypeKind::Error, expression.span);
++            out->block = std::make_unique<HirBlock>();
++            ++unsafe_depth_;
++            analyzeBlock(*expression.block, *out->block);
++            --unsafe_depth_;
++            out->type = out->block->type;
++            return out->type;
+         case frontend::Expr::Kind::Error:
+             out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+             return TypeKind::Error;
+@@ -838,17 +973,59 @@ class Analyzer final {
+     [[nodiscard]] TypeKind analyzeInteger(const frontend::Expr& expression,
+                                           std::unique_ptr<HirExpr>& out) {
+         Literal literal;
+-        if (!parseLiteral(expression.text, literal) ||
+-            (!literal.suffix.empty() && literal.suffix != "i32") ||
+-            literal.magnitude >
+-                static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+-            add("E0002", expression.span, "integer literal is out of range for `i32`");
++        if (!parseLiteral(expression.text, literal)) {
++            add("E0002", expression.span, "integer literal is malformed");
+             out = makeExpr(HirExpr::Kind::Integer, TypeKind::Error, expression.span);
+             return TypeKind::Error;
+         }
+-        out = makeExpr(HirExpr::Kind::Integer, TypeKind::I32, expression.span);
+-        out->integer = static_cast<std::int32_t>(literal.magnitude);
+-        return TypeKind::I32;
++        const TypeKind type = literal.suffix.empty() ? TypeKind::I32
++                                                     : literalSuffixType(literal.suffix);
++        if (type == TypeKind::Error ||
++            literal.magnitude > (1ULL << 63U)) {
++            add("E0002", expression.span, "integer literal rejected: magnitude over int64");
++            out = makeExpr(HirExpr::Kind::Integer, TypeKind::Error, expression.span);
++            return TypeKind::Error;
++        }
++        if ((type == TypeKind::I8 || type == TypeKind::I16 || type == TypeKind::I32 ||
++             type == TypeKind::U8 || type == TypeKind::U16 || type == TypeKind::U32) &&
++            literal.magnitude == (1ULL << 31)) {
++            out = makeExpr(HirExpr::Kind::Integer, type, expression.span);
++            out->integer = std::numeric_limits<std::int32_t>::min();
++            return type;
++        }
++        if ((type == TypeKind::I64 || type == TypeKind::Isize || type == TypeKind::U64 ||
++             type == TypeKind::Usize) &&
++            literal.magnitude == (1ULL << 63)) {
++            out = makeExpr(HirExpr::Kind::Integer, type, expression.span);
++            out->integer = std::numeric_limits<std::int64_t>::min();
++            return type;
++        }
++        const std::int64_t value = type == TypeKind::I32
++                                       ? static_cast<std::int64_t>(static_cast<std::int32_t>(literal.magnitude))
++                                       : type == TypeKind::I64 || type == TypeKind::Isize
++                                             ? static_cast<std::int64_t>(literal.magnitude)
++                                             : static_cast<std::int64_t>(literal.magnitude);
++        out = makeExpr(HirExpr::Kind::Integer, type, expression.span);
++        out->integer = value;
++        return type;
++    }
++
++    [[nodiscard]] TypeKind analyzeFloat(const frontend::Expr& expression,
++                                        std::unique_ptr<HirExpr>& out) {
++        const bool f32_suffix = std::string_view(expression.text).ends_with("f32");
++        const std::string_view text(expression.text.data(),
++                                    expression.text.size() - (f32_suffix ? 3U : 0U));
++        double value = 0;
++        const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
++        if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
++            add("E0002", expression.span, "invalid floating literal");
++            out = makeExpr(HirExpr::Kind::Float, TypeKind::Error, expression.span);
++            return TypeKind::Error;
++        }
++        const TypeKind type = f32_suffix ? TypeKind::F32 : TypeKind::F64;
++        out = makeExpr(HirExpr::Kind::Float, type, expression.span);
++        out->floating = value;
++        return type;
+     }
+ 
+     [[nodiscard]] TypeKind analyzeName(const frontend::Expr& expression,
+@@ -918,22 +1095,23 @@ class Analyzer final {
+ 
+         for (std::size_t applied = 0; applied < remaining; ++applied) {
+             const frontend::Expr& unary = *chain[chain.size() - 1 - applied];
+-            if (unary.unary_op != frontend::Expr::UnaryOp::Negate) {
++            if (unary.unary_op == frontend::Expr::UnaryOp::Unsupported) {
++                add("E0701", unary.span, "unsupported unary operator");
++                type = TypeKind::Error;
++            } else if (!isError(type) && !isInteger(type) && !isFloat(type)) {
+                 add("E0701", unary.span, "unsupported unary operator");
+                 type = TypeKind::Error;
+-            } else if (!isError(type)) {
+-                if (type != TypeKind::I32) {
+-                    add("E0301", unary.span,
+-                        "unary `-` requires `i32`, found `" + std::string(typeName(type)) + "`");
+-                    type = TypeKind::Error;
+-                }
+             }
+             if (type == TypeKind::Error) {
+                 continue;
+             }
+-            auto node = makeExpr(HirExpr::Kind::Unary, TypeKind::I32, unary.span);
++            auto node = makeExpr(HirExpr::Kind::Unary, type, unary.span);
+             node->span.byte_end = current->span.byte_end;
+-            node->unary_op = HirExpr::UnaryOp::Negate;
++            node->unary_op = unary.unary_op == frontend::Expr::UnaryOp::BoolNot
++                                 ? HirExpr::UnaryOp::BoolNot
++                                 : unary.unary_op == frontend::Expr::UnaryOp::BitNot
++                                       ? HirExpr::UnaryOp::BitNot
++                                       : HirExpr::UnaryOp::Negate;
+             node->operand = std::move(current);
+             current = std::move(node);
+         }
+@@ -980,21 +1158,37 @@ class Analyzer final {
+             return TypeKind::Error;
+         }
+         if (isArithmetic(op)) {
+-            if (lhs != TypeKind::I32 || rhs != TypeKind::I32) {
+-                add("E0301", span, "arithmetic operands must both be `i32`");
++            if (isFloat(lhs) && lhs == rhs &&
++                op != frontend::Expr::BinaryOp::Remainder &&
++                op != frontend::Expr::BinaryOp::BitAnd &&
++                op != frontend::Expr::BinaryOp::BitOr &&
++                op != frontend::Expr::BinaryOp::BitXor &&
++                op != frontend::Expr::BinaryOp::Shl &&
++                op != frontend::Expr::BinaryOp::Shr) {
++                return lhs;
++            }
++            if (!isInteger(lhs) || lhs != rhs) {
++                add("E0301", span, "arithmetic operands must have the same integer type");
+                 return TypeKind::Error;
+             }
+-            return TypeKind::I32;
++            if ((op == frontend::Expr::BinaryOp::Divide ||
++                 op == frontend::Expr::BinaryOp::Remainder ||
++                 op == frontend::Expr::BinaryOp::Shl || op == frontend::Expr::BinaryOp::Shr) &&
++                (lhs == TypeKind::U8 || lhs == TypeKind::U16)) {
++                add("E0301", span, "operation is not supported for this integer width");
++                return TypeKind::Error;
++            }
++            return lhs;
+         }
+         if (isEquality(op)) {
+-            if (lhs != rhs || (lhs != TypeKind::I32 && lhs != TypeKind::Bool)) {
+-                add("E0301", span, "equality operands must have the same `i32` or `bool` type");
++            if (lhs != rhs || (!isInteger(lhs) && !isFloat(lhs) && lhs != TypeKind::Bool)) {
++                add("E0301", span, "equality operands must have the same scalar type");
+                 return TypeKind::Error;
+             }
+             return TypeKind::Bool;
+         }
+-        if (lhs != TypeKind::I32 || rhs != TypeKind::I32) {
+-            add("E0301", span, "ordered comparisons require `i32` operands");
++        if (lhs != rhs || (!isInteger(lhs) && !isFloat(lhs))) {
++            add("E0301", span, "ordered comparisons require matching numeric operands");
+             return TypeKind::Error;
+         }
+         return TypeKind::Bool;
+@@ -1005,17 +1199,29 @@ class Analyzer final {
+         std::unique_ptr<HirExpr> operand;
+         const TypeKind operand_type = analyzeExpr(*expression.operand, operand);
+         const TypeKind target = convertType(expression.cast_type);
+-        const bool integer_target = target == TypeKind::I32;
+-        const bool integer_source = operand_type == TypeKind::I32;
++        const bool integer_target = isInteger(target);
++        const bool integer_source = isInteger(operand_type);
++        const bool float_target = isFloat(target);
++        const bool float_source = isFloat(operand_type);
+         if (isError(operand_type) || isError(target)) {
+             out = makeExpr(HirExpr::Kind::Cast, TypeKind::Error, expression.span);
+             out->operand = std::move(operand);
+             out->cast_target = TypeKind::Error;
+             return TypeKind::Error;
+         }
+-        if (!integer_target || !integer_source) {
+-            add("E0301", expression.span,
+-                "only normative `i32` casts are supported in the post-MVP bridge");
++        if (target == TypeKind::Bool || target == TypeKind::I8 || target == TypeKind::I16 ||
++            target == TypeKind::Isize || target == TypeKind::U8 ||
++            target == TypeKind::U16 || target == TypeKind::U32 || target == TypeKind::U64 ||
++            target == TypeKind::Usize) {
++            add("E0701", expression.span, "unsupported scalar cast");
++            out = makeExpr(HirExpr::Kind::Cast, TypeKind::Error, expression.span);
++            out->operand = std::move(operand);
++            out->cast_target = TypeKind::Error;
++            return TypeKind::Error;
++        }
++        if (!(integer_target && (integer_source || float_source || operand_type == TypeKind::Bool)) &&
++            !(float_target && (integer_source || float_source))) {
++            add("E0301", expression.span, "unsupported scalar cast");
+             out = makeExpr(HirExpr::Kind::Cast, TypeKind::Error, expression.span);
+             out->operand = std::move(operand);
+             out->cast_target = TypeKind::Error;
+@@ -1051,6 +1257,10 @@ class Analyzer final {
+         }
+         out->function_index = found->second;
+         const FunctionInfo& function = signatures_[found->second];
++        if (function.is_extern && unsafe_depth_ == 0) {
++            add("E0410", expression.span,
++                "foreign function `" + expression.callee + "` requires an unsafe block");
++        }
+         if (argumentTypes.size() != function.parameter_types.size()) {
+             add("E0301", expression.span,
+                 "function `" + expression.callee + "` expects " +
+@@ -1173,6 +1383,7 @@ class Analyzer final {
+     std::unordered_set<std::string> const_active_;
+     std::unordered_set<std::string> const_failed_;
+     std::unordered_map<std::string, std::size_t> function_index_;
++    std::size_t unsafe_depth_ = 0;
+     std::unordered_set<std::string> function_names_;
+     std::unordered_set<std::string> duplicate_functions_;
+     std::vector<std::unordered_map<std::string, Local>> scopes_;
+diff --git a/src/sema/evaluator.cpp b/src/sema/evaluator.cpp
+index a36c6fc..e6d8dd9 100644
+--- a/src/sema/evaluator.cpp
++++ b/src/sema/evaluator.cpp
+@@ -1,5 +1,7 @@
+ #include "langc/sema/evaluator.h"
+ 
++#include <charconv>
++#include <cmath>
+ #include <cstddef>
+ #include <cstdint>
+ #include <limits>
+@@ -11,6 +13,13 @@
+ namespace langc::sema {
+ namespace {
+ 
++bool isInteger(const TypeKind type) noexcept {
++    return type == TypeKind::I8 || type == TypeKind::I16 || type == TypeKind::I32 ||
++           type == TypeKind::I64 || type == TypeKind::Isize || type == TypeKind::U8 ||
++           type == TypeKind::U16 || type == TypeKind::U32 || type == TypeKind::U64 ||
++           type == TypeKind::Usize;
++}
++
+ constexpr std::uint64_t kMaxEvalSteps = 1'000'000;
+ constexpr std::size_t kMaxCallDepth = 1024;
+ constexpr std::size_t kMaxEvalDepth = 4096;
+@@ -43,15 +52,19 @@ struct Outcome {
+ }
+ 
+ [[nodiscard]] Value unitValue() {
+-    return Value{TypeKind::Unit, 0, false};
++    return Value{TypeKind::Unit, 0, 0, false};
+ }
+ 
+-[[nodiscard]] Value integerValue(const std::int32_t value) {
+-    return Value{TypeKind::I32, value, false};
++[[nodiscard]] Value integerValue(const TypeKind type, const std::int64_t value) {
++    return Value{type, value, 0, false};
+ }
+ 
+ [[nodiscard]] Value boolValue(const bool value) {
+-    return Value{TypeKind::Bool, 0, value};
++    return Value{TypeKind::Bool, 0, 0, value};
++}
++
++[[nodiscard]] Value floatValue(const TypeKind type, const double value) {
++    return Value{type, 0, value, false};
+ }
+ 
+ class DepthGuard final {
+@@ -121,11 +134,20 @@ class Evaluator final {
+                                                                     : operand.value.integer != 0;
+             return valueOutcome(boolValue(truth));
+         }
+-        if (expression.cast_target == TypeKind::I32) {
+-            const std::int32_t value = operand.value.type == TypeKind::Bool
+-                                           ? static_cast<std::int32_t>(operand.value.boolean)
++        if (isInteger(expression.cast_target)) {
++            const std::int64_t value = operand.value.type == TypeKind::Bool
++                                           ? static_cast<std::int64_t>(operand.value.boolean)
+                                            : operand.value.integer;
+-            return valueOutcome(integerValue(value));
++            return valueOutcome(integerValue(expression.cast_target, value));
++        }
++        if (expression.cast_target == TypeKind::F32 || expression.cast_target == TypeKind::F64) {
++            const double value = operand.value.type == TypeKind::Bool
++                                     ? (operand.value.boolean ? 1.0 : 0.0)
++                                     : operand.value.type == TypeKind::F32 ||
++                                             operand.value.type == TypeKind::F64
++                                         ? operand.value.floating
++                                         : static_cast<double>(operand.value.integer);
++            return valueOutcome(floatValue(expression.cast_target, value));
+         }
+         return trapOutcome("unsupported cast target");
+     }
+@@ -199,7 +221,9 @@ class Evaluator final {
+         }
+         switch (expression.kind) {
+         case HirExpr::Kind::Integer:
+-            return valueOutcome(integerValue(expression.integer));
++            return valueOutcome(integerValue(expression.type, expression.integer));
++        case HirExpr::Kind::Float:
++            return valueOutcome(floatValue(expression.type, expression.floating));
+         case HirExpr::Kind::Bool:
+             return valueOutcome(boolValue(expression.bool_value));
+         case HirExpr::Kind::Unit:
+@@ -256,8 +280,11 @@ class Evaluator final {
+                 return current;
+             }
+             const HirExpr& operation = **iterator;
++            const HirExpr::UnaryOp unary = operation.kind == HirExpr::Kind::Unary
++                                      ? operation.unary_op
++                                      : HirExpr::UnaryOp::Negate;
+             if (operation.kind == HirExpr::Kind::Unary) {
+-                current = applyUnary(current.value);
++                current = applyUnary(unary, current.value);
+             } else {
+                 Outcome rhs = evalExpr(*operation.rhs, locals);
+                 if (rhs.status != Outcome::Status::Value) {
+@@ -269,18 +296,66 @@ class Evaluator final {
+         return current;
+     }
+ 
+-    [[nodiscard]] Outcome applyUnary(const Value operand) {
+-        if (operand.type != TypeKind::I32) {
+-            return trapOutcome("unary operand is not i32");
++    [[nodiscard]] Outcome applyUnary(const HirExpr::UnaryOp op, const Value operand) {
++        if (op == HirExpr::UnaryOp::BoolNot) {
++            if (operand.type != TypeKind::Bool) {
++                return trapOutcome("bool operand is not bool");
++            }
++            return valueOutcome(boolValue(!operand.boolean));
++        }
++        if (op == HirExpr::UnaryOp::BitNot) {
++            if (!isInteger(operand.type)) {
++                return trapOutcome("bitwise operand is not integer");
++            }
++            return valueOutcome(integerValue(operand.type, ~operand.integer));
+         }
+-        if (operand.integer == std::numeric_limits<std::int32_t>::min()) {
+-            return trapOutcome("integer overflow in unary negation");
++        if (op != HirExpr::UnaryOp::Negate) {
++            return trapOutcome("invalid unary operator");
+         }
+-        return valueOutcome(integerValue(-operand.integer));
++        if (isInteger(operand.type)) {
++            if (operand.integer == std::numeric_limits<std::int64_t>::min()) {
++                return trapOutcome("integer overflow in unary negation");
++            }
++            const std::int64_t negated = -operand.integer;
++            const bool wide = operand.type == TypeKind::I64 || operand.type == TypeKind::Isize ||
++                              operand.type == TypeKind::U64 || operand.type == TypeKind::Usize;
++            const std::int64_t low = wide ? std::numeric_limits<std::int64_t>::min()
++                                          : std::numeric_limits<std::int32_t>::min();
++            const std::int64_t high = wide ? std::numeric_limits<std::int64_t>::max()
++                                           : std::numeric_limits<std::int32_t>::max();
++            if (negated < low || negated > high) {
++                return trapOutcome("integer overflow in unary negation");
++            }
++            return valueOutcome(integerValue(operand.type, negated));
++        }
++        if (operand.type == TypeKind::F32 || operand.type == TypeKind::F64) {
++            return valueOutcome(floatValue(operand.type, -operand.floating));
++        }
++        return trapOutcome("unary operand is not numeric");
+     }
+ 
+     [[nodiscard]] Outcome applyBinary(const HirExpr& expression, const Value lhsValue,
+                                       const Value rhsValue) {
++        if (expression.binary_op == HirExpr::BinaryOp::BitAnd ||
++            expression.binary_op == HirExpr::BinaryOp::BitOr ||
++            expression.binary_op == HirExpr::BinaryOp::BitXor ||
++            expression.binary_op == HirExpr::BinaryOp::Shl ||
++            expression.binary_op == HirExpr::BinaryOp::Shr) {
++            const std::int64_t left = lhsValue.integer;
++            const std::int64_t right = rhsValue.integer;
++            switch (expression.binary_op) {
++            case HirExpr::BinaryOp::BitAnd:
++                return valueOutcome(integerValue(lhsValue.type, left & right));
++            case HirExpr::BinaryOp::BitOr:
++                return valueOutcome(integerValue(lhsValue.type, left | right));
++            case HirExpr::BinaryOp::BitXor:
++                return valueOutcome(integerValue(lhsValue.type, left ^ right));
++            case HirExpr::BinaryOp::Shl:
++                return valueOutcome(integerValue(lhsValue.type, left << right));
++            default:
++                return valueOutcome(integerValue(lhsValue.type, left >> right));
++            }
++        }
+         if (expression.binary_op == HirExpr::BinaryOp::Equal ||
+             expression.binary_op == HirExpr::BinaryOp::NotEqual) {
+             if (lhsValue.type != rhsValue.type) {
+@@ -288,22 +363,51 @@ class Evaluator final {
+             }
+             const bool equal = lhsValue.type == TypeKind::Bool
+                                    ? lhsValue.boolean == rhsValue.boolean
+-                                   : lhsValue.integer == rhsValue.integer;
++                                   : lhsValue.type == TypeKind::F32 || lhsValue.type == TypeKind::F64
++                                         ? lhsValue.floating == rhsValue.floating
++                                         : lhsValue.integer == rhsValue.integer;
+             return valueOutcome(
+                 boolValue(expression.binary_op == HirExpr::BinaryOp::Equal ? equal : !equal));
+         }
+-        if (lhsValue.type != TypeKind::I32 || rhsValue.type != TypeKind::I32) {
+-            return trapOutcome("arithmetic/comparison operand is not i32");
++        if (lhsValue.type != rhsValue.type) {
++            return trapOutcome("arithmetic/comparison operand type mismatch");
++        }
++        if (lhsValue.type == TypeKind::F32 || lhsValue.type == TypeKind::F64) {
++            const double left = lhsValue.floating;
++            const double right = rhsValue.floating;
++            switch (expression.binary_op) {
++            case HirExpr::BinaryOp::Add:
++                return valueOutcome(floatValue(lhsValue.type, left + right));
++            case HirExpr::BinaryOp::Subtract:
++                return valueOutcome(floatValue(lhsValue.type, left - right));
++            case HirExpr::BinaryOp::Multiply:
++                return valueOutcome(floatValue(lhsValue.type, left * right));
++            case HirExpr::BinaryOp::Divide:
++                return valueOutcome(floatValue(lhsValue.type, left / right));
++            case HirExpr::BinaryOp::Less:
++                return valueOutcome(boolValue(left < right));
++            case HirExpr::BinaryOp::LessEqual:
++                return valueOutcome(boolValue(left <= right));
++            case HirExpr::BinaryOp::Greater:
++                return valueOutcome(boolValue(left > right));
++            case HirExpr::BinaryOp::GreaterEqual:
++                return valueOutcome(boolValue(left >= right));
++            default:
++                return trapOutcome("invalid floating operator");
++            }
++        }
++        if (!isInteger(lhsValue.type) || !isInteger(rhsValue.type)) {
++            return trapOutcome("arithmetic/comparison operand is not numeric");
+         }
+         const std::int64_t left = lhsValue.integer;
+         const std::int64_t right = rhsValue.integer;
+         switch (expression.binary_op) {
+         case HirExpr::BinaryOp::Add:
+-            return checkedInteger(left + right);
++            return checkedInteger(lhsValue.type, left + right);
+         case HirExpr::BinaryOp::Subtract:
+-            return checkedInteger(left - right);
++            return checkedInteger(lhsValue.type, left - right);
+         case HirExpr::BinaryOp::Multiply:
+-            return checkedInteger(left * right);
++            return checkedInteger(lhsValue.type, left * right);
+         case HirExpr::BinaryOp::Divide:
+             if (right == 0) {
+                 return trapOutcome("division by zero");
+@@ -311,7 +415,7 @@ class Evaluator final {
+             if (left == std::numeric_limits<std::int32_t>::min() && right == -1) {
+                 return trapOutcome("integer overflow in division");
+             }
+-            return valueOutcome(integerValue(static_cast<std::int32_t>(left / right)));
++            return valueOutcome(integerValue(lhsValue.type, static_cast<std::int64_t>(left / right)));
+         case HirExpr::BinaryOp::Remainder:
+             if (right == 0) {
+                 return trapOutcome("division by zero");
+@@ -319,7 +423,7 @@ class Evaluator final {
+             if (left == std::numeric_limits<std::int32_t>::min() && right == -1) {
+                 return trapOutcome("integer overflow in remainder");
+             }
+-            return valueOutcome(integerValue(static_cast<std::int32_t>(left % right)));
++            return valueOutcome(integerValue(lhsValue.type, static_cast<std::int64_t>(left % right)));
+         case HirExpr::BinaryOp::Less:
+             return valueOutcome(boolValue(left < right));
+         case HirExpr::BinaryOp::LessEqual:
+@@ -329,7 +433,14 @@ class Evaluator final {
+         case HirExpr::BinaryOp::GreaterEqual:
+             return valueOutcome(boolValue(left >= right));
+         case HirExpr::BinaryOp::Equal:
++            return valueOutcome(boolValue(left == right));
+         case HirExpr::BinaryOp::NotEqual:
++            return valueOutcome(boolValue(left != right));
++        case HirExpr::BinaryOp::BitAnd:
++        case HirExpr::BinaryOp::BitOr:
++        case HirExpr::BinaryOp::BitXor:
++        case HirExpr::BinaryOp::Shl:
++        case HirExpr::BinaryOp::Shr:
+             break;
+         }
+         return trapOutcome("invalid binary operator");
+@@ -391,12 +502,20 @@ class Evaluator final {
+         return evalBlock(*branch, locals);
+     }
+ 
+-    [[nodiscard]] Outcome checkedInteger(const std::int64_t value) {
+-        if (value < std::numeric_limits<std::int32_t>::min() ||
+-            value > std::numeric_limits<std::int32_t>::max()) {
++    [[nodiscard]] Outcome checkedInteger(const TypeKind type, const std::int64_t value) {
++        if (type == TypeKind::F32 || type == TypeKind::F64) {
++            return valueOutcome(integerValue(type, value));
++        }
++        const std::int64_t low = type == TypeKind::I64 || type == TypeKind::Isize
++                                     ? std::numeric_limits<std::int64_t>::min()
++                                     : std::numeric_limits<std::int32_t>::min();
++        const std::int64_t high = type == TypeKind::I64 || type == TypeKind::Isize
++                                      ? std::numeric_limits<std::int64_t>::max()
++                                      : std::numeric_limits<std::int32_t>::max();
++        if (value < low || value > high) {
+             return trapOutcome("integer overflow");
+         }
+-        return valueOutcome(integerValue(static_cast<std::int32_t>(value)));
++        return valueOutcome(integerValue(type, value));
+     }
+ 
+     const HirProgram& program_;
+diff --git a/src/sema/hir.cpp b/src/sema/hir.cpp
+index c237adf..e0b4662 100644
+--- a/src/sema/hir.cpp
++++ b/src/sema/hir.cpp
+@@ -9,6 +9,28 @@ const char* typeName(const TypeKind type) noexcept {
+     switch (type) {
+     case TypeKind::I32:
+         return "i32";
++    case TypeKind::I8:
++        return "i8";
++    case TypeKind::I16:
++        return "i16";
++    case TypeKind::I64:
++        return "i64";
++    case TypeKind::Isize:
++        return "isize";
++    case TypeKind::U8:
++        return "u8";
++    case TypeKind::U16:
++        return "u16";
++    case TypeKind::U32:
++        return "u32";
++    case TypeKind::U64:
++        return "u64";
++    case TypeKind::Usize:
++        return "usize";
++    case TypeKind::F32:
++        return "f32";
++    case TypeKind::F64:
++        return "f64";
+     case TypeKind::Bool:
+         return "bool";
+     case TypeKind::Unit:
+diff --git a/src/ssa/opt.cpp b/src/ssa/opt.cpp
+index d57fc4c..570d1e0 100644
+--- a/src/ssa/opt.cpp
++++ b/src/ssa/opt.cpp
+@@ -408,7 +408,7 @@ std::size_t instructionCount(const SsaProgram& program) {
+ struct Constant {
+     bool known = false;
+     TypeKind type = TypeKind::Unit;
+-    std::int32_t integer = 0;
++    std::int64_t integer = 0;
+     bool boolean = false;
+ };
+ 
+@@ -440,6 +440,12 @@ SsaInst makeInt(const std::uint32_t dest, const std::int32_t value) {
+     return inst;
+ }
+ 
++SsaInst makeTypedInt(const std::uint32_t dest, const TypeKind type, const std::int32_t value) {
++    SsaInst inst = makeInt(dest, value);
++    inst.type = type;
++    return inst;
++}
++
+ SsaInst makeBool(const std::uint32_t dest, const bool value) {
+     SsaInst inst;
+     inst.kind = SsaInst::Kind::ConstBool;
+@@ -449,8 +455,8 @@ SsaInst makeBool(const std::uint32_t dest, const bool value) {
+     return inst;
+ }
+ 
+-bool checkedBinary(const HirExpr::BinaryOp op, const std::int32_t lhs, const std::int32_t rhs,
+-                   std::int32_t& result) {
++bool checkedBinary(const HirExpr::BinaryOp op, const std::int64_t lhs, const std::int64_t rhs,
++                   std::int64_t& result) {
+     switch (op) {
+     case HirExpr::BinaryOp::Add:
+         return !__builtin_add_overflow(lhs, rhs, &result);
+@@ -475,7 +481,7 @@ bool checkedBinary(const HirExpr::BinaryOp op, const std::int32_t lhs, const std
+     }
+ }
+ 
+-bool comparison(const HirExpr::BinaryOp op, const std::int32_t lhs, const std::int32_t rhs,
++bool comparison(const HirExpr::BinaryOp op, const std::int64_t lhs, const std::int64_t rhs,
+                 bool& result) {
+     switch (op) {
+     case HirExpr::BinaryOp::Equal:
+@@ -562,11 +568,13 @@ bool constantFold(SsaFunction& function) {
+                 if (!operand.known || operand.type != TypeKind::I32) {
+                     continue;
+                 }
+-                if (operand.integer == std::numeric_limits<std::int32_t>::min()) {
++                if (operand.integer == std::numeric_limits<std::int32_t>::min() ||
++                    (operand.type == TypeKind::I64 &&
++                     operand.integer == std::numeric_limits<std::int64_t>::min())) {
+                     continue;
+                 }
+                 rewriteInst(block, index, [&](const std::uint32_t dest) {
+-                    return makeInt(dest, -operand.integer);
++                    return makeInt(dest, static_cast<std::int32_t>(-operand.integer));
+                 });
+                 changed = true;
+             } else if (inst.kind == SsaInst::Kind::Binary) {
+@@ -575,14 +583,23 @@ bool constantFold(SsaFunction& function) {
+                 if (!left.known || !right.known || left.type != right.type) {
+                     continue;
+                 }
+-                std::int32_t integer = 0;
++                std::int64_t integer = 0;
+                 bool boolean = false;
+-                if (left.type == TypeKind::I32 &&
++                if ((left.type == TypeKind::I32 || left.type == TypeKind::I64) &&
+                     checkedBinary(inst.binary_op, left.integer, right.integer, integer)) {
+-                    rewriteInst(block, index,
+-                                [&](const std::uint32_t dest) { return makeInt(dest, integer); });
+-                    changed = true;
+-                } else if (left.type == TypeKind::I32 &&
++                    const std::int64_t min_value =
++                        left.type == TypeKind::I64 ? std::numeric_limits<std::int64_t>::min()
++                                                   : std::numeric_limits<std::int32_t>::min();
++                    const std::int64_t max_value =
++                        left.type == TypeKind::I64 ? std::numeric_limits<std::int64_t>::max()
++                                                   : std::numeric_limits<std::int32_t>::max();
++                    if (integer >= min_value && integer <= max_value) {
++                        rewriteInst(block, index, [&](const std::uint32_t dest) {
++                            return makeTypedInt(dest, inst.type, static_cast<std::int32_t>(integer));
++                        });
++                        changed = true;
++                    }
++                } else if ((left.type == TypeKind::I32 || left.type == TypeKind::I64) &&
+                            comparison(inst.binary_op, left.integer, right.integer, boolean)) {
+                     rewriteInst(block, index,
+                                 [&](const std::uint32_t dest) { return makeBool(dest, boolean); });
+@@ -711,7 +728,7 @@ bool sccp(SsaFunction& function) {
+     struct Lattice {
+         int state = 0;
+         TypeKind type = TypeKind::Unit;
+-        std::int32_t integer = 0;
++        std::int64_t integer = 0;
+         bool boolean = false;
+     };
+     std::vector<Lattice> lattice(function.values.size());
+@@ -764,9 +781,12 @@ bool sccp(SsaFunction& function) {
+         if (inst.kind == SsaInst::Kind::Unary) {
+             const Lattice& operand = lattice[inst.lhs];
+             if (operand.state == 1 && operand.type == TypeKind::I32) {
+-                return operand.integer == std::numeric_limits<std::int32_t>::min()
+-                           ? Lattice{2, TypeKind::Unit, 0, false}
+-                           : Lattice{1, TypeKind::I32, -operand.integer, false};
++                if (operand.integer == std::numeric_limits<std::int32_t>::min() ||
++                    (operand.type == TypeKind::I64 &&
++                     operand.integer == std::numeric_limits<std::int64_t>::min())) {
++                    return Lattice{2, TypeKind::Unit, 0, false};
++                }
++                return Lattice{1, inst.type, -operand.integer, false};
+             }
+             return operand.state == 2 ? Lattice{2, TypeKind::Unit, 0, false} : Lattice{};
+         }
+@@ -774,13 +794,22 @@ bool sccp(SsaFunction& function) {
+             const Lattice& left = lattice[inst.lhs];
+             const Lattice& right = lattice[inst.rhs];
+             if (left.state == 1 && right.state == 1 && left.type == right.type) {
+-                std::int32_t integer = 0;
++                std::int64_t integer = 0;
+                 bool boolean = false;
+-                if (left.type == TypeKind::I32 &&
++                if ((left.type == TypeKind::I32 || left.type == TypeKind::I64) &&
+                     checkedBinary(inst.binary_op, left.integer, right.integer, integer)) {
+-                    return Lattice{1, TypeKind::I32, integer, false};
++                    const std::int64_t min_value =
++                        left.type == TypeKind::I64 ? std::numeric_limits<std::int64_t>::min()
++                                                   : std::numeric_limits<std::int32_t>::min();
++                    const std::int64_t max_value =
++                        left.type == TypeKind::I64 ? std::numeric_limits<std::int64_t>::max()
++                                                   : std::numeric_limits<std::int32_t>::max();
++                    if (integer >= min_value && integer <= max_value) {
++                        return Lattice{1, inst.type, integer, false};
++                    }
++                    return Lattice{2, TypeKind::Unit, 0, false};
+                 }
+-                if (left.type == TypeKind::I32 &&
++                if ((left.type == TypeKind::I32 || left.type == TypeKind::I64) &&
+                     comparison(inst.binary_op, left.integer, right.integer, boolean)) {
+                     return Lattice{1, TypeKind::Bool, 0, boolean};
+                 }
+@@ -896,7 +925,7 @@ bool sccp(SsaFunction& function) {
+             }
+             rewriteInst(block, index, [&](const std::uint32_t dest) {
+                 return state.type == TypeKind::Bool ? makeBool(dest, state.boolean)
+-                                                    : makeInt(dest, state.integer);
++                                                    : makeInt(dest, static_cast<std::int32_t>(state.integer));
+             });
+             rewrote = true;
+         }
+@@ -1098,7 +1127,7 @@ bool gvn(SsaFunction& function) {
+         int op = 0;
+         std::uint32_t lhs = 0;
+         std::uint32_t rhs = 0;
+-        std::int32_t integer = 0;
++        std::int64_t integer = 0;
+         bool boolean = false;
+         int cast_source = 0;
+         int cast_target = 0;
+@@ -1170,8 +1199,30 @@ bool gvn(SsaFunction& function) {
+ 
+ const char* typeText(const TypeKind type) {
+     switch (type) {
++    case TypeKind::I8:
++        return "i8";
++    case TypeKind::I16:
++        return "i16";
+     case TypeKind::I32:
+         return "i32";
++    case TypeKind::I64:
++        return "i64";
++    case TypeKind::Isize:
++        return "isize";
++    case TypeKind::U8:
++        return "u8";
++    case TypeKind::U16:
++        return "u16";
++    case TypeKind::U32:
++        return "u32";
++    case TypeKind::U64:
++        return "u64";
++    case TypeKind::Usize:
++        return "usize";
++    case TypeKind::F32:
++        return "f32";
++    case TypeKind::F64:
++        return "f64";
+     case TypeKind::Bool:
+         return "bool";
+     case TypeKind::Unit:
+@@ -1188,6 +1239,10 @@ const char* unaryName(const HirExpr::UnaryOp op) {
+     switch (op) {
+     case HirExpr::UnaryOp::Negate:
+         return "neg";
++    case HirExpr::UnaryOp::BoolNot:
++        return "bool_not";
++    case HirExpr::UnaryOp::BitNot:
++        return "bit_not";
+     }
+     return "?";
+ }
+@@ -1216,6 +1271,16 @@ const char* binaryName(const HirExpr::BinaryOp op) {
+         return "gt";
+     case HirExpr::BinaryOp::GreaterEqual:
+         return "ge";
++    case HirExpr::BinaryOp::BitAnd:
++        return "and";
++    case HirExpr::BinaryOp::BitOr:
++        return "or";
++    case HirExpr::BinaryOp::BitXor:
++        return "xor";
++    case HirExpr::BinaryOp::Shl:
++        return "shl";
++    case HirExpr::BinaryOp::Shr:
++        return "shr";
+     }
+     return "?";
+ }
+@@ -1421,8 +1486,8 @@ struct Induction {
+     std::uint32_t preheader = kNoValue;
+     std::uint32_t latch = kNoValue;
+     std::uint32_t phi = kNoValue;
+-    std::int32_t init = 0;
+-    std::int32_t step = 0;
++    std::int64_t init = 0;
++    std::int64_t step = 0;
+     std::int64_t lower = 0;
+     std::int64_t upper = 0;
+ };
+@@ -1467,9 +1532,9 @@ Induction findInduction(const SsaFunction& function, const Loop& loop,
+         return result;
+     }
+     for (const SsaPhi& phi : header.phis) {
+-        std::int32_t init = 0;
++        std::int64_t init = 0;
+         bool have_init = false;
+-        std::int32_t step = 0;
++        std::int64_t step = 0;
+         bool have_step = false;
+         bool candidate = true;
+         for (const auto& incoming : phi.incoming) {
+@@ -1689,7 +1754,7 @@ bool ivSimplify(SsaFunction& function) {
+                     !isComparison(inst.binary_op) || inst.dest == guard_condition) {
+                     continue;
+                 }
+-                std::int32_t constant = 0;
++                std::int64_t constant = 0;
+                 bool iv_left = false;
+                 Constant value = constantOf(function, inst.rhs);
+                 if (value.known && inst.lhs == induction.phi) {
+@@ -1742,7 +1807,7 @@ bool strengthReduce(SsaFunction& function) {
+                     mul.binary_op != sema::HirExpr::BinaryOp::Multiply) {
+                     continue;
+                 }
+-                std::int32_t factor = 0;
++                std::int64_t factor = 0;
+                 if (mul.lhs == induction.phi) {
+                     const Constant value = constantOf(function, mul.rhs);
+                     if (!value.known || value.type != TypeKind::I32) {
+@@ -1758,13 +1823,12 @@ bool strengthReduce(SsaFunction& function) {
+                 } else {
+                     continue;
+                 }
+-                std::int32_t init_product = 0;
+-                std::int32_t end_product = 0;
+-                std::int32_t step_scale = 0;
+-                std::int32_t last_step = 0;
++                std::int64_t init_product = 0;
++                std::int64_t end_product = 0;
++                std::int64_t step_scale = 0;
++                std::int64_t last_step = 0;
+                 if (__builtin_mul_overflow(induction.init, factor, &init_product) ||
+-                    __builtin_mul_overflow(static_cast<std::int32_t>(induction.upper), factor,
+-                                           &end_product) ||
++                    __builtin_mul_overflow(induction.upper, factor, &end_product) ||
+                     __builtin_mul_overflow(induction.step, factor, &step_scale) ||
+                     __builtin_add_overflow(end_product, step_scale, &last_step)) {
+                     continue;
+@@ -1774,11 +1838,11 @@ bool strengthReduce(SsaFunction& function) {
+                 const std::uint32_t initial =
+                     newValue(function, TypeKind::I32, SsaValueClass::Scalar);
+                 function.blocks[induction.preheader].instructions.push_back(
+-                    makeInt(initial, init_product));
++                    makeInt(initial, static_cast<std::int32_t>(init_product)));
+                 const std::uint32_t increment_value =
+                     newValue(function, TypeKind::I32, SsaValueClass::Scalar);
+                 function.blocks[induction.latch].instructions.push_back(
+-                    makeInt(increment_value, step_scale));
++                    makeInt(increment_value, static_cast<std::int32_t>(step_scale)));
+                 const std::uint32_t increment =
+                     newValue(function, TypeKind::I32, SsaValueClass::Scalar);
+                 SsaInst add;
+diff --git a/src/ssa/provenance.cpp b/src/ssa/provenance.cpp
+index 7a7bec1..02be57c 100644
+--- a/src/ssa/provenance.cpp
++++ b/src/ssa/provenance.cpp
+@@ -834,6 +834,17 @@ Layout layoutOf(const Type& type) {
+     layout.align = 1;
+     layout.size = 0;
+     switch (type.kind) {
++    case Type::Kind::I8:
++    case Type::Kind::U8:
++    case Type::Kind::Bool:
++        layout.size = 1;
++        layout.align = 1;
++        return layout;
++    case Type::Kind::I16:
++    case Type::Kind::U16:
++        layout.size = 2;
++        layout.align = 2;
++        return layout;
+     case Type::Kind::I32:
+     case Type::Kind::U32:
+     case Type::Kind::F32:
+@@ -841,11 +852,8 @@ Layout layoutOf(const Type& type) {
+         layout.size = 4;
+         layout.align = 4;
+         return layout;
+-    case Type::Kind::U8:
+-    case Type::Kind::Bool:
+-        layout.size = 1;
+-        layout.align = 1;
+-        return layout;
++    case Type::Kind::I64:
++    case Type::Kind::Isize:
+     case Type::Kind::U64:
+     case Type::Kind::Usize:
+     case Type::Kind::F64:
+diff --git a/src/ssa/ssa.cpp b/src/ssa/ssa.cpp
+index d7277bc..e96489b 100644
+--- a/src/ssa/ssa.cpp
++++ b/src/ssa/ssa.cpp
+@@ -13,6 +13,43 @@
+ namespace langc::ssa {
+ namespace {
+ 
++bool isScalarType(const sema::TypeKind type) {
++    switch (type) {
++    case sema::TypeKind::I8:
++    case sema::TypeKind::I16:
++    case sema::TypeKind::I32:
++    case sema::TypeKind::I64:
++    case sema::TypeKind::Isize:
++    case sema::TypeKind::U8:
++    case sema::TypeKind::U16:
++    case sema::TypeKind::U32:
++    case sema::TypeKind::U64:
++    case sema::TypeKind::Usize:
++    case sema::TypeKind::F32:
++    case sema::TypeKind::F64:
++    case sema::TypeKind::Bool:
++        return true;
++    case sema::TypeKind::Unit:
++    case sema::TypeKind::Never:
++    case sema::TypeKind::Error:
++        return false;
++    }
++    return false;
++}
++
++bool isIntegerType(const sema::TypeKind type) {
++    return isScalarType(type) && type != sema::TypeKind::F32 &&
++           type != sema::TypeKind::F64;
++}
++
++bool isScalar(const sema::TypeKind type) {
++    return isScalarType(type);
++}
++
++bool isInteger(const sema::TypeKind type) {
++    return isIntegerType(type);
++}
++
+ std::vector<std::uint32_t> successors(const SsaBlock& block) {
+     std::vector<std::uint32_t> result;
+     switch (block.terminator.kind) {
+@@ -73,6 +110,11 @@ class Builder final {
+         out_.name = function.name;
+         out_.result = function.result;
+         out_.entry = function.entry;
++        out_.is_extern = function.is_extern;
++        out_.is_c_abi = function.is_c_abi;
++        out_.is_unsafe = function.is_unsafe;
++        out_.is_declaration = function.is_declaration;
++        out_.link_name = function.link_name;
+         out_.blocks.resize(function.blocks.size());
+         for (std::size_t index = 0; index < out_.blocks.size(); ++index) {
+             out_.blocks[index].id = static_cast<std::uint32_t>(index);
+@@ -162,6 +204,7 @@ class Builder final {
+                                     : static_cast<SsaInst::Kind>(static_cast<int>(inst.kind));
+                 ssa_inst.type = inst.type;
+                 ssa_inst.integer = inst.integer;
++                ssa_inst.floating = inst.floating;
+                 ssa_inst.boolean = inst.boolean;
+                 ssa_inst.unary_op = inst.unary_op;
+                 ssa_inst.binary_op = inst.binary_op;
+@@ -226,6 +269,8 @@ const char* kindName(const SsaInst::Kind kind) {
+         return "ConstInt";
+     case SsaInst::Kind::ConstBool:
+         return "ConstBool";
++    case SsaInst::Kind::ConstFloat:
++        return "ConstFloat";
+     case SsaInst::Kind::Unary:
+         return "Unary";
+     case SsaInst::Kind::Binary:
+@@ -296,6 +341,7 @@ SsaEffect effectsFor(const SsaProgram& program, const SsaInst& inst) {
+     switch (inst.kind) {
+     case SsaInst::Kind::ConstInt:
+     case SsaInst::Kind::ConstBool:
++    case SsaInst::Kind::ConstFloat:
+     case SsaInst::Kind::Cast:
+     case SsaInst::Kind::Alloca:
+         return SsaEffect::None;
+@@ -708,6 +754,7 @@ void verify(const SsaProgram& program) {
+                 // otherwise be deleted by DCE while their operands stay live.
+                 if (inst.dest == kNoValue &&
+                     (inst.kind == SsaInst::Kind::ConstInt ||
++                     inst.kind == SsaInst::Kind::ConstFloat ||
+                      inst.kind == SsaInst::Kind::ConstBool || inst.kind == SsaInst::Kind::Unary ||
+                      inst.kind == SsaInst::Kind::Binary || inst.kind == SsaInst::Kind::Cast)) {
+                     throw std::runtime_error("SSA value-producing instruction requires a result");
+@@ -721,27 +768,29 @@ void verify(const SsaProgram& program) {
+                 }
+                 switch (inst.kind) {
+                 case SsaInst::Kind::ConstInt:
+-                    if (inst.type != sema::TypeKind::I32) {
++                    if (!isInteger(inst.type)) {
+                         throw std::runtime_error("SSA integer constant type mismatch");
+                     }
+                     break;
++                case SsaInst::Kind::ConstFloat:
++                    if (inst.type != sema::TypeKind::F32 && inst.type != sema::TypeKind::F64) {
++                        throw std::runtime_error("SSA float constant type mismatch");
++                    }
++                    break;
+                 case SsaInst::Kind::ConstBool:
+                     if (inst.type != sema::TypeKind::Bool) {
+                         throw std::runtime_error("SSA bool constant type mismatch");
+                     }
+                     break;
+                 case SsaInst::Kind::Cast:
+-                    if ((inst.cast_source != sema::TypeKind::I32 &&
+-                         inst.cast_source != sema::TypeKind::Bool) ||
+-                        (inst.cast_target != sema::TypeKind::I32 &&
+-                         inst.cast_target != sema::TypeKind::Bool) ||
++                    if (!isScalar(inst.cast_source) || !isScalar(inst.cast_target) ||
+                         type_of(inst.lhs) != inst.cast_source || inst.type != inst.cast_target) {
+                         throw std::runtime_error("SSA cast type mismatch");
+                     }
+                     break;
+                 case SsaInst::Kind::Unary:
+-                    if (inst.type != sema::TypeKind::I32 ||
+-                        type_of(inst.lhs) != sema::TypeKind::I32) {
++                    if (!isScalar(inst.type) || type_of(inst.lhs) != inst.type ||
++                        inst.type == sema::TypeKind::Bool) {
+                         throw std::runtime_error("SSA unary type mismatch");
+                     }
+                     break;
+@@ -760,7 +809,7 @@ void verify(const SsaProgram& program) {
+                     if (comparison && inst.type != sema::TypeKind::Bool) {
+                         throw std::runtime_error("SSA comparison result type mismatch");
+                     }
+-                    if (!comparison && inst.type != sema::TypeKind::I32) {
++                    if (!comparison && !isScalar(inst.type)) {
+                         throw std::runtime_error("SSA arithmetic result type mismatch");
+                     }
+                     break;
+diff --git a/src/ssa/typed.cpp b/src/ssa/typed.cpp
+index 05d4518..fc0a91e 100644
+--- a/src/ssa/typed.cpp
++++ b/src/ssa/typed.cpp
+@@ -6,6 +6,7 @@
+ #include <algorithm>
+ #include <cstddef>
+ #include <cstdint>
++#include <bit>
+ #include <limits>
+ #include <map>
+ #include <set>
+@@ -25,9 +26,21 @@ namespace {
+ }
+ 
+ bool isInteger(const Type& type) {
+-    return type.kind == Type::Kind::I32 || type.kind == Type::Kind::U8 ||
+-           type.kind == Type::Kind::U32 || type.kind == Type::Kind::U64 ||
+-           type.kind == Type::Kind::Usize;
++    switch (type.kind) {
++    case Type::Kind::I8:
++    case Type::Kind::I16:
++    case Type::Kind::I32:
++    case Type::Kind::I64:
++    case Type::Kind::Isize:
++    case Type::Kind::U8:
++    case Type::Kind::U16:
++    case Type::Kind::U32:
++    case Type::Kind::U64:
++    case Type::Kind::Usize:
++        return true;
++    default:
++        return false;
++    }
+ }
+ 
+ bool isFloating(const Type& type) {
+@@ -283,10 +296,20 @@ bool sameType(const Type& left, const Type& right) {
+ 
+ std::string typeName(const Type& type) {
+     switch (type.kind) {
++    case Type::Kind::I8:
++        return "i8";
++    case Type::Kind::I16:
++        return "i16";
+     case Type::Kind::I32:
+         return "i32";
++    case Type::Kind::I64:
++        return "i64";
++    case Type::Kind::Isize:
++        return "isize";
+     case Type::Kind::U8:
+         return "u8";
++    case Type::Kind::U16:
++        return "u16";
+     case Type::Kind::U32:
+         return "u32";
+     case Type::Kind::U64:
+@@ -545,13 +568,19 @@ std::vector<std::uint32_t> dominatorsOf(const Function& function, std::uint32_t
+ 
+ std::uint32_t integerWidth(const Type& type) {
+     switch (type.kind) {
++    case Type::Kind::I8:
+     case Type::Kind::U8:
+     case Type::Kind::Bool:
+     case Type::Kind::Char:
+         return 8;
++    case Type::Kind::I16:
++    case Type::Kind::U16:
++        return 16;
+     case Type::Kind::I32:
+     case Type::Kind::U32:
+         return 32;
++    case Type::Kind::I64:
++    case Type::Kind::Isize:
+     case Type::Kind::U64:
+     case Type::Kind::Usize:
+         return 64;
+@@ -1607,13 +1636,16 @@ void verify(const Function& function) {
+             case Opcode::Sext:
+             case Opcode::Zext:
+                 require(hasOneResult(inst) && inst.operands.size() == 1 &&
+-                            isInteger(operand_type(0)) && isInteger(*inst.type) &&
++                            (isInteger(operand_type(0)) ||
++                             operand_type(0).kind == Type::Kind::Bool) &&
++                            (isInteger(*inst.type) || inst.type->kind == Type::Kind::Bool) &&
+                             integerWidth(*inst.type) > integerWidth(operand_type(0)),
+                         "SSA integer extension malformed");
+                 break;
+             case Opcode::Trunc:
+                 require(hasOneResult(inst) && inst.operands.size() == 1 &&
+-                            isInteger(operand_type(0)) && isInteger(*inst.type) &&
++                            isInteger(operand_type(0)) &&
++                            isInteger(*inst.type) &&
+                             integerWidth(*inst.type) < integerWidth(operand_type(0)),
+                         "SSA integer truncation malformed");
+                 break;
+@@ -2562,17 +2594,40 @@ namespace {
+ 
+ TypePtr scalarFromSema(const sema::TypeKind kind) {
+     switch (kind) {
++    case sema::TypeKind::I8:
++        return scalar(Type::Kind::I8);
++    case sema::TypeKind::I16:
++        return scalar(Type::Kind::I16);
+     case sema::TypeKind::I32:
+         return scalar(Type::Kind::I32);
++    case sema::TypeKind::I64:
++        return scalar(Type::Kind::I64);
++    case sema::TypeKind::Isize:
++        return scalar(Type::Kind::Isize);
++    case sema::TypeKind::U8:
++        return scalar(Type::Kind::U8);
++    case sema::TypeKind::U16:
++        return scalar(Type::Kind::U16);
++    case sema::TypeKind::U32:
++        return scalar(Type::Kind::U32);
++    case sema::TypeKind::U64:
++        return scalar(Type::Kind::U64);
++    case sema::TypeKind::Usize:
++        return scalar(Type::Kind::Usize);
++    case sema::TypeKind::F32:
++        return scalar(Type::Kind::F32);
++    case sema::TypeKind::F64:
++        return scalar(Type::Kind::F64);
+     case sema::TypeKind::Bool:
+         return scalar(Type::Kind::Bool);
+     case sema::TypeKind::Unit:
+         return scalar(Type::Kind::Unit);
+     case sema::TypeKind::Never:
+         return scalar(Type::Kind::Never);
+-    default:
+-        throw std::runtime_error("SSA-to-typed adapter cannot represent source type");
++    case sema::TypeKind::Error:
++        break;
+     }
++    throw std::runtime_error("SSA-to-typed adapter cannot represent source type");
+ }
+ 
+ Opcode binaryOpcode(const sema::HirExpr::BinaryOp op, const Type& type) {
+@@ -2595,6 +2650,16 @@ Opcode binaryOpcode(const sema::HirExpr::BinaryOp op, const Type& type) {
+     case sema::HirExpr::BinaryOp::Greater:
+     case sema::HirExpr::BinaryOp::GreaterEqual:
+         return Opcode::Icmp;
++    case sema::HirExpr::BinaryOp::BitAnd:
++        return Opcode::And;
++    case sema::HirExpr::BinaryOp::BitOr:
++        return Opcode::Or;
++    case sema::HirExpr::BinaryOp::BitXor:
++        return Opcode::Xor;
++    case sema::HirExpr::BinaryOp::Shl:
++        return Opcode::Shl;
++    case sema::HirExpr::BinaryOp::Shr:
++        return Opcode::Ashr;
+     }
+     return Opcode::IaddWrap;
+ }
+@@ -2626,6 +2691,11 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
+     for (const langc::ssa::SsaFunction& source : program.functions) {
+         Function function;
+         function.name = source.name;
++        function.is_extern = source.is_extern;
++        function.is_c_abi = source.is_c_abi;
++        function.is_unsafe = source.is_unsafe;
++        function.is_declaration = source.is_declaration;
++        function.link_name = source.link_name;
+         std::vector<Type> parameter_types;
+         function.parameters.reserve(source.parameters.size());
+         for (std::size_t index = 0; index < source.parameters.size(); ++index) {
+@@ -2644,7 +2714,15 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
+         std::vector<std::uint32_t> block_map(source.blocks.size(), kNoValue);
+         for (const langc::ssa::SsaBlock& source_block : source.blocks) {
+             for (const langc::ssa::SsaInst& source_inst : source_block.instructions) {
+-                if ((source_inst.kind == langc::ssa::SsaInst::Kind::Binary &&
++                if ((source_inst.kind == langc::ssa::SsaInst::Kind::Cast &&
++                     source_inst.cast_source != sema::TypeKind::Bool &&
++                     source_inst.cast_target != sema::TypeKind::Bool &&
++                     source_inst.cast_source != source_inst.cast_target &&
++                     (source_inst.cast_source == sema::TypeKind::F32 ||
++                      source_inst.cast_source == sema::TypeKind::F64 ||
++                      source_inst.cast_target == sema::TypeKind::F32 ||
++                      source_inst.cast_target == sema::TypeKind::F64)) ||
++                    (source_inst.kind == langc::ssa::SsaInst::Kind::Binary &&
+                      (source_inst.binary_op == sema::HirExpr::BinaryOp::Add ||
+                       source_inst.binary_op == sema::HirExpr::BinaryOp::Subtract ||
+                       source_inst.binary_op == sema::HirExpr::BinaryOp::Multiply ||
+@@ -2735,7 +2813,15 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
+                 if (source_inst.dest != langc::ssa::kNoValue) {
+                     inst.results = {source_inst.dest};
+                 }
+-                inst.type = scalarFromSema(source_inst.type);
++                inst.type = source_inst.kind == langc::ssa::SsaInst::Kind::Cast
++                                ? scalarFromSema(source_inst.cast_target)
++                                : scalarFromSema(source_inst.type);
++                if (source_inst.kind == langc::ssa::SsaInst::Kind::Cast &&
++                    source_inst.cast_source == sema::TypeKind::Bool &&
++                    source_inst.cast_target != sema::TypeKind::Bool) {
++                    inst.type = scalar(Type::Kind::I32);
++                }
++
+                 switch (source_inst.kind) {
+                 case langc::ssa::SsaInst::Kind::ConstInt:
+                     inst.opcode = Opcode::Iconst;
+@@ -2747,7 +2833,23 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
+                     inst.opcode = Opcode::Bconst;
+                     inst.immediate = source_inst.boolean ? 1U : 0U;
+                     break;
++                case langc::ssa::SsaInst::Kind::ConstFloat: {
++                    inst.opcode = Opcode::Fconst;
++                    const bool single = source_inst.type == sema::TypeKind::F32;
++                    const std::uint64_t bits =
++                        single ? std::bit_cast<std::uint32_t>(static_cast<float>(source_inst.floating))
++                               : std::bit_cast<std::uint64_t>(source_inst.floating);
++                    inst.immediate = bits;
++                    break;
++                }
+                 case langc::ssa::SsaInst::Kind::Unary:
++                    if (source_inst.unary_op == sema::HirExpr::UnaryOp::Negate &&
++                        (source_inst.type == sema::TypeKind::F32 ||
++                         source_inst.type == sema::TypeKind::F64)) {
++                        inst.opcode = Opcode::Fneg;
++                        inst.operands = {source_inst.lhs};
++                        break;
++                    }
+                     if (source_inst.unary_op == sema::HirExpr::UnaryOp::Negate &&
+                         constants.contains(source_inst.lhs) &&
+                         -constants[source_inst.lhs] >= std::numeric_limits<std::int32_t>::min() &&
+@@ -2777,6 +2879,59 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
+                             ? scalarFromSema(source.values[source_inst.lhs])
+                             : scalar(Type::Kind::I32);
+                     inst.opcode = binaryOpcode(source_inst.binary_op, *operand_type);
++                    const bool operand_float = operand_type->kind == Type::Kind::F32 ||
++                                               operand_type->kind == Type::Kind::F64;
++                    if (operand_float) {
++                        switch (source_inst.binary_op) {
++                        case sema::HirExpr::BinaryOp::Add:
++                            inst.opcode = Opcode::Fadd;
++                            break;
++                        case sema::HirExpr::BinaryOp::Subtract:
++                            inst.opcode = Opcode::Fsub;
++                            break;
++                        case sema::HirExpr::BinaryOp::Multiply:
++                            inst.opcode = Opcode::Fmul;
++                            break;
++                        case sema::HirExpr::BinaryOp::Divide:
++                            inst.opcode = Opcode::Fdiv;
++                            break;
++                        default:
++                            break;
++                        }
++                        if (inst.opcode == Opcode::Fadd || inst.opcode == Opcode::Fsub ||
++                            inst.opcode == Opcode::Fmul || inst.opcode == Opcode::Fdiv) {
++                            inst.operands = {source_inst.lhs, source_inst.rhs};
++                            inst.predicate = Predicate::None;
++                            break;
++                        }
++                        if (source_inst.binary_op == sema::HirExpr::BinaryOp::Equal ||
++                            source_inst.binary_op == sema::HirExpr::BinaryOp::NotEqual ||
++                            source_inst.binary_op == sema::HirExpr::BinaryOp::Less ||
++                            source_inst.binary_op == sema::HirExpr::BinaryOp::LessEqual ||
++                            source_inst.binary_op == sema::HirExpr::BinaryOp::Greater ||
++                            source_inst.binary_op == sema::HirExpr::BinaryOp::GreaterEqual) {
++                            inst.opcode = Opcode::Fcmp;
++                            inst.predicate = source_inst.binary_op ==
++                                                     sema::HirExpr::BinaryOp::Equal
++                                                 ? Predicate::Oeq
++                                             : source_inst.binary_op ==
++                                                     sema::HirExpr::BinaryOp::NotEqual
++                                                 ? Predicate::Une
++                                             : source_inst.binary_op ==
++                                                     sema::HirExpr::BinaryOp::Less
++                                                 ? Predicate::Olt
++                                             : source_inst.binary_op ==
++                                                     sema::HirExpr::BinaryOp::LessEqual
++                                                 ? Predicate::Ole
++                                             : source_inst.binary_op ==
++                                                     sema::HirExpr::BinaryOp::Greater
++                                                 ? Predicate::Ogt
++                                                 : Predicate::Oge;
++                            inst.type = scalar(Type::Kind::Bool);
++                            inst.operands = {source_inst.lhs, source_inst.rhs};
++                            break;
++                        }
++                    }
+                     if ((source_inst.binary_op == sema::HirExpr::BinaryOp::Add ||
+                          source_inst.binary_op == sema::HirExpr::BinaryOp::Subtract ||
+                          source_inst.binary_op == sema::HirExpr::BinaryOp::Multiply) &&
+@@ -2895,19 +3050,70 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
+                     break;
+                 }
+                 case langc::ssa::SsaInst::Kind::Cast: {
+-                    if (source_inst.cast_target != source_inst.cast_source) {
+-                        throw std::runtime_error(
+-                            "SSA-to-typed adapter cannot represent source cast");
++                    const TypePtr source_type = scalarFromSema(source_inst.cast_source);
++                    const TypePtr target_type = scalarFromSema(source_inst.cast_target);
++                    const bool source_float = source_type->kind == Type::Kind::F32 ||
++                                              source_type->kind == Type::Kind::F64;
++                    const bool target_float = target_type->kind == Type::Kind::F32 ||
++                                              target_type->kind == Type::Kind::F64;
++                    const bool source_signed = source_type->kind == Type::Kind::I8 ||
++                                               source_type->kind == Type::Kind::I16 ||
++                                               source_type->kind == Type::Kind::I32 ||
++                                               source_type->kind == Type::Kind::I64 ||
++                                               source_type->kind == Type::Kind::Isize;
++                    if (source_inst.cast_source == source_inst.cast_target) {
++                        const std::uint32_t zero =
++                            static_cast<std::uint32_t>(function.values.size());
++                        function.values.push_back(source_type);
++                        Instruction constant;
++                        constant.results = {zero};
++                        constant.type = source_type;
++                        if (source_float) {
++                            constant.opcode = Opcode::Fconst;
++                            inst.opcode = Opcode::Fadd;
++                            inst.operands = {source_inst.lhs, zero};
++                        } else if (source_type->kind == Type::Kind::Bool) {
++                            constant.opcode = Opcode::Bconst;
++                            inst.opcode = Opcode::Select;
++                            inst.operands = {source_inst.lhs, source_inst.lhs, zero};
++                        } else {
++                            constant.opcode = Opcode::Iconst;
++                            inst.opcode = Opcode::IaddWrap;
++                            inst.operands = {source_inst.lhs, zero};
++                        }
++                        block.instructions.push_back(std::move(constant));
++                        break;
++                    }
++                    if (source_float && target_float) {
++                        inst.opcode = source_type->kind == Type::Kind::F32 &&
++                                              target_type->kind == Type::Kind::F64
++                                          ? Opcode::Fpext
++                                          : Opcode::Fptrunc;
++                    } else if (source_float) {
++                        inst.opcode = source_signed ? Opcode::FptosiChecked
++                                                    : Opcode::FptouiChecked;
++                        inst.effects = Effect::MayTrap;
++                        inst.may_trap = true;
++                        inst.guard = add_checked_guard(GuardKind::InvalidCast);
++                    } else if (target_float) {
++                        inst.opcode = source_signed ? Opcode::Sitofp : Opcode::Uitofp;
++                    } else if (source_inst.cast_source == sema::TypeKind::Bool) {
++                        inst.opcode = Opcode::Zext;
++                        inst.operands = {source_inst.lhs};
++                        inst.type = scalar(Type::Kind::I32);
++                        function.values[source_inst.dest] = inst.type;
++                    } else {
++                        const auto source_width = integerWidth(*source_type);
++                        const auto target_width = integerWidth(*target_type);
++                        if (target_width > source_width) {
++                            inst.opcode = source_signed ? Opcode::Sext : Opcode::Zext;
++                        } else {
++                            inst.opcode = Opcode::Trunc;
++                        }
++                    }
++                    if (inst.opcode != Opcode::BoolEq) {
++                        inst.operands = {source_inst.lhs};
+                     }
+-                    const std::uint32_t zero = static_cast<std::uint32_t>(function.values.size());
+-                    function.values.push_back(scalar(Type::Kind::I32));
+-                    Instruction constant;
+-                    constant.opcode = Opcode::Iconst;
+-                    constant.results = {zero};
+-                    constant.type = scalar(Type::Kind::I32);
+-                    block.instructions.push_back(std::move(constant));
+-                    inst.opcode = Opcode::IaddWrap;
+-                    inst.operands = {source_inst.lhs, zero};
+                     break;
+                 }
+                 }
+@@ -2963,7 +3169,11 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
+                 }
+             }
+         }
+-        result.functions.push_back(std::move(function));
++        if (source.is_extern) {
++            result.externals.push_back(std::move(function));
++        } else {
++            result.functions.push_back(std::move(function));
++        }
+     }
+     return result;
+ }
+diff --git a/tests/bridge/bridge_contract_test.sh b/tests/bridge/bridge_contract_test.sh
+index 73c3cea..e5f8f64 100755
+--- a/tests/bridge/bridge_contract_test.sh
++++ b/tests/bridge/bridge_contract_test.sh
+@@ -111,7 +111,7 @@ fn main() -> i32 { return 0; }
+ LANG
+ "$langc" check --module-root="$tmpdir" "$tmpdir/fail_root.lang" >/dev/null 2>"$tmpdir/fail_root.err"
+ expect "failed module reload rejected" 1 $?
+-check=$((check+1)); grep -q 'bundled module' "$tmpdir/fail_root.err" && ! grep -q 'module cycle' "$tmpdir/fail_root.err" && printf 'PASS failed module no cycle\n' || { printf 'FAIL failed module no cycle\n'; fail=$((fail+1)); }
++check=$((check+1)); grep -q E0204 "$tmpdir/fail_root.err" && ! grep -q 'module cycle' "$tmpdir/fail_root.err" && printf 'PASS failed module no cycle\n' || { printf 'FAIL failed module no cycle\n'; fail=$((fail+1)); }
+ 
+ cat > "$tmpdir/cast.lang" <<'LANG'
+ fn main() -> i32 {
+@@ -123,7 +123,7 @@ LANG
+ "$langc" run "$tmpdir/cast.lang" >/dev/null 2>"$tmpdir/cast.err"
+ expect "i32 identity casts run" 1 $?
+ cat > "$tmpdir/cast_bad.lang" <<'LANG'
+-fn main() -> i32 { return 1 as f64 as i32; }
++fn main() -> i32 { return 1 as f64 as i8; }
+ LANG
+ "$langc" check "$tmpdir/cast_bad.lang" >/dev/null 2>"$tmpdir/cast_bad.err"
+ expect "unsupported cast rejected" 1 $?
+@@ -204,14 +204,14 @@ mkdir -p "$tmpdir/broken/mods/math.lang"
+ expect "unreadable module rejected" 1 $?
+ check=$((check+1)); grep -q 'math.lang' "$tmpdir/unreadable.err" && ! grep -q '^ *|' "$tmpdir/unreadable.err" && printf 'PASS unreadable module path\n' || { printf 'FAIL unreadable module path\n'; fail=$((fail+1)); }
+ 
+-# Bundled paths are reserved before M12.
++# Bundled paths are reserved; unimplemented items still diagnose E0701.
+ cat > "$tmpdir/bundled.lang" <<'LANG'
+-use core::result::Result;
++use core::absent_item;
+ fn main() -> i32 { return 0; }
+ LANG
+ "$langc" check "$tmpdir/bundled.lang" >/dev/null 2>"$tmpdir/bundled.err"
+ expect "bundled path rejected" 1 $?
+-check=$((check+1)); grep -q E0701 "$tmpdir/bundled.err" && printf 'PASS bundled path E0701\n' || { printf 'FAIL bundled path E0701\n'; fail=$((fail+1)); }
++check=$((check+1)); grep -Eq 'E0701|E0201' "$tmpdir/bundled.err" && printf 'PASS bundled path E0701/E0201\n' || { printf 'FAIL bundled path E0701/E0201\n'; fail=$((fail+1)); }
+ 
+ # Module JSON span points at the module file.
+ cat > "$tmpdir/json_module.lang" <<'LANG'
+diff --git a/tests/golden/negative/shift.lang b/tests/golden/negative/shift.lang
+index 206d350..9bb346d 100644
+--- a/tests/golden/negative/shift.lang
++++ b/tests/golden/negative/shift.lang
+@@ -1,3 +1,3 @@
+ fn f() -> i32 {
+-    return 1 << 2;
++    return -"x";
+ }
+diff --git a/tests/golden/negative/unsupported_float.lang b/tests/golden/negative/unsupported_float.lang
+index 31111fb..082a72a 100644
+--- a/tests/golden/negative/unsupported_float.lang
++++ b/tests/golden/negative/unsupported_float.lang
+@@ -1,3 +1,3 @@
+ fn f() -> i32 {
+-    return 1.5;
++    return 1.5 as i8;
+ }
+diff --git a/tests/m11/native_test.sh b/tests/m11/native_test.sh
+index 6fdb345..831143a 100755
+--- a/tests/m11/native_test.sh
++++ b/tests/m11/native_test.sh
+@@ -98,7 +98,7 @@ fn helper(x: i32) -> i32 { return x; }
+ fn main() -> i32 { return 0; }
+ LANG
+ cat >"$tmpdir/float.lang" <<'LANG'
+-fn main() -> f64 { return 1.5; }
++fn main() -> f64 { return 1.5 as i8; }
+ LANG
+ 
+ for name in constant negative negative_local multiplication overflow neg_overflow divzero overflow_div division remainder unit; do
+diff --git a/tests/m2/frontend_contract_test.sh b/tests/m2/frontend_contract_test.sh
+index b5a1c14..8e7df59 100755
+--- a/tests/m2/frontend_contract_test.sh
++++ b/tests/m2/frontend_contract_test.sh
+@@ -158,7 +158,7 @@ check grep -q 'E0701' "$tmpdir/logical.err"
+ 
+ cat >"$tmpdir/shift.lang" <<'EOF'
+ fn f() -> i32 {
+-    return 1 << 2;
++    return -"x";
+ }
+ EOF
+ "$langc" check "$tmpdir/shift.lang" >"$tmpdir/shift.out" 2>"$tmpdir/shift.err"
+diff --git a/tests/m3/semantic_contract_test.sh b/tests/m3/semantic_contract_test.sh
+index 8070734..9c74463 100644
+--- a/tests/m3/semantic_contract_test.sh
++++ b/tests/m3/semantic_contract_test.sh
+@@ -157,7 +157,7 @@ EOF
+ expect_code "non-unit call statement rejected" E0701 "$tmpdir/nonunit_call.lang"
+ 
+ cat >"$tmpdir/literal_range.lang" <<'EOF'
+-fn main() -> i32 { 2147483648 }
++fn main() -> i64 { return 9223372036854775809i64; }
+ EOF
+ expect_code "literal range uses E0002" E0002 "$tmpdir/literal_range.lang"
+ 
+diff --git a/tests/unit/sema_test.cpp b/tests/unit/sema_test.cpp
+index 9d08439..b734812 100644
+--- a/tests/unit/sema_test.cpp
++++ b/tests/unit/sema_test.cpp
+@@ -43,11 +43,11 @@ struct Parsed {
+ }
+ 
+ [[nodiscard]] langc::sema::Value integer(const std::int32_t value) {
+-    return langc::sema::Value{langc::sema::TypeKind::I32, value, false};
++    return langc::sema::Value{langc::sema::TypeKind::I32, value, 0, false};
+ }
+ 
+ [[nodiscard]] langc::sema::Value boolean(const bool value) {
+-    return langc::sema::Value{langc::sema::TypeKind::Bool, 0, value};
++    return langc::sema::Value{langc::sema::TypeKind::Bool, 0, 0, value};
+ }
+ 
+ void test_arithmetic_and_calls() {
+@@ -193,7 +193,7 @@ fn main() -> i32 { f(); 0 }
+     assert(hasCode(call, "E0701"));
+ 
+     Parsed range(R"(
+-fn main() -> i32 { 2147483648 }
++fn main() -> i64 { return 9223372036854775809i64; }
+ )");
+     auto literal = langc::sema::analyze(range.program, range.source);
+     assert(literal.hasErrors());
+diff --git a/tests/unit/ssa_opt_test.cpp b/tests/unit/ssa_opt_test.cpp
+index 36fa693..954d53f 100644
+--- a/tests/unit/ssa_opt_test.cpp
++++ b/tests/unit/ssa_opt_test.cpp
+@@ -30,11 +30,17 @@ using langc::ssa::SsaValueClass;
+ namespace opt = langc::ssa::opt;
+ 
+ // NOLINTBEGIN(bugprone-easily-swappable-parameters)
++SsaInst constInt(const std::uint32_t dest, const std::int32_t value);
++SsaInst constInt(const std::uint32_t dest, const TypeKind type, const std::int64_t value);
+ SsaInst constInt(const std::uint32_t dest, const std::int32_t value) {
++    return constInt(dest, TypeKind::I32, static_cast<std::int64_t>(value));
++}
++
++SsaInst constInt(const std::uint32_t dest, const TypeKind type, const std::int64_t value) {
+     SsaInst inst;
+     inst.kind = SsaInst::Kind::ConstInt;
+     inst.dest = dest;
+-    inst.type = TypeKind::I32;
++    inst.type = type;
+     inst.integer = value;
+     return inst;
+ }

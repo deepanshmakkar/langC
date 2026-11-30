@@ -57,6 +57,7 @@ struct MirPlace {
 struct MirInst {
     enum class Kind : std::uint8_t {
         ConstInt,
+        ConstFloat,
         ConstBool,
         Unary,
         Binary,
@@ -76,7 +77,8 @@ struct MirInst {
     Kind kind = Kind::ConstInt;
     std::uint32_t dest = kNoValue;
     sema::TypeKind type = sema::TypeKind::Unit;
-    std::int32_t integer = 0;
+    std::int64_t integer = 0;
+    double floating = 0;
     bool boolean = false;
     sema::HirExpr::UnaryOp unary_op = sema::HirExpr::UnaryOp::Negate;
     sema::HirExpr::BinaryOp binary_op = sema::HirExpr::BinaryOp::Add;
@@ -135,6 +137,11 @@ struct MirFunction {
     std::uint32_t entry = 0;
     bool drops_elaborated = false;
     frontend::Span span;
+    bool is_extern = false;
+    bool is_c_abi = false;
+    bool is_unsafe = false;
+    bool is_declaration = false;
+    std::string link_name;
 };
 
 struct MirProgram {

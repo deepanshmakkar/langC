@@ -1,0 +1,17 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 7: langc_m2_golden
+1/1 Test #7: langc_m2_golden ..................***Failed    0.29 sec
+FAIL: negative golden unsupported_float.lang missing E0701
+FAIL: negative golden shift.lang exit 0, expected 1
+FAIL: negative golden shift.lang missing E0701
+3 M2 golden check(s) failed
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) =   0.29 sec
+
+The following tests FAILED:
+	  7 - langc_m2_golden (Failed)
+Errors while running CTest

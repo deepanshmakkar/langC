@@ -1,0 +1,1 @@
+langc_sema_tests: /home/debianuser/projects/compiler/tests/unit/sema_test.cpp:92: void (anonymous namespace)::test_if_and_never_branch(): Assertion `chosen.ok && chosen.value.integer == 7' failed.

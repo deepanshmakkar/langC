@@ -18,6 +18,11 @@ class Builder final {
         function_.file = function.file;
         function_.result = function.result;
         function_.span = function.span;
+        function_.is_extern = function.is_extern;
+        function_.is_c_abi = function.is_c_abi;
+        function_.is_unsafe = function.is_unsafe;
+        function_.is_declaration = function.is_declaration;
+        function_.link_name = function.link_name;
         function_.locals.resize(function.local_count);
         for (std::size_t index = 0; index < function_.locals.size(); ++index) {
             function_.locals[index].id = static_cast<std::uint32_t>(index);
@@ -39,6 +44,11 @@ class Builder final {
     }
 
     MirFunction run() {
+        if (function_.is_declaration) {
+            function_.blocks.front().terminator.kind = MirTerminator::Kind::Unreachable;
+            function_.blocks.front().terminator.span = hir_.span;
+            return std::move(function_);
+        }
         const std::uint32_t value = lowerBlockValue(hir_.body);
         if (function_.blocks[current_].terminator.kind == MirTerminator::Kind::None) {
             MirTerminator terminator;
@@ -151,6 +161,17 @@ class Builder final {
             inst.dest = id;
             inst.type = expression.type;
             inst.integer = expression.integer;
+            inst.span = expression.span;
+            emit(std::move(inst));
+            return id;
+        }
+        case sema::HirExpr::Kind::Float: {
+            const std::uint32_t id = temp(expression.type, expression.span);
+            MirInst inst;
+            inst.kind = MirInst::Kind::ConstFloat;
+            inst.dest = id;
+            inst.type = expression.type;
+            inst.floating = expression.floating;
             inst.span = expression.span;
             emit(std::move(inst));
             return id;

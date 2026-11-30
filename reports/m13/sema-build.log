@@ -1,0 +1,48 @@
+[1/42] Building CXX object CMakeFiles/langc_ssa.dir/src/ssa/ssa.cpp.o
+[2/42] Building CXX object CMakeFiles/langc_ssa.dir/src/ssa/typed.cpp.o
+FAILED: CMakeFiles/langc_ssa.dir/src/ssa/typed.cpp.o 
+/usr/bin/clang++  -I/home/debianuser/projects/compiler/include -g -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Werror -MD -MT CMakeFiles/langc_ssa.dir/src/ssa/typed.cpp.o -MF CMakeFiles/langc_ssa.dir/src/ssa/typed.cpp.o.d -o CMakeFiles/langc_ssa.dir/src/ssa/typed.cpp.o -c /home/debianuser/projects/compiler/src/ssa/typed.cpp
+/home/debianuser/projects/compiler/src/ssa/typed.cpp:2579:13: error: 5 enumeration values not handled in switch: 'BitAnd', 'BitOr', 'BitXor'... [-Werror,-Wswitch]
+ 2579 |     switch (op) {
+      |             ^~
+/home/debianuser/projects/compiler/src/ssa/typed.cpp:2739:25: error: enumeration value 'ConstFloat' not handled in switch [-Werror,-Wswitch]
+ 2739 |                 switch (source_inst.kind) {
+      |                         ^~~~~~~~~~~~~~~~
+2 errors generated.
+[3/42] Building CXX object CMakeFiles/langc_ssa.dir/src/ssa/opt.cpp.o
+FAILED: CMakeFiles/langc_ssa.dir/src/ssa/opt.cpp.o 
+/usr/bin/clang++  -I/home/debianuser/projects/compiler/include -g -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Werror -MD -MT CMakeFiles/langc_ssa.dir/src/ssa/opt.cpp.o -MF CMakeFiles/langc_ssa.dir/src/ssa/opt.cpp.o.d -o CMakeFiles/langc_ssa.dir/src/ssa/opt.cpp.o -c /home/debianuser/projects/compiler/src/ssa/opt.cpp
+/home/debianuser/projects/compiler/src/ssa/opt.cpp:422:54: error: non-constant-expression cannot be narrowed from type 'std::int64_t' (aka 'long') to 'std::int32_t' (aka 'int') in initializer list [-Wc++11-narrowing]
+  422 |                 return Constant{true, TypeKind::I32, inst.integer, false};
+      |                                                      ^~~~~~~~~~~~
+/home/debianuser/projects/compiler/src/ssa/opt.cpp:422:54: note: insert an explicit cast to silence this issue
+  422 |                 return Constant{true, TypeKind::I32, inst.integer, false};
+      |                                                      ^~~~~~~~~~~~
+      |                                                      static_cast<int32_t>( )
+/home/debianuser/projects/compiler/src/ssa/opt.cpp:422:59: error: implicit conversion loses integer precision: 'const std::int64_t' (aka 'const long') to 'std::int32_t' (aka 'int') [-Werror,-Wshorten-64-to-32]
+  422 |                 return Constant{true, TypeKind::I32, inst.integer, false};
+      |                                ~                     ~~~~~^~~~~~~
+/home/debianuser/projects/compiler/src/ssa/opt.cpp:759:46: error: non-constant-expression cannot be narrowed from type 'std::int64_t' (aka 'long') to 'std::int32_t' (aka 'int') in initializer list [-Wc++11-narrowing]
+  759 |             return Lattice{1, TypeKind::I32, inst.integer, false};
+      |                                              ^~~~~~~~~~~~
+/home/debianuser/projects/compiler/src/ssa/opt.cpp:759:46: note: insert an explicit cast to silence this issue
+  759 |             return Lattice{1, TypeKind::I32, inst.integer, false};
+      |                                              ^~~~~~~~~~~~
+      |                                              static_cast<int32_t>( )
+/home/debianuser/projects/compiler/src/ssa/opt.cpp:759:51: error: implicit conversion loses integer precision: 'const std::int64_t' (aka 'const long') to 'std::int32_t' (aka 'int') [-Werror,-Wshorten-64-to-32]
+  759 |             return Lattice{1, TypeKind::I32, inst.integer, false};
+      |                           ~                  ~~~~~^~~~~~~
+/home/debianuser/projects/compiler/src/ssa/opt.cpp:1130:36: error: implicit conversion loses integer precision: 'const std::int64_t' (aka 'const long') to 'std::int32_t' (aka 'int') [-Werror,-Wshorten-64-to-32]
+ 1130 |                 key.integer = inst.integer;
+      |                             ~ ~~~~~^~~~~~~
+/home/debianuser/projects/compiler/src/ssa/opt.cpp:1172:13: error: 11 enumeration values not handled in switch: 'I8', 'I16', 'I64'... [-Werror,-Wswitch]
+ 1172 |     switch (type) {
+      |             ^~~~
+/home/debianuser/projects/compiler/src/ssa/opt.cpp:1188:13: error: enumeration values 'BoolNot' and 'BitNot' not handled in switch [-Werror,-Wswitch]
+ 1188 |     switch (op) {
+      |             ^~
+/home/debianuser/projects/compiler/src/ssa/opt.cpp:1196:13: error: 5 enumeration values not handled in switch: 'BitAnd', 'BitOr', 'BitXor'... [-Werror,-Wswitch]
+ 1196 |     switch (op) {
+      |             ^~
+8 errors generated.
+ninja: build stopped: subcommand failed.

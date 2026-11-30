@@ -1,0 +1,60 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 22: langc_m11_native
+1/1 Test #22: langc_m11_native .................***Failed    3.98 sec
+PASS constant native build
+PASS constant native run
+PASS negative native build
+PASS negative native run
+PASS negative_local native build
+PASS negative_local native run
+PASS multiplication native build
+PASS multiplication native run
+PASS overflow native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   165 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS overflow native run
+PASS neg_overflow native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   172 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS neg_overflow native run
+PASS divzero native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   179 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS divzero native run
+PASS overflow_div native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   186 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS overflow_div native run
+PASS division native build
+PASS division native run
+PASS remainder native build
+PASS remainder native run
+PASS unit native build
+PASS unit native run
+PASS native CLI run
+PASS native CLI trap status
+PASS locals native build
+PASS locals native run
+PASS calls native build
+PASS calls native run
+PASS parameters native build
+PASS parameters no LLVM library
+PASS floating point frontend deferred
+FAIL floating point diagnostic: missing E0701
+PASS assembly emit
+PASS machine IR emit
+PASS assembly option conflict
+PASS machine IR option conflict
+PASS native LLVM IR conflict
+PASS GNU stack
+PASS explicit frame teardown
+PASS machine descriptor
+PASS no LLVM symbols
+PASS no LLVM library
+1 failures in 42 checks
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) =   3.98 sec
+
+The following tests FAILED:
+	 22 - langc_m11_native (Failed)
+Errors while running CTest

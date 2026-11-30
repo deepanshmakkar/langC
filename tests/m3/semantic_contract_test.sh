@@ -157,7 +157,7 @@ EOF
 expect_code "non-unit call statement rejected" E0701 "$tmpdir/nonunit_call.lang"
 
 cat >"$tmpdir/literal_range.lang" <<'EOF'
-fn main() -> i32 { 2147483648 }
+fn main() -> i64 { return 9223372036854775809i64; }
 EOF
 expect_code "literal range uses E0002" E0002 "$tmpdir/literal_range.lang"
 

@@ -1,0 +1,56 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 12: langc_m13_machine_alloc
+1/2 Test #12: langc_m13_machine_alloc ..........   Passed    0.02 sec
+    Start 13: langc_m13_backend
+2/2 Test #13: langc_m13_backend ................Subprocess aborted***Exception:   0.03 sec
+terminate called after throwing an instance of 'std::runtime_error'
+  what():  lowered machine verification failed: machine virtual register use is not dominated by its definition: %v9 in block 0 defined in block 0
+function loop_sum -> i32
+vreg 0 gpr32 gpr
+vreg 1 gpr32 gpr
+vreg 2 gpr32 gpr
+vreg 3 gpr32 gpr
+vreg 4 gpr32 gpr
+vreg 5 gpr32 gpr
+vreg 6 gpr32 gpr
+vreg 7 gpr32 gpr
+vreg 8 gpr8 gpr
+vreg 9 gpr64 gpr
+vreg 10 gpr64 gpr
+frame 0 size=4 align=8
+frame 1 size=4 align=8
+block 0:
+  param %v0 $0 ABI:rbp+0
+  mov %v1 $0
+  mov %v2 $0
+  store %v1 [gpr32 %v9+0]
+  lea %v9 %frame0
+  lea %v10 %frame1
+  store %v2 [gpr32 %v10+0]
+  jmp block 1
+block 1:
+  load %v3 [gpr32 %v9+0]
+  load %v4 [gpr32 %v10+0]
+  cmp %v3 %v0
+  mov %v5 $1
+  setcc %v8 cc=l
+  jcc ne block 2 block 3
+block 2:
+  add %v6 %v3 %v5
+  add %v7 %v4 %v3
+  store %v6 [gpr32 %v9+0]
+  store %v7 [gpr32 %v10+0]
+  jmp block 1
+block 3:
+  return %v4
+
+
+
+50% tests passed, 1 tests failed out of 2
+
+Total Test time (real) =   0.07 sec
+
+The following tests FAILED:
+	 13 - langc_m13_backend (Subprocess aborted)
+Errors while running CTest

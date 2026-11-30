@@ -1,6 +1,7 @@
 #include "langc/frontend/package.h"
 #include "langc/frontend/limits.h"
 
+#include "langc/frontend/bundled_modules.h"
 #include "langc/frontend/lexer.h"
 #include "langc/frontend/parser.h"
 
@@ -81,10 +82,32 @@ struct Loader {
     std::size_t load(const std::string& path, const std::vector<std::string>& expected,
                      const bool root) {
         const std::string key = join(expected, "::");
-        if (!expected.empty() && isBundled(expected.front()) && !root) {
-            addError(path, Span{}, "E0204",
-                     "bundled module `" + expected.front() + "` is not available before M12");
-            return 0;
+        if (!expected.empty() && isBundled(expected.front())) {
+            const std::string source = bundledModuleSource(expected.front());
+            if (source.empty()) {
+                addError(path, Span{}, "E0204",
+                         "bundled module `" + expected.front() + "` is not available in M13");
+                return 0;
+            }
+            if (const auto found = by_module.find(key); found != by_module.end()) {
+                return found->second;
+            }
+            const std::size_t index = modules.size();
+            modules.push_back(Loaded{"bundled:" + expected.front(), join(expected, "::"),
+                                     SourceFile{"bundled:" + expected.front(),
+                                                std::vector<char>(source.begin(), source.end())},
+                                     Program{}});
+            by_module[key] = index;
+            DiagnosticSink local;
+            Lexer lexer(modules.back().source, local);
+            const LexResult lexed = lexer.run();
+            Parser parser(lexed.tokens, modules.back().path, local);
+            modules.back().program = parser.parse();
+            for (const Diagnostic& diagnostic : local.diagnostics()) {
+                diagnostics.add(diagnostic);
+            }
+            completed.insert(key);
+            return index;
         }
         if (identities.contains(key) && identities.at(key) != path) {
             addError(path, Span{}, "E0204", "duplicate module identity `" + key + "`");
@@ -147,12 +170,6 @@ struct Loader {
         const std::vector<std::string> actual =
             program.module_path.empty() ? std::vector<std::string>{"crate"} : program.module_path;
         const std::string actual_key = join(actual, "::");
-        if (!actual.empty() && isBundled(actual.front())) {
-            addError(path, Span{}, "E0204",
-                     "bundled module `" + actual.front() + "` is not available before M12");
-            visiting.erase(key);
-            return 0;
-        }
         if (identities.contains(actual_key) && identities.at(actual_key) != path) {
             addError(path, Span{}, "E0204", "duplicate module identity `" + actual_key + "`");
             failed_identities_.insert(actual_key);
@@ -183,11 +200,35 @@ struct Loader {
             std::vector<std::string> prefix(use.path.begin(), use.path.end() - 1);
             const std::string prefix_key = join(prefix, "::");
             if (!prefix.empty() && isBundled(prefix.front())) {
-                addError(path, use.span, "E0701",
-                         "bundled module `" + prefix.front() + "` is not available before M12");
+                const std::string bundled_source = bundledModuleSource(prefix.front());
+                if (bundled_source.empty()) {
+                    addError(path, use.span, "E0701",
+                             "bundled module `" + prefix.front() +
+                                 "` does not provide `" + use.path.back() + "`");
+                    continue;
+                }
+                if (!by_module.contains(prefix_key)) {
+                    const std::size_t bundled_index = modules.size();
+                    modules.push_back(Loaded{"bundled:" + prefix.front(), prefix_key,
+                                             SourceFile{"bundled:" + prefix.front(),
+                                                        std::vector<char>(bundled_source.begin(),
+                                                                          bundled_source.end())},
+                                             Program{}});
+                    by_module[prefix_key] = bundled_index;
+                    DiagnosticSink bundled_diagnostics;
+                    Lexer bundled_lexer(modules.back().source, bundled_diagnostics);
+                    const LexResult bundled_lexed = bundled_lexer.run();
+                    Parser bundled_parser(bundled_lexed.tokens, modules.back().path,
+                                          bundled_diagnostics);
+                    modules.back().program = bundled_parser.parse();
+                    for (const Diagnostic& bundled_diagnostic :
+                         bundled_diagnostics.diagnostics()) {
+                        diagnostics.add(bundled_diagnostic);
+                    }
+                    completed.insert(prefix_key);
+                }
                 continue;
-            }
-            if (prefix_key == actual_key || (actual_key == key && prefix_key == key)) {
+            }            if (prefix_key == actual_key || (actual_key == key && prefix_key == key)) {
                 continue;
             }
             if (completed.contains(prefix_key)) {

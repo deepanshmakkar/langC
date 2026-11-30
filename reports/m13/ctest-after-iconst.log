@@ -1,0 +1,138 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+      Start  1: langc_support_tests
+ 1/27 Test  #1: langc_support_tests ..............   Passed    0.01 sec
+      Start  2: langc_runtime_tests
+ 2/27 Test  #2: langc_runtime_tests ..............   Passed    0.00 sec
+      Start  3: langc_runtime_abi_tests
+ 3/27 Test  #3: langc_runtime_abi_tests ..........   Passed    0.05 sec
+      Start  4: langc_frontend_tests
+ 4/27 Test  #4: langc_frontend_tests .............   Passed    0.01 sec
+      Start  5: langc_frontend_fuzz_smoke
+ 5/27 Test  #5: langc_frontend_fuzz_smoke ........   Passed    0.08 sec
+      Start  6: langc_check_contract
+ 6/27 Test  #6: langc_check_contract .............   Passed   41.08 sec
+      Start  7: langc_m2_golden
+ 7/27 Test  #7: langc_m2_golden ..................   Passed    0.22 sec
+      Start  8: langc_sema_tests
+ 8/27 Test  #8: langc_sema_tests .................Subprocess aborted***Exception:   0.05 sec
+langc_sema_tests: /home/debianuser/projects/compiler/tests/unit/sema_test.cpp:199: void (anonymous namespace)::test_semantic_rejections(): Assertion `literal.hasErrors()' failed.
+
+      Start  9: langc_sema_contract
+ 9/27 Test  #9: langc_sema_contract ..............***Failed    0.09 sec
+PASS valid semantics
+PASS if never branch
+PASS minimum i32 literal
+FAIL nested minimum literal: expected rc=0, got rc=3
+langc: internal error: SSA unary constant overflow
+
+      Start 10: langc_ssa_ir_tests
+10/27 Test #10: langc_ssa_ir_tests ...............   Passed    0.03 sec
+      Start 11: langc_machine_ir_tests
+11/27 Test #11: langc_machine_ir_tests ...........   Passed    0.03 sec
+      Start 12: langc_m12_call_abi
+12/27 Test #12: langc_m12_call_abi ...............   Passed    0.55 sec
+      Start 13: langc_m12_fat_abi
+13/27 Test #13: langc_m12_fat_abi ................   Passed    0.29 sec
+      Start 14: langc_ssa_opt_tests
+14/27 Test #14: langc_ssa_opt_tests ..............Subprocess aborted***Exception:   0.02 sec
+langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:397: void (anonymous namespace)::testConstantFoldKeepsTraps(): Assertion `findInst(optimized, 7) != nullptr && findInst(optimized, 7)->kind == SsaInst::Kind::Binary' failed.
+
+      Start 15: langc_llvm_memory_tests
+15/27 Test #15: langc_llvm_memory_tests ..........   Passed    0.00 sec
+      Start 16: langc_ssa_tests
+16/27 Test #16: langc_ssa_tests ..................   Passed    0.00 sec
+      Start 17: langc_ownership_tests
+17/27 Test #17: langc_ownership_tests ............   Passed    0.01 sec
+      Start 18: langc_borrow_tests
+18/27 Test #18: langc_borrow_tests ...............   Passed    0.01 sec
+      Start 19: langc_generics_tests
+19/27 Test #19: langc_generics_tests .............   Passed    0.07 sec
+      Start 20: langc_closure_tests
+20/27 Test #20: langc_closure_tests ..............   Passed    0.01 sec
+      Start 21: langc_m4_e2e
+21/27 Test #21: langc_m4_e2e .....................   Passed    8.08 sec
+      Start 22: langc_m11_native
+22/27 Test #22: langc_m11_native .................***Failed    3.56 sec
+PASS constant native build
+PASS constant native run
+PASS negative native build
+PASS negative native run
+PASS negative_local native build
+PASS negative_local native run
+PASS multiplication native build
+PASS multiplication native run
+PASS overflow native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   457 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS overflow native run
+FAIL neg_overflow native build: expected rc=0, got rc=3
+langc: internal error: SSA unary constant overflow
+FAIL neg_overflow native run: expected rc=132, got rc=127
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 20: /home/debianuser/projects/compiler/.tmp/langc-m11.P2M3iM/neg_overflow: No such file or directory
+PASS divzero native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   468 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS divzero native run
+PASS overflow_div native build
+/home/debianuser/projects/compiler/tests/m11/native_test.sh: line 15:   475 Illegal instruction     "$@" > "$tmpdir/out" 2> "$tmpdir/err"
+PASS overflow_div native run
+PASS division native build
+PASS division native run
+PASS remainder native build
+PASS remainder native run
+PASS unit native build
+PASS unit native run
+PASS native CLI run
+PASS native CLI trap status
+PASS locals native build
+PASS locals native run
+PASS calls native build
+PASS calls native run
+PASS parameters native build
+PASS parameters no LLVM library
+PASS floating point frontend deferred
+PASS floating point diagnostic
+PASS assembly emit
+PASS machine IR emit
+PASS assembly option conflict
+PASS machine IR option conflict
+PASS native LLVM IR conflict
+PASS GNU stack
+PASS explicit frame teardown
+PASS machine descriptor
+PASS no LLVM symbols
+PASS no LLVM library
+2 failures in 42 checks
+
+      Start 23: langc_m11_no_llvm
+23/27 Test #23: langc_m11_no_llvm ................   Passed    0.23 sec
+      Start 24: langc_bridge_contract
+24/27 Test #24: langc_bridge_contract ............   Passed    7.10 sec
+      Start 25: langc_m4_differential
+25/27 Test #25: langc_m4_differential ............***Failed    2.11 sec
+PASS bool_if.lang: 7
+PASS divzero.lang: trap
+PASS factorial.lang: 120
+PASS neg_expr.lang: 251
+PASS neg_literal.lang: 251
+PASS neg_local.lang: 251
+PASS overflow.lang: trap
+FAIL unary_min_trap.lang: evaluator trap but compiled rc=4
+PASS unit.lang: 0
+M4 differential checks: 9, failures: 1
+
+      Start 26: langc_help
+26/27 Test #26: langc_help .......................   Passed    0.00 sec
+      Start 27: langc_version_contract
+27/27 Test #27: langc_version_contract ...........   Passed    0.05 sec
+
+81% tests passed, 5 tests failed out of 27
+
+Total Test time (real) =  63.79 sec
+
+The following tests FAILED:
+	  8 - langc_sema_tests (Subprocess aborted)
+	  9 - langc_sema_contract (Failed)
+	 14 - langc_ssa_opt_tests (Subprocess aborted)
+	 22 - langc_m11_native (Failed)
+	 25 - langc_m4_differential (Failed)
+Errors while running CTest

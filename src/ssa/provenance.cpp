@@ -834,6 +834,17 @@ Layout layoutOf(const Type& type) {
     layout.align = 1;
     layout.size = 0;
     switch (type.kind) {
+    case Type::Kind::I8:
+    case Type::Kind::U8:
+    case Type::Kind::Bool:
+        layout.size = 1;
+        layout.align = 1;
+        return layout;
+    case Type::Kind::I16:
+    case Type::Kind::U16:
+        layout.size = 2;
+        layout.align = 2;
+        return layout;
     case Type::Kind::I32:
     case Type::Kind::U32:
     case Type::Kind::F32:
@@ -841,11 +852,8 @@ Layout layoutOf(const Type& type) {
         layout.size = 4;
         layout.align = 4;
         return layout;
-    case Type::Kind::U8:
-    case Type::Kind::Bool:
-        layout.size = 1;
-        layout.align = 1;
-        return layout;
+    case Type::Kind::I64:
+    case Type::Kind::Isize:
     case Type::Kind::U64:
     case Type::Kind::Usize:
     case Type::Kind::F64:

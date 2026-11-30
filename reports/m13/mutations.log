@@ -1,0 +1,99 @@
+
+=== scheduler-memory-dep ===
+STATUS=0
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 13: langc_m13_backend
+1/2 Test #13: langc_m13_backend ................   Passed    0.03 sec
+    Start 14: langc_m13_source_backend
+2/2 Test #14: langc_m13_source_backend .........   Passed    1.88 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   1.91 sec
+
+=== allocator-interference ===
+STATUS=8
+FAIL stack alignment (pushes= sub= alignment=8)
+M13 source/backend checks: 18, failures: 10
+
+
+0% tests passed, 2 tests failed out of 2
+
+Total Test time (real) =   0.31 sec
+
+The following tests FAILED:
+	 12 - langc_m13_machine_alloc (Subprocess aborted)
+	 14 - langc_m13_source_backend (Failed)
+Errors while running CTest
+
+=== unsafe-context ===
+STATUS=0
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 14: langc_m13_source_backend
+1/1 Test #14: langc_m13_source_backend .........   Passed    2.04 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   2.04 sec
+
+=== param-physical-move ===
+STATUS=8
+PASS pressure asm build
+PASS stack alignment (pushes=6 sub=568)
+M13 source/backend checks: 26, failures: 1
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) =   2.80 sec
+
+The following tests FAILED:
+	 14 - langc_m13_source_backend (Failed)
+Errors while running CTest
+
+=== f32-bitcast ===
+STATUS=8
+PASS pressure asm build
+PASS stack alignment (pushes=6 sub=568)
+M13 source/backend checks: 26, failures: 2
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) =   1.96 sec
+
+The following tests FAILED:
+	 14 - langc_m13_source_backend (Failed)
+Errors while running CTest
+
+=== scheduler-memory-dep (retry) ===
+STATUS=8
+
+
+    Start 14: langc_m13_source_backend
+2/2 Test #14: langc_m13_source_backend .........   Passed    2.33 sec
+
+50% tests passed, 1 tests failed out of 2
+
+Total Test time (real) =   2.38 sec
+
+The following tests FAILED:
+	 13 - langc_m13_backend (Subprocess aborted)
+Errors while running CTest
+
+=== unsafe-context (retry) ===
+STATUS=8
+PASS pressure asm build
+PASS stack alignment (pushes=6 sub=568)
+M13 source/backend checks: 26, failures: 2
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) =   2.41 sec
+
+The following tests FAILED:
+	 14 - langc_m13_source_backend (Failed)
+Errors while running CTest

@@ -1,5 +1,7 @@
 #include "langc/sema/evaluator.h"
 
+#include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -10,6 +12,13 @@
 
 namespace langc::sema {
 namespace {
+
+bool isInteger(const TypeKind type) noexcept {
+    return type == TypeKind::I8 || type == TypeKind::I16 || type == TypeKind::I32 ||
+           type == TypeKind::I64 || type == TypeKind::Isize || type == TypeKind::U8 ||
+           type == TypeKind::U16 || type == TypeKind::U32 || type == TypeKind::U64 ||
+           type == TypeKind::Usize;
+}
 
 constexpr std::uint64_t kMaxEvalSteps = 1'000'000;
 constexpr std::size_t kMaxCallDepth = 1024;
@@ -43,15 +52,19 @@ struct Outcome {
 }
 
 [[nodiscard]] Value unitValue() {
-    return Value{TypeKind::Unit, 0, false};
+    return Value{TypeKind::Unit, 0, 0, false};
 }
 
-[[nodiscard]] Value integerValue(const std::int32_t value) {
-    return Value{TypeKind::I32, value, false};
+[[nodiscard]] Value integerValue(const TypeKind type, const std::int64_t value) {
+    return Value{type, value, 0, false};
 }
 
 [[nodiscard]] Value boolValue(const bool value) {
-    return Value{TypeKind::Bool, 0, value};
+    return Value{TypeKind::Bool, 0, 0, value};
+}
+
+[[nodiscard]] Value floatValue(const TypeKind type, const double value) {
+    return Value{type, 0, value, false};
 }
 
 class DepthGuard final {
@@ -121,11 +134,20 @@ class Evaluator final {
                                                                     : operand.value.integer != 0;
             return valueOutcome(boolValue(truth));
         }
-        if (expression.cast_target == TypeKind::I32) {
-            const std::int32_t value = operand.value.type == TypeKind::Bool
-                                           ? static_cast<std::int32_t>(operand.value.boolean)
+        if (isInteger(expression.cast_target)) {
+            const std::int64_t value = operand.value.type == TypeKind::Bool
+                                           ? static_cast<std::int64_t>(operand.value.boolean)
                                            : operand.value.integer;
-            return valueOutcome(integerValue(value));
+            return valueOutcome(integerValue(expression.cast_target, value));
+        }
+        if (expression.cast_target == TypeKind::F32 || expression.cast_target == TypeKind::F64) {
+            const double value = operand.value.type == TypeKind::Bool
+                                     ? (operand.value.boolean ? 1.0 : 0.0)
+                                     : operand.value.type == TypeKind::F32 ||
+                                             operand.value.type == TypeKind::F64
+                                         ? operand.value.floating
+                                         : static_cast<double>(operand.value.integer);
+            return valueOutcome(floatValue(expression.cast_target, value));
         }
         return trapOutcome("unsupported cast target");
     }
@@ -199,7 +221,9 @@ class Evaluator final {
         }
         switch (expression.kind) {
         case HirExpr::Kind::Integer:
-            return valueOutcome(integerValue(expression.integer));
+            return valueOutcome(integerValue(expression.type, expression.integer));
+        case HirExpr::Kind::Float:
+            return valueOutcome(floatValue(expression.type, expression.floating));
         case HirExpr::Kind::Bool:
             return valueOutcome(boolValue(expression.bool_value));
         case HirExpr::Kind::Unit:
@@ -256,8 +280,11 @@ class Evaluator final {
                 return current;
             }
             const HirExpr& operation = **iterator;
+            const HirExpr::UnaryOp unary = operation.kind == HirExpr::Kind::Unary
+                                      ? operation.unary_op
+                                      : HirExpr::UnaryOp::Negate;
             if (operation.kind == HirExpr::Kind::Unary) {
-                current = applyUnary(current.value);
+                current = applyUnary(unary, current.value);
             } else {
                 Outcome rhs = evalExpr(*operation.rhs, locals);
                 if (rhs.status != Outcome::Status::Value) {
@@ -269,18 +296,66 @@ class Evaluator final {
         return current;
     }
 
-    [[nodiscard]] Outcome applyUnary(const Value operand) {
-        if (operand.type != TypeKind::I32) {
-            return trapOutcome("unary operand is not i32");
+    [[nodiscard]] Outcome applyUnary(const HirExpr::UnaryOp op, const Value operand) {
+        if (op == HirExpr::UnaryOp::BoolNot) {
+            if (operand.type != TypeKind::Bool) {
+                return trapOutcome("bool operand is not bool");
+            }
+            return valueOutcome(boolValue(!operand.boolean));
         }
-        if (operand.integer == std::numeric_limits<std::int32_t>::min()) {
-            return trapOutcome("integer overflow in unary negation");
+        if (op == HirExpr::UnaryOp::BitNot) {
+            if (!isInteger(operand.type)) {
+                return trapOutcome("bitwise operand is not integer");
+            }
+            return valueOutcome(integerValue(operand.type, ~operand.integer));
         }
-        return valueOutcome(integerValue(-operand.integer));
+        if (op != HirExpr::UnaryOp::Negate) {
+            return trapOutcome("invalid unary operator");
+        }
+        if (isInteger(operand.type)) {
+            if (operand.integer == std::numeric_limits<std::int64_t>::min()) {
+                return trapOutcome("integer overflow in unary negation");
+            }
+            const std::int64_t negated = -operand.integer;
+            const bool wide = operand.type == TypeKind::I64 || operand.type == TypeKind::Isize ||
+                              operand.type == TypeKind::U64 || operand.type == TypeKind::Usize;
+            const std::int64_t low = wide ? std::numeric_limits<std::int64_t>::min()
+                                          : std::numeric_limits<std::int32_t>::min();
+            const std::int64_t high = wide ? std::numeric_limits<std::int64_t>::max()
+                                           : std::numeric_limits<std::int32_t>::max();
+            if (negated < low || negated > high) {
+                return trapOutcome("integer overflow in unary negation");
+            }
+            return valueOutcome(integerValue(operand.type, negated));
+        }
+        if (operand.type == TypeKind::F32 || operand.type == TypeKind::F64) {
+            return valueOutcome(floatValue(operand.type, -operand.floating));
+        }
+        return trapOutcome("unary operand is not numeric");
     }
 
     [[nodiscard]] Outcome applyBinary(const HirExpr& expression, const Value lhsValue,
                                       const Value rhsValue) {
+        if (expression.binary_op == HirExpr::BinaryOp::BitAnd ||
+            expression.binary_op == HirExpr::BinaryOp::BitOr ||
+            expression.binary_op == HirExpr::BinaryOp::BitXor ||
+            expression.binary_op == HirExpr::BinaryOp::Shl ||
+            expression.binary_op == HirExpr::BinaryOp::Shr) {
+            const std::int64_t left = lhsValue.integer;
+            const std::int64_t right = rhsValue.integer;
+            switch (expression.binary_op) {
+            case HirExpr::BinaryOp::BitAnd:
+                return valueOutcome(integerValue(lhsValue.type, left & right));
+            case HirExpr::BinaryOp::BitOr:
+                return valueOutcome(integerValue(lhsValue.type, left | right));
+            case HirExpr::BinaryOp::BitXor:
+                return valueOutcome(integerValue(lhsValue.type, left ^ right));
+            case HirExpr::BinaryOp::Shl:
+                return valueOutcome(integerValue(lhsValue.type, left << right));
+            default:
+                return valueOutcome(integerValue(lhsValue.type, left >> right));
+            }
+        }
         if (expression.binary_op == HirExpr::BinaryOp::Equal ||
             expression.binary_op == HirExpr::BinaryOp::NotEqual) {
             if (lhsValue.type != rhsValue.type) {
@@ -288,22 +363,51 @@ class Evaluator final {
             }
             const bool equal = lhsValue.type == TypeKind::Bool
                                    ? lhsValue.boolean == rhsValue.boolean
-                                   : lhsValue.integer == rhsValue.integer;
+                                   : lhsValue.type == TypeKind::F32 || lhsValue.type == TypeKind::F64
+                                         ? lhsValue.floating == rhsValue.floating
+                                         : lhsValue.integer == rhsValue.integer;
             return valueOutcome(
                 boolValue(expression.binary_op == HirExpr::BinaryOp::Equal ? equal : !equal));
         }
-        if (lhsValue.type != TypeKind::I32 || rhsValue.type != TypeKind::I32) {
-            return trapOutcome("arithmetic/comparison operand is not i32");
+        if (lhsValue.type != rhsValue.type) {
+            return trapOutcome("arithmetic/comparison operand type mismatch");
+        }
+        if (lhsValue.type == TypeKind::F32 || lhsValue.type == TypeKind::F64) {
+            const double left = lhsValue.floating;
+            const double right = rhsValue.floating;
+            switch (expression.binary_op) {
+            case HirExpr::BinaryOp::Add:
+                return valueOutcome(floatValue(lhsValue.type, left + right));
+            case HirExpr::BinaryOp::Subtract:
+                return valueOutcome(floatValue(lhsValue.type, left - right));
+            case HirExpr::BinaryOp::Multiply:
+                return valueOutcome(floatValue(lhsValue.type, left * right));
+            case HirExpr::BinaryOp::Divide:
+                return valueOutcome(floatValue(lhsValue.type, left / right));
+            case HirExpr::BinaryOp::Less:
+                return valueOutcome(boolValue(left < right));
+            case HirExpr::BinaryOp::LessEqual:
+                return valueOutcome(boolValue(left <= right));
+            case HirExpr::BinaryOp::Greater:
+                return valueOutcome(boolValue(left > right));
+            case HirExpr::BinaryOp::GreaterEqual:
+                return valueOutcome(boolValue(left >= right));
+            default:
+                return trapOutcome("invalid floating operator");
+            }
+        }
+        if (!isInteger(lhsValue.type) || !isInteger(rhsValue.type)) {
+            return trapOutcome("arithmetic/comparison operand is not numeric");
         }
         const std::int64_t left = lhsValue.integer;
         const std::int64_t right = rhsValue.integer;
         switch (expression.binary_op) {
         case HirExpr::BinaryOp::Add:
-            return checkedInteger(left + right);
+            return checkedInteger(lhsValue.type, left + right);
         case HirExpr::BinaryOp::Subtract:
-            return checkedInteger(left - right);
+            return checkedInteger(lhsValue.type, left - right);
         case HirExpr::BinaryOp::Multiply:
-            return checkedInteger(left * right);
+            return checkedInteger(lhsValue.type, left * right);
         case HirExpr::BinaryOp::Divide:
             if (right == 0) {
                 return trapOutcome("division by zero");
@@ -311,7 +415,7 @@ class Evaluator final {
             if (left == std::numeric_limits<std::int32_t>::min() && right == -1) {
                 return trapOutcome("integer overflow in division");
             }
-            return valueOutcome(integerValue(static_cast<std::int32_t>(left / right)));
+            return valueOutcome(integerValue(lhsValue.type, static_cast<std::int64_t>(left / right)));
         case HirExpr::BinaryOp::Remainder:
             if (right == 0) {
                 return trapOutcome("division by zero");
@@ -319,7 +423,7 @@ class Evaluator final {
             if (left == std::numeric_limits<std::int32_t>::min() && right == -1) {
                 return trapOutcome("integer overflow in remainder");
             }
-            return valueOutcome(integerValue(static_cast<std::int32_t>(left % right)));
+            return valueOutcome(integerValue(lhsValue.type, static_cast<std::int64_t>(left % right)));
         case HirExpr::BinaryOp::Less:
             return valueOutcome(boolValue(left < right));
         case HirExpr::BinaryOp::LessEqual:
@@ -329,7 +433,14 @@ class Evaluator final {
         case HirExpr::BinaryOp::GreaterEqual:
             return valueOutcome(boolValue(left >= right));
         case HirExpr::BinaryOp::Equal:
+            return valueOutcome(boolValue(left == right));
         case HirExpr::BinaryOp::NotEqual:
+            return valueOutcome(boolValue(left != right));
+        case HirExpr::BinaryOp::BitAnd:
+        case HirExpr::BinaryOp::BitOr:
+        case HirExpr::BinaryOp::BitXor:
+        case HirExpr::BinaryOp::Shl:
+        case HirExpr::BinaryOp::Shr:
             break;
         }
         return trapOutcome("invalid binary operator");
@@ -391,12 +502,20 @@ class Evaluator final {
         return evalBlock(*branch, locals);
     }
 
-    [[nodiscard]] Outcome checkedInteger(const std::int64_t value) {
-        if (value < std::numeric_limits<std::int32_t>::min() ||
-            value > std::numeric_limits<std::int32_t>::max()) {
+    [[nodiscard]] Outcome checkedInteger(const TypeKind type, const std::int64_t value) {
+        if (type == TypeKind::F32 || type == TypeKind::F64) {
+            return valueOutcome(integerValue(type, value));
+        }
+        const std::int64_t low = type == TypeKind::I64 || type == TypeKind::Isize
+                                     ? std::numeric_limits<std::int64_t>::min()
+                                     : std::numeric_limits<std::int32_t>::min();
+        const std::int64_t high = type == TypeKind::I64 || type == TypeKind::Isize
+                                      ? std::numeric_limits<std::int64_t>::max()
+                                      : std::numeric_limits<std::int32_t>::max();
+        if (value < low || value > high) {
             return trapOutcome("integer overflow");
         }
-        return valueOutcome(integerValue(static_cast<std::int32_t>(value)));
+        return valueOutcome(integerValue(type, value));
     }
 
     const HirProgram& program_;
