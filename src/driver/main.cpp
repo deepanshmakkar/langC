@@ -923,8 +923,8 @@ int parse_options(const int argc, char* argv[], Options& options) {
         constexpr std::string_view module_root_prefix = "--module-root=";
         if (argument.substr(0, module_root_prefix.size()) == module_root_prefix) {
             if (options.command != "check" && options.command != "build" &&
-                options.command != "run") {
-                std::cerr << "langc: `--module-root` is only valid for check/build/run\n";
+                options.command != "run" && options.command != "test") {
+                std::cerr << "langc: `--module-root` is only valid for check/build/run/test\n";
                 return 2;
             }
             options.module_root = std::string(argument.substr(module_root_prefix.size()));
@@ -935,8 +935,9 @@ int parse_options(const int argc, char* argv[], Options& options) {
             continue;
         }
         if (argument == "--no-sched") {
-            if (options.command != "build" && options.command != "run") {
-                std::cerr << "langc: `--no-sched` is only valid for build/run\n";
+            if (options.command != "build" && options.command != "run" &&
+                options.command != "test") {
+                std::cerr << "langc: `--no-sched` is only valid for build/run/test\n";
                 return 2;
             }
             options.no_sched = true;
@@ -982,9 +983,8 @@ int parse_options(const int argc, char* argv[], Options& options) {
         }
         constexpr std::string_view opt_prefix = "--opt=";
         if (argument.substr(0, opt_prefix.size()) == opt_prefix) {
-            if (options.command == "check" || options.command == "fmt" ||
-                options.command == "test") {
-                std::cerr << "langc: `--opt` is only valid for build/run\n";
+            if (options.command == "check" || options.command == "fmt") {
+                std::cerr << "langc: `--opt` is only valid for build/run/test\n";
                 return 2;
             }
             const std::string_view level = argument.substr(opt_prefix.size());
@@ -1098,6 +1098,23 @@ int main(const int argc, char* argv[]) {
         return 2;
     }
     const std::string_view command{argv[1]};
+    if (command == "version" || command == "--version") {
+        bool verbose = false;
+        for (int index = 2; index < argc; ++index) {
+            const std::string_view argument{argv[index]};
+            if (argument == "--verbose") {
+                verbose = true;
+            } else {
+                std::cerr << "langc: unknown option `" << argument << "` for version\n";
+                return 2;
+            }
+        }
+        print_version();
+        if (verbose) {
+            std::cout << "verbose: true\n";
+        }
+        return 0;
+    }
     if (command != "check" && command != "build" && command != "run" &&
         command != "test" && command != "fmt") {
         print_help();

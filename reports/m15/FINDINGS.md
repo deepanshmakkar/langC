@@ -22,8 +22,14 @@ Authority: owner `m13545`; base `2e98b01d30c4f388d4d30d59169c249b199af10e`. Mile
 | M15-R05 | FIXED | `#[test]` was not validated for extern/non-unit/params. | Parser/sema did not check attributes against signature. | Reject in parser/sema with E0101. | `tests/m15/tooling_test.sh` invalid-attribute check; `reports/m15/tooling-round2.log`. |
 | M15-R06 | FIXED | Formatter had no 100-column wrapping. | Renderer tracked indentation but not column width. | Track current column and wrap at 100; golden long-line test. | `tests/m15/tooling_test.sh`, `reports/m15/tooling-round2.log`. |
 | M15-R07 | FIXED | Trailing comments after terminators rendered as leading. | Comment trivia was reordered before token-driven line breaks. | Attach trailing comments to preceding token and emit on same line; golden check. | `tests/m15/tooling_test.sh`, `reports/m15/tooling-round2.log`. |
+| M15-F01 | FIXED | `--module-root` rejected `test`. | Command guard omitted test. | Add test to allowed set. | `tests/m15/tooling_test.sh`; full CTest 33/33. |
+| M15-F02 | FIXED | `--opt` rejected `test`. | Command guard excluded test. | Allow test. | `tests/m15/tooling_test.sh`; full CTest 33/33. |
+| M15-F03 | FIXED | `--no-sched` rejected `test`. | Command guard excluded test. | Allow test; backend enforcement remains. | `tests/m15/tooling_test.sh`; full CTest 33/33. |
+| M15-F04 | FIXED | `version --verbose` unhandled. | No version option path. | Handle --verbose in version command. | `langc version --verbose`; version contract test. |
 
-Reviewer round2: `reports/m15/reviewer-round2.txt` (`del_mx3cj7ys_l0lc`, NEEDS_CHANGES, 0 critical/5 major/2 minor) fixed by M15-R08..R12 above. Reviewer round3 pending (fresh Beam dispatch). Live GDB/perf remain ENVIRONMENT_BLOCKED under D16 and are not claimed.
+Reviewer round2: `reports/m15/reviewer-round2.txt` (`del_mx3cj7ys_l0lc`, NEEDS_CHANGES, 0 critical/5 major/2 minor) fixed by M15-R08..R12.
+Reviewer round3: `reports/m15/reviewer-round3.txt` (`del_mx3hrily_p3kl`, NEEDS_CHANGES, 0 critical/2 major/2 minor) fixed by M15-F01..F04 above.
+M15 accepted by owner on 2026-11-30. Live GDB/perf remain ENVIRONMENT_BLOCKED under D16 and are not claimed.
 
 ## Evidence index
 
