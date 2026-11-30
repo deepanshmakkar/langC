@@ -137,6 +137,7 @@ struct Function {
     bool is_c_abi = false;
     bool is_unsafe = false;
     bool is_declaration = false;
+    bool is_test = false;
     std::string link_name;
 };
 

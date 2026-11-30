@@ -112,6 +112,9 @@ add_library(langc_frontend STATIC
     src/frontend/diagnostic.cpp
     src/frontend/lexer.cpp
     src/frontend/parser.cpp
+    src/frontend/formatter.cpp
+    src/frontend/test_main.cpp
+    src/frontend/test_discovery.cpp
     src/frontend/bundled_modules.cpp
     src/frontend/frontend.cpp
     src/frontend/package.cpp
@@ -168,6 +171,14 @@ add_library(langc_backend STATIC
 target_link_libraries(langc_backend PUBLIC langc::ssa)
 add_library(langc::backend ALIAS langc_backend)
 
+add_executable(langc_test_dispatcher
+    src/frontend/test_main.cpp
+)
+target_link_libraries(langc_test_dispatcher PRIVATE langc::frontend)
+target_compile_definitions(langc_test_dispatcher PRIVATE
+    LANGC_TEST_DISPATCHER="$<TARGET_FILE:langc_test_dispatcher>"
+)
+
 add_executable(langc
     src/driver/main.cpp
 )
@@ -182,6 +193,7 @@ target_compile_definitions(langc PRIVATE
     LANGC_CXX="${LANGC_CXX}"
     LANGC_RUNTIME_LIB="$<TARGET_FILE:langc_runtime>"
     LANGC_RUNTIME_SANITIZERS="${LANGC_RUNTIME_SANITIZERS}"
+    LANGC_TEST_DISPATCHER="$<TARGET_FILE:langc_test_dispatcher>"
 )
 add_dependencies(langc langc_runtime)
 
@@ -206,7 +218,13 @@ if(BUILD_TESTING)
     target_link_libraries(langc_runtime_abi_tests PRIVATE langc::runtime langc_options)
     add_test(NAME langc_runtime_abi_tests COMMAND langc_runtime_abi_tests)
 
-    add_executable(langc_frontend_tests
+    add_test(NAME langc_m15_tooling
+         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/m15/tooling_test.sh)
+set_tests_properties(langc_m15_tooling PROPERTIES
+                     ENVIRONMENT "LANGC=$<TARGET_FILE:langc>"
+                     TIMEOUT 120)
+
+add_executable(langc_frontend_tests
         tests/unit/frontend_test.cpp
     )
     target_link_libraries(langc_frontend_tests PRIVATE langc::frontend)

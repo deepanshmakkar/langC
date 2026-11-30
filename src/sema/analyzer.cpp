@@ -419,6 +419,7 @@ class Analyzer final {
         bool is_c_abi = false;
         bool is_unsafe = false;
         bool is_declaration = false;
+        bool is_test = false;
         std::string link_name;
     };
 
@@ -794,6 +795,21 @@ class Analyzer final {
         hir.is_c_abi = function.is_c_abi;
         hir.is_unsafe = function.is_unsafe;
         hir.is_declaration = function.is_declaration;
+        hir.is_test = function.is_test;
+        if (hir.is_test) {
+            if (hir.is_extern || hir.is_c_abi) {
+                add("E0101", function.span, "`#[test]` is not allowed on extern functions");
+            }
+            if (!function.parameters.empty()) {
+                add("E0101", function.span, "`#[test]` functions must take no arguments");
+            }
+            if (hir.result != TypeKind::Unit) {
+                add("E0101", function.span, "`#[test]` functions must return `unit`");
+            }
+            if (function.is_unsafe) {
+                add("E0101", function.span, "`#[test]` is not allowed on unsafe functions");
+            }
+        }
         hir.link_name = function.link_name;
         local_count_ = 0;
         scopes_.clear();

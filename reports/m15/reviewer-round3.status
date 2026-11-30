@@ -1,0 +1,21 @@
+ M CMakeLists.txt
+ M PROJECT_LEDGER.md
+ M SCOPE.md
+ M include/langc/backend/machine_ir.h
+ M include/langc/backend/x86_64.h
+ M include/langc/frontend/ast.h
+ M include/langc/frontend/parser.h
+ M include/langc/sema/hir.h
+ M research/DECISION_LOG.md
+ M src/backend/x86_64.cpp
+ M src/driver/main.cpp
+ M src/frontend/parser.cpp
+ M src/sema/analyzer.cpp
+?? .opencode/
+?? include/langc/frontend/formatter.h
+?? include/langc/frontend/test_discovery.h
+?? reports/m15/
+?? src/frontend/formatter.cpp
+?? src/frontend/test_discovery.cpp
+?? src/frontend/test_main.cpp
+?? tests/m15/

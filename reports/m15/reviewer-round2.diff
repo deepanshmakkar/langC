@@ -1,0 +1,853 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1418d13..002f63a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -112,6 +112,9 @@ add_library(langc_frontend STATIC
+     src/frontend/diagnostic.cpp
+     src/frontend/lexer.cpp
+     src/frontend/parser.cpp
++    src/frontend/formatter.cpp
++    src/frontend/test_main.cpp
++    src/frontend/test_discovery.cpp
+     src/frontend/bundled_modules.cpp
+     src/frontend/frontend.cpp
+     src/frontend/package.cpp
+@@ -168,6 +171,14 @@ add_library(langc_backend STATIC
+ target_link_libraries(langc_backend PUBLIC langc::ssa)
+ add_library(langc::backend ALIAS langc_backend)
+ 
++add_executable(langc_test_dispatcher
++    src/frontend/test_main.cpp
++)
++target_link_libraries(langc_test_dispatcher PRIVATE langc::frontend)
++target_compile_definitions(langc_test_dispatcher PRIVATE
++    LANGC_TEST_DISPATCHER="$<TARGET_FILE:langc_test_dispatcher>"
++)
++
+ add_executable(langc
+     src/driver/main.cpp
+ )
+@@ -182,6 +193,7 @@ target_compile_definitions(langc PRIVATE
+     LANGC_CXX="${LANGC_CXX}"
+     LANGC_RUNTIME_LIB="$<TARGET_FILE:langc_runtime>"
+     LANGC_RUNTIME_SANITIZERS="${LANGC_RUNTIME_SANITIZERS}"
++    LANGC_TEST_DISPATCHER="$<TARGET_FILE:langc_test_dispatcher>"
+ )
+ add_dependencies(langc langc_runtime)
+ 
+@@ -206,7 +218,13 @@ if(BUILD_TESTING)
+     target_link_libraries(langc_runtime_abi_tests PRIVATE langc::runtime langc_options)
+     add_test(NAME langc_runtime_abi_tests COMMAND langc_runtime_abi_tests)
+ 
+-    add_executable(langc_frontend_tests
++    add_test(NAME langc_m15_tooling
++         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/m15/tooling_test.sh)
++set_tests_properties(langc_m15_tooling PROPERTIES
++                     ENVIRONMENT "LANGC=$<TARGET_FILE:langc>"
++                     TIMEOUT 120)
++
++add_executable(langc_frontend_tests
+         tests/unit/frontend_test.cpp
+     )
+     target_link_libraries(langc_frontend_tests PRIVATE langc::frontend)
+diff --git a/PROJECT_LEDGER.md b/PROJECT_LEDGER.md
+index d08b2d9..ef7cdd2 100755
+--- a/PROJECT_LEDGER.md
++++ b/PROJECT_LEDGER.md
+@@ -9,7 +9,7 @@
+ - Stage: M1–M14 accepted; **M12 independently PASSed and committed as `4a493e85bb2bbb51144bdbf9b2975abdf4a6c11c`; clean post-commit verification passed**. M11 implementation is `98bb11cab8d7856ae92e848f35608c6f2ab56f61`; acceptance records are `84dbee0c96232e649c6553a45c551357d9fe568d`. M12 acceptance records are `reports/m12/FINAL_REPORT.md`. M13 acceptance records are `reports/m13/FINAL_REPORT.md`. M14 implementation commit is `392368eab82ada52faee59631b5526b63c84d324`; clean post-commit verification passed.
+ - Host: Debian GNU/Linux 13 (trixie) under WSL 2, 14 CPUs, 7.5 GiB RAM; `/tmp` read-only, so builds use `.tmp/`.
+ - Toolchain: CMake 3.31.6, Ninja 1.12.1, GCC 14.2.0, Clang/LLVM 19.1.7, clang-format 19.1.7, clang-tidy 19.1.7, Git 2.47.3, Python 3.13.5, binutils 2.44, bubblewrap 0.12.0.
+-- Next: no later milestone is authorized. M14 independent Beam PASS is recorded with zero findings; M13 source subset remains frozen.
++- Next: M15 implementation authorized by owner `m13545`, bounded by owner `m14065` (D16); no later milestone is authorized. M1–M14 remain accepted; M13 source subset and all earlier accepted scope remain frozen.
+ - Last accepted implementation commit: `392368eab82ada52faee59631b5526b63c84d324` (M14); prior `9c6ca12c11122261f3cd34b8d866dc5d7bef4618` (M13); prior `4a493e85bb2bbb51144bdbf9b2975abdf4a6c11c` (M12); prior `98bb11cab8d7856ae92e848f35608c6f2ab56f61` (M11) and `b542756adbdac5b17e70e6ef660e31f7873dc2fd` (M10b review verdicts 8–18 and ledger), implementation `1456f68`; prior accepted milestones are recorded below.
+ 
+ ## Decisions
+@@ -26,6 +26,8 @@
+ | D09 | Implementer: `deepseek/deepseek-flash` / `high`; reviewer: same model / `max` in fresh `reviewer` delegates. | APPROVED; owner-verified routing and model settings. |
+ | D10 | One delegate at a time; delegate depth 1. | APPROVED |
+ | D12 | M12 source-level expansion explicitly deferred; frozen §3 source subset retained; backend/runtime work preserved. | APPROVED 2026-11-29; owner `m07085`, reaffirmed `m07911`; see `SCOPE.md` §12 |
++| D16 | M15 bounded scope: original GDB/perf gates ENVIRONMENT_BLOCKED; authorized static debug-info checks and profiling documentation; only named M15 CLI tooling, no full spec 06 §2–§3. | APPROVED 2026-11-30; owner `m14065`; `SCOPE.md` §12; `reports/m15/OWNER_BLOCKER.md` |
++| D15 | M15 explicitly authorized by owner `m13545`; existing §9.2 definition and normative gate; M1–M14 and M13 source subset frozen; M16 not authorized. | APPROVED 2026-11-30; `SCOPE.md` §12; `research/DECISION_LOG.md` D15 |
+ | D14 | M14 explicitly authorized; M13 source subset frozen; D11 Beam reviewer route extended to M14 only at strongest supported reasoning; M13 discrepancy recorded without reopening. | APPROVED 2026-11-30; owner `m12851`; `SCOPE.md` §12; `research/DECISION_LOG.md` D14; `reports/m14/OWNER_BLOCKER.md` |
+ | D13 | M13 takes up the M12-deferred source-level capabilities in a bounded M13 subset; D11 reviewer route extended to M13 only. | APPROVED 2026-11-29; owner `m08061`; exact subset in `SCOPE.md` §3/§12; `opencode-go/beam-free`, strongest supported reasoning, fresh/read-only; DeepSeek HTTP 402 must not block; no M14+ authorization |
+ | D11 | Alternative reviewer route: Reflection Beam 1.0 501B A23B, `opencode-go/beam-free`, accepted `xhigh` reasoning for M11/M12, strongest supported configuration for M13/M14, fresh read-only independent context; acceptance criteria unchanged. | APPROVED 2026-11-28 for M11 (`m04022`); EXTENDED to M12 only 2026-11-29 (`m07945`), M12 PASS with 0 findings; EXTENDED to M13 only 2026-11-29 (`m08061`), M13 PASS rounds 2 and 3 with 0 findings; EXTENDED to M14 only 2026-11-30 (`m12851`), M14 PASS with 0 findings and implementation commit `392368e`; no authorization for later milestones. |
+diff --git a/SCOPE.md b/SCOPE.md
+index 4d8b5a7..7044907 100644
+--- a/SCOPE.md
++++ b/SCOPE.md
+@@ -517,7 +517,15 @@ M14 may inspect, analyse dependencies and plan immediately. Implementation may p
+ 
+ The M14 independent reviewer route is D11's alternative route extended to M14 only: OpenCode Go provider, `opencode-go/beam-free` (Reflection Beam), strongest available supported reasoning, fresh context, read-only repository access, independent of the implementer. The actual reasoning configuration used must be recorded at dispatch. Acceptance and independence standards are unchanged. This extension does not alter the M13 reviewer assignment or authorize any later milestone.
+ 
+-### 2026-11-15 — M7 typed-model engine boundary
++### M15 owner decision — M15 authorized (2026-11-30)
++
++Owner message `m13545` explicitly authorizes M15, subject to the existing M15 definition in §9.2 and its normative gate. M1–M14 remain accepted and are not reopened; the M13 source subset and all earlier accepted scope decisions remain frozen. M15 uses `spec/compiler_toolchain_spec_v2_1/08_EXECUTION_PLAN_AND_QUALITY_GATES.md:106-110` and the relevant CLI, IR, backend and final-audit clauses. No M16 capability is authorized by this decision.
++
++
++### M15 owner decision — bounded scope and environment substitutes (2026-11-30)
++
++Owner message `m14065` amends M15 acceptance within this milestone only. The original normative gate still requires live GDB source stepping/stack traces and usable `perf` output; because this environment has no GDB/perf, `perf_event_paranoid=2` and no sudo, those original requirements are recorded as ENVIRONMENT_BLOCKED, not passed. Authorized substitutes are static verification of emitted line tables and DWARF CFI, source/function/code correspondence and structural consistency, plus documented profiling commands/prerequisites/reproducible instructions. No normative spec file is changed to equate substitutes with the original gate. M15 includes only the tooling/CLI explicitly named in §9.2; full spec 06 §2–§3 is not authorized by reference. `reports/m15/OWNER_BLOCKER.md` records the resolution.
++
+ 
+ The owner explicitly approved option 1: M7 is delivered at the typed-model engine
+ boundary, consistent with the accepted M5 and M6 synthetic-MIR evidence model. This is
+diff --git a/include/langc/backend/machine_ir.h b/include/langc/backend/machine_ir.h
+index 492805d..0e5290f 100644
+--- a/include/langc/backend/machine_ir.h
++++ b/include/langc/backend/machine_ir.h
+@@ -250,6 +250,8 @@ struct FatBundle {
+ 
+ struct Function {
+     std::string name;
++    std::string file;
++    std::uint32_t source_line = 0;
+     std::string result_type = "unit";
+     std::string calling_convention = "private";
+     std::string target = "x86_64-unknown-linux-gnu";
+diff --git a/include/langc/backend/x86_64.h b/include/langc/backend/x86_64.h
+index 386c954..7183e6b 100644
+--- a/include/langc/backend/x86_64.h
++++ b/include/langc/backend/x86_64.h
+@@ -11,6 +11,8 @@ class Unsupported : public std::runtime_error {
+ };
+ 
+ [[nodiscard]] machine::Program select(const typed_ssa::Program& program);
+-[[nodiscard]] std::string emitAssembly(const machine::Program& program, bool hosted_entry);
++[[nodiscard]] std::string emitAssembly(const machine::Program& program, bool hosted_entry,
++                                       bool debug_info = false);
++[[nodiscard]] std::string mangleFunction(const std::string& name);
+ 
+ } // namespace langc::backend
+diff --git a/include/langc/frontend/ast.h b/include/langc/frontend/ast.h
+index 440efbb..da566d6 100644
+--- a/include/langc/frontend/ast.h
++++ b/include/langc/frontend/ast.h
+@@ -137,6 +137,7 @@ struct Function {
+     bool is_c_abi = false;
+     bool is_unsafe = false;
+     bool is_declaration = false;
++    bool is_test = false;
+     std::string link_name;
+ };
+ 
+diff --git a/include/langc/frontend/parser.h b/include/langc/frontend/parser.h
+index bc8fb14..87ecd70 100644
+--- a/include/langc/frontend/parser.h
++++ b/include/langc/frontend/parser.h
+@@ -43,9 +43,10 @@ class Parser final {
+     std::vector<std::string> parsePath();
+     bool parseModuleHeader();
+     bool parseUse();
++    [[nodiscard]] std::vector<std::string> parseAttributes();
+     std::unique_ptr<Function> parseFunction(bool is_public, bool is_extern = false,
+                                             bool is_c_abi = false, bool is_unsafe = false,
+-                                            bool is_declaration = false);
++                                            bool is_declaration = false, bool is_test = false);
+     [[nodiscard]] std::vector<std::unique_ptr<Function>> parseExtern();
+     std::unique_ptr<Const> parseConst(bool is_public);
+     std::unique_ptr<Parameter> parseParameter();
+diff --git a/include/langc/sema/hir.h b/include/langc/sema/hir.h
+index 584863c..f7eb7c8 100644
+--- a/include/langc/sema/hir.h
++++ b/include/langc/sema/hir.h
+@@ -130,6 +130,7 @@ struct HirFunction {
+     bool is_c_abi = false;
+     bool is_unsafe = false;
+     bool is_declaration = false;
++    bool is_test = false;
+     std::string link_name;
+ };
+ 
+diff --git a/research/DECISION_LOG.md b/research/DECISION_LOG.md
+index 6720f89..251dd8c 100644
+--- a/research/DECISION_LOG.md
++++ b/research/DECISION_LOG.md
+@@ -149,3 +149,18 @@ before the typed projection (`src/driver/main.cpp`).
+ - Rationale: M14 requires an independent graph-coloring allocator and backend-hardening gate while preserving the accepted linear-scan path and frozen source scope. A milestone-specific D11 extension avoids reusing an unauthorized reviewer route.
+ - Records required by owner: `SCOPE.md` §12, this D14 entry, `PROJECT_LEDGER.md`, `reports/m14/OWNER_BLOCKER.md`. Historical D11/D12/D13 entries are preserved.
+ - Evidence: owner message `m12851`; `reports/m14/OWNER_BLOCKER.md`; `spec/compiler_toolchain_spec_v2_1/08_EXECUTION_PLAN_AND_QUALITY_GATES.md:100-104`.
++
++## D15 — M15 authorization (2026-11-30)
++
++- Decision: owner `m13545` explicitly authorizes M15 implementation. M15 uses the existing §9.2 definition and normative gate at `spec/compiler_toolchain_spec_v2_1/08_EXECUTION_PLAN_AND_QUALITY_GATES.md:106-110`, with `06_TOOLCHAIN_CLI_AND_DIAGNOSTICS.md`, `03_IR_AND_OPTIMIZATION_SPEC.md:270`, `04_X86_64_BACKEND_SPEC.md:284-287` and §8 lines 190-212 as relevant contracts.
++- Boundary: M1–M14 are accepted and remain frozen; no earlier source/semantic scope is reopened. M16 and arbitrary scope expansion are not authorized.
++- Records: `SCOPE.md` §12, this D15 entry and `PROJECT_LEDGER.md` D15/current state.
++- Evidence: owner message `m13545`.
++
++## D16 — M15 bounded scope and environment substitutes (2026-11-30)
++
++- Decision: owner `m14065` amends M15 only. Original GDB stepping/stack-trace and usable runtime `perf` output remain normative but are ENVIRONMENT_BLOCKED (no GDB/perf, `perf_event_paranoid=2`, no sudo). They are NOT claimed passed.
++- Authorized substitutes: static line-table/CFI verification, source/function/code correspondence and consistency checks; documented profiling commands, prerequisites and reproducible instructions for suitable environments.
++- CLI boundary: only tooling/CLI explicitly named in authoritative M15 definition. Full spec 06 §2–§3 is not authorized by reference; conflicts must be documented and escalated separately.
++- Records: `SCOPE.md` §12, `PROJECT_LEDGER.md`, `reports/m15/OWNER_BLOCKER.md`, milestone acceptance records. Normative spec unchanged.
++- Evidence: owner message `m14065`.
+diff --git a/src/backend/x86_64.cpp b/src/backend/x86_64.cpp
+index 0c0fd2a..9524701 100644
+--- a/src/backend/x86_64.cpp
++++ b/src/backend/x86_64.cpp
+@@ -1460,7 +1460,7 @@ Width resultWidth(const Function& function) {
+ 
+ class Emitter {
+   public:
+-    std::string run(const Program& program, bool hosted) {
++    std::string run(const Program& program, bool hosted, const bool debug_info) {
+         const Program lowered = lowerPseudos(program);
+         try {
+             machine::verify(lowered);
+@@ -1469,7 +1469,7 @@ class Emitter {
+                  machine::text(lowered));
+         }
+         for (const auto& function : lowered.functions)
+-            emit(function);
++            emit(function, debug_info);
+         if (hosted) {
+             const auto entry = mangle("main");
+             out_ << ".text\n.globl main\n.type main,@function\nmain:\n  sub rsp, 8\n  call "
+@@ -1572,7 +1572,16 @@ class Emitter {
+         for (const auto& value : function.vregs)
+             destWidths_[value.id] = value.width;
+     }
+-    void emit(const Function& function) {
++    void emit(const Function& function, const bool debug_info) {
++        static const std::unordered_map<std::string, std::uint32_t> reserved_files = {
++            {"main", 1}, {"bundled:core", 2}, {"bundled:math", 3},
++            {"bundled:alloc", 4}, {"bundled:fmt", 5}};
++        const auto reserved = reserved_files.find(function.file);
++        const std::uint32_t file_number =
++            reserved != reserved_files.end() ? reserved->second : 1;
++        if (debug_info && !function.file.empty()) {
++            out_ << ".file " << file_number << " \"" << function.file << "\"\n";
++        }
+         selectFunction(function);
+         std::int64_t frame_size = function.layout
+                                       ? function.layout->frame_size
+@@ -1594,9 +1603,14 @@ class Emitter {
+                 }
+             }
+         }
+-        out_ << ".intel_syntax noprefix\n.text\n.globl " << mangle(function.name) << "\n.type "
++        out_ << ".intel_syntax noprefix\n.text\n";
++        out_ << ".globl " << mangle(function.name) << "\n.type "
+              << mangle(function.name) << ", @function\n"
+-             << mangle(function.name) << ":\n  push rbp\n";
++             << mangle(function.name) << ":\n";
++        if (debug_info && function.source_line != 0 && !function.file.empty()) {
++            out_ << "  .loc " << file_number << " " << function.source_line << " 1\n";
++        }
++        out_ << "  push rbp\n";
+         out_ << "  .cfi_startproc\n  .cfi_def_cfa_offset 16\n"
+              << "  .cfi_offset 6, -16\n";
+         if (function.layout) {
+@@ -2052,8 +2066,13 @@ machine::Program select(const typed_ssa::Program& program) {
+     return Selector(program).run();
+ }
+ 
+-std::string emitAssembly(const machine::Program& program, const bool hosted_entry) {
+-    return Emitter().run(program, hosted_entry);
++std::string emitAssembly(const machine::Program& program, const bool hosted_entry,
++                         const bool debug_info) {
++    return Emitter().run(program, hosted_entry, debug_info);
++}
++
++std::string mangleFunction(const std::string& name) {
++    return mangle(name);
+ }
+ 
+ } // namespace langc::backend
+diff --git a/src/driver/main.cpp b/src/driver/main.cpp
+index 7bb50f0..e606f51 100644
+--- a/src/driver/main.cpp
++++ b/src/driver/main.cpp
+@@ -5,8 +5,10 @@
+ #include "langc/backend/schedule.h"
+ #include "langc/backend/x86_64.h"
+ #include "langc/frontend/diagnostic.h"
++#include "langc/frontend/formatter.h"
+ #include "langc/frontend/frontend.h"
+ #include "langc/frontend/package.h"
++#include "langc/frontend/test_discovery.h"
+ #include "langc/llvm/llvm_ir.h"
+ #include "langc/mir/mir.h"
+ #include "langc/sema/analyzer.h"
+@@ -58,8 +60,8 @@
+ #ifndef LANGC_RUNTIME_LIB
+ #define LANGC_RUNTIME_LIB ""
+ #endif
+-#ifndef LANGC_RUNTIME_SANITIZERS
+-#define LANGC_RUNTIME_SANITIZERS ""
++#ifndef LANGC_TEST_DISPATCHER
++#define LANGC_TEST_DISPATCHER "langc-test-dispatcher"
+ #endif
+ 
+ namespace {
+@@ -86,9 +88,15 @@ struct Options {
+     bool has_output = false;
+     bool json = false;
+     long timeout_seconds = 0;
++    bool timeout_supplied = false;
+     std::string module_root;
+     langc::ssa::opt::Level opt_level = langc::ssa::opt::Level::O0;
+     bool dump_passes = false;
++    bool time_passes = false;
++    bool dump_sched_dag = false;
++    bool debug_info = false;
++    bool format_check = false;
++    std::vector<std::string> paths;
+     bool no_sched = false;
+ };
+ 
+@@ -107,9 +115,14 @@ void print_help() {
+         << "  build <file> [-o PATH] [--emit=exe|llvm-ir|asm|machine-ir] [--backend=llvm|native]\n"
+         << "  run <file> [--backend=llvm|native] [--timeout=SECONDS] "
+            "[--diagnostic-format=human|json]\n"
++        << "  test <file> [--backend=llvm|native] [--timeout=SECONDS]\n"
++        << "  fmt [--check] <file>...\n"
+         << "  --opt=O0|O1|O2  optimization level for check/build/run (default O0)\n"
+         << "  --no-sched  disable M13 instruction scheduling for native builds\n"
+         << "  --dump-passes  print verified IR after every optimization stage\n"
++        << "  --time-passes  print per-pass timing to stderr\n"
++        << "  --dump-sched-dag  print native scheduling DAGs\n"
++        << "  -g  emit DWARF line tables and CFI\n"
+         << "  --module-root=<dir>  resolve non-bundled module imports under <dir>\n"
+         << "  version, --version\n"
+         << "  --help, -h\n";
+@@ -222,7 +235,14 @@ Compilation compile_file(const std::string& path, const std::string& module_root
+         optimize_options.level = options.opt_level;
+         optimize_options.dump_passes = options.dump_passes;
+         optimize_options.dump = &std::cerr;
+-        langc::ssa::opt::optimize(*compilation.ssa, optimize_options);
++        const langc::ssa::opt::Report optimization_report =
++            langc::ssa::opt::optimize(*compilation.ssa, optimize_options);
++        if (options.time_passes) {
++            for (const langc::ssa::opt::PassStats& pass : optimization_report.passes) {
++                std::cerr << "pass " << pass.name << " " << pass.milliseconds << " ms\n";
++            }
++            std::cerr << "total " << optimization_report.milliseconds << " ms\n";
++        }
+         const langc::typed_ssa::Program typed = langc::typed_ssa::fromSsa(*compilation.ssa);
+         langc::typed_ssa::verify(typed);
+     } catch (const std::exception& exception) {
+@@ -368,10 +388,27 @@ std::string main_wrapper(const sema::TypeKind result) {
+            "}\n";
+ }
+ 
+-langc::machine::Program native_program(const Compilation& compilation, bool no_sched) {
++langc::machine::Program native_program(const Compilation& compilation, const Options& options) {
++    const bool no_sched = options.no_sched;
+     const auto typed = langc::typed_ssa::fromSsa(*compilation.ssa);
+     langc::typed_ssa::verify(typed);
+     auto program = langc::backend::select(typed);
++    if (compilation.frontend.program != nullptr && compilation.frontend.source != nullptr) {
++        for (auto& function : program.functions) {
++            const auto found = std::find_if(
++                compilation.frontend.program->functions.begin(),
++                compilation.frontend.program->functions.end(),
++                [&](const langc::frontend::Function& source) {
++                    return source.name == function.name;
++                });
++            if (found != compilation.frontend.program->functions.end()) {
++                function.file = found->file.empty() ? options.path : found->file;
++                const langc::frontend::SourcePosition position = compilation.frontend.source->position(
++                    found->span.byte_start);
++                function.source_line = position.line;
++            }
++        }
++    }
+     langc::backend::schedule(program, {!no_sched});
+     const char* dump = std::getenv("LANGC_DUMP_BACKEND");
+     const std::string_view dump_selector(dump == nullptr ? "" : dump);
+@@ -397,9 +434,10 @@ langc::machine::Program native_program(const Compilation& compilation, bool no_s
+         langc::backend::verifyAllocation(function, liveness, kind);
+     }
+     langc::machine::verify(program);
+-    if (dump != nullptr && (dump_selector == "all" || dump_selector == "dag")) {
++    if (options.dump_sched_dag || (dump != nullptr && (dump_selector == "all" || dump_selector == "dag"))) {
+         for (const auto& function : program.functions) {
+-            std::cerr << langc::backend::scheduleDagText(function);
++            std::cerr << "dag " << function.name << '\n'
++                      << langc::backend::scheduleDagText(function);
+         }
+     }
+     return program;
+@@ -407,7 +445,8 @@ langc::machine::Program native_program(const Compilation& compilation, bool no_s
+ 
+ // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Call order is backend, then output.
+ int build_executable(const Compilation& compilation, const std::string& backend,
+-                     const std::string& output, const fs::path& directory, bool no_sched) {
++                     const std::string& output, const fs::path& directory,
++                     const Options& options) {
+     const fs::path object_path = directory / "program.o";
+     const fs::path wrapper_path = directory / "wrapper.cpp";
+     const fs::path wrapper_object = directory / "wrapper.o";
+@@ -419,10 +458,10 @@ int build_executable(const Compilation& compilation, const std::string& backend,
+     int status = 0;
+     if (backend == "native") {
+         try {
+-            const auto program = native_program(compilation, no_sched);
++            const auto program = native_program(compilation, options);
+             langc::machine::verify(program);
+             const fs::path assembly_path = directory / "program.s";
+-            if (!write_file(assembly_path, langc::backend::emitAssembly(program, true))) {
++            if (!write_file(assembly_path, langc::backend::emitAssembly(program, true, options.debug_info))) {
+                 std::cerr << "langc: could not write native assembly\n";
+                 return 3;
+             }
+@@ -607,11 +646,11 @@ int build_command(const Options& options) {
+             return 2;
+         }
+         try {
+-            const auto program = native_program(compilation, options.no_sched);
++            const auto program = native_program(compilation, options);
+             langc::machine::verify(program);
+             const std::string text = options.emit == "machine-ir"
+                                          ? langc::machine::text(program)
+-                                         : langc::backend::emitAssembly(program, false);
++                                         : langc::backend::emitAssembly(program, false, options.debug_info);
+             if (!write_file(output, text)) {
+                 std::cerr << "langc: could not write `" << output.string() << "`\n";
+                 return 4;
+@@ -638,12 +677,162 @@ int build_command(const Options& options) {
+         return 3;
+     }
+     const int status = build_executable(compilation, options.backend, output.string(), directory,
+-                                        options.no_sched);
++                                        options);
+     std::error_code error;
+     fs::remove_all(directory, error);
+     return status;
+ }
+ 
++int fmt_command(const Options& options) {
++    if (options.paths.empty()) {
++        std::cerr << "langc: fmt requires at least one source path\n";
++        return 2;
++    }
++    int status = 0;
++    for (const std::string& path : options.paths) {
++        std::ifstream input(path, std::ios::binary);
++        if (!input) {
++            std::cerr << "langc: cannot read `" << path << "`\n";
++            status = 2;
++            continue;
++        }
++        const std::vector<char> bytes((std::istreambuf_iterator<char>(input)),
++                                      std::istreambuf_iterator<char>());
++        const langc::frontend::SourceFile source(path, bytes);
++        langc::frontend::DiagnosticSink diagnostics;
++        const std::string formatted = langc::frontend::formatSource(source, diagnostics);
++        if (diagnostics.hasErrors()) {
++            print_diagnostics(Compilation{}, diagnostics.diagnostics(), options.json);
++            status = 1;
++            continue;
++        }
++        const std::string original(bytes.begin(), bytes.end());
++        if (formatted == original) {
++            continue;
++        }
++        if (options.format_check) {
++            std::cerr << "langc: `" << path << "` is not formatted\n";
++            status = 1;
++        } else if (!write_file(path, formatted)) {
++            std::cerr << "langc: cannot write `" << path << "`\n";
++            status = 4;
++        }
++    }
++    return status;
++}
++
++int test_command(const Options& options) {
++    const Compilation compilation = compile_file(options.path, options.module_root, options);
++    if (!compilation.frontend.io_error.empty()) {
++        std::cerr << "langc: " << compilation.frontend.io_error << '\n';
++        return 2;
++    }
++    std::vector<langc::frontend::Diagnostic> diagnostics = collect_diagnostics(compilation);
++    if (compilation.frontend.hasErrors() || compilation.sema.hasErrors() ||
++        !compilation.mir_diagnostics.empty()) {
++        print_diagnostics(compilation, diagnostics, options.json);
++        return 1;
++    }
++    if (!compilation.internal_error.empty()) {
++        std::cerr << "langc: internal error: " << compilation.internal_error << '\n';
++        return 3;
++    }
++    const auto tests = langc::frontend::discoverTests(*compilation.frontend.source);
++    if (tests.empty()) {
++        std::cerr << "langc: no tests found\n";
++        return 1;
++    }
++    if (options.backend != "native") {
++        std::cerr << "langc: `test` requires `--backend=native`\n";
++        return 2;
++    }
++    int failures = 0;
++    for (std::size_t index = 0; index < tests.size(); ++index) {
++        try {
++            auto program = native_program(compilation, options);
++            const std::string test_symbol =
++                langc::backend::mangleFunction(tests[index].name);
++            const auto selected = std::find_if(
++                program.functions.begin(), program.functions.end(),
++                [&](const langc::machine::Function& function) {
++                    return langc::backend::mangleFunction(function.name) == test_symbol;
++                });
++            if (selected == program.functions.end()) {
++                std::cerr << "langc: selected test `" << tests[index].name
++                          << "` is not in the emitted program\n";
++                return 3;
++            }
++            langc::machine::verify(program);
++            const fs::path directory = fs::temp_directory_path() /
++                                       ("langc-test-" + std::to_string(::getpid()) + "-" +
++                                        std::to_string(index));
++            std::error_code error;
++            fs::create_directories(directory, error);
++            if (error) {
++                std::cerr << "langc: could not create test directory\n";
++                return 4;
++            }
++            const fs::path wrapper_path = directory / "wrapper.cpp";
++            const fs::path wrapper_object = directory / "wrapper.o";
++            if (!write_file(wrapper_path, "extern \"C\" void " + test_symbol +
++                                              "();\nint main() { " + test_symbol +
++                                              "(); return 0; }\n")) {
++                std::cerr << "langc: could not write test wrapper\n";
++                return 4;
++            }
++            const fs::path assembly_path = directory / "test.s";
++            const fs::path object_path = directory / "test.o";
++            const fs::path executable = directory / "test";
++            if (!write_file(assembly_path,
++                            langc::backend::emitAssembly(program, false, options.debug_info))) {
++                std::cerr << "langc: could not write test assembly\n";
++                return 4;
++            }
++            std::string output;
++            int status = run_process({LANGC_CXX, "-masm=intel", "-c",
++                                      assembly_path.string(), "-o", object_path.string()},
++                                     output);
++            if (status == 0) {
++                status = run_process({LANGC_CXX, "-std=c++20", "-c",
++                                      wrapper_path.string(), "-o", wrapper_object.string()},
++                                     output);
++            }
++            std::vector<std::string> link = {LANGC_CXX, "-pie", object_path.string(),
++                                              wrapper_object.string(), LANGC_RUNTIME_LIB, "-o",
++                                              executable.string()};
++            for (const std::string& flag : split_flags(LANGC_RUNTIME_SANITIZERS)) {
++                link.push_back(flag);
++            }
++            if (status == 0) {
++                status = run_process(link, output);
++            }
++            if (status == 0) {
++                status = run_child(executable, options.timeout_seconds, false);
++            }
++            const bool passed = status == 0;
++            if (!passed) {
++                ++failures;
++            }
++            std::cout << (passed ? "PASS" : "FAIL") << " " << tests[index].module_path
++                      << tests[index].name << " " << options.path << ":" << tests[index].line
++                      << ":" << tests[index].column << " status=" << status << '\n';
++            if (!output.empty()) {
++                std::cerr << output;
++            }
++            std::error_code ignored_error;
++            fs::remove_all(directory, ignored_error);
++        } catch (const langc::backend::Unsupported& error) {
++            std::cerr << "langc: native backend: " << error.what() << '\n';
++            return 2;
++        } catch (const std::runtime_error& error) {
++            std::cerr << "langc: internal error: " << error.what() << '\n';
++            return 3;
++        }
++    }
++    std::cout << "tests: " << tests.size() << ", failures: " << failures << '\n';
++    return failures == 0 ? 0 : 1;
++}
++
+ int run_command(const Options& options) {
+     const Compilation compilation = compile_file(options.path, options.module_root, options);
+     if (!compilation.frontend.io_error.empty()) {
+@@ -676,7 +865,7 @@ int run_command(const Options& options) {
+     }
+     const fs::path executable = directory / "program";
+     const int build_status = build_executable(compilation, options.backend, executable.string(),
+-                                              directory, options.no_sched);
++                                              directory, options);
+     if (build_status != 0) {
+         std::error_code error;
+         fs::remove_all(directory, error);
+@@ -809,12 +998,44 @@ int parse_options(const int argc, char* argv[], Options& options) {
+             options.dump_passes = true;
+             continue;
+         }
++        if (argument == "--check" && options.command == "fmt") {
++            options.format_check = true;
++            continue;
++        }
++        if (argument == "--time-passes") {
++            if (options.command != "build" && options.command != "run" &&
++                options.command != "test") {
++                std::cerr << "langc: `--time-passes` is only valid for build/run/test\n";
++                return 2;
++            }
++            options.time_passes = true;
++            continue;
++        }
++        if (argument == "--dump-sched-dag") {
++            if (options.command != "build" && options.command != "run" &&
++                options.command != "test") {
++                std::cerr << "langc: `--dump-sched-dag` is only valid for build/run/test\n";
++                return 2;
++            }
++            options.dump_sched_dag = true;
++            continue;
++        }
++        if (argument == "-g") {
++            if (options.command != "build" && options.command != "run" &&
++                options.command != "test") {
++                std::cerr << "langc: `-g` is only valid for build/run/test\n";
++                return 2;
++            }
++            options.debug_info = true;
++            continue;
++        }
+         constexpr std::string_view timeout_prefix = "--timeout=";
+         if (argument.substr(0, timeout_prefix.size()) == timeout_prefix) {
+-            if (options.command != "run") {
++            if (options.command != "run" && options.command != "test") {
+                 std::cerr << "langc: `--timeout` is only valid for run\n";
+                 return 2;
+             }
++            options.timeout_supplied = true;
+             if (!parse_positive_seconds(argument.substr(timeout_prefix.size()),
+                                         options.timeout_seconds)) {
+                 std::cerr << "langc: timeout must be a positive integer number of seconds\n";
+@@ -826,16 +1047,23 @@ int parse_options(const int argc, char* argv[], Options& options) {
+             std::cerr << "langc: unknown option `" << argument << "`\n";
+             return 2;
+         }
++        if (options.command == "fmt") {
++            options.paths.emplace_back(argument);
++            continue;
++        }
+         if (!options.path.empty()) {
+             std::cerr << "langc: " << options.command << " accepts exactly one input file\n";
+             return 2;
+         }
+         options.path = std::string(argument);
+     }
+-    if (options.path.empty()) {
++    if (options.command != "fmt" && options.path.empty()) {
+         std::cerr << "langc: " << options.command << " requires an input file\n";
+         return 2;
+     }
++    if (options.command == "test" && !options.timeout_supplied) {
++        options.timeout_seconds = 30;
++    }
+     return -1;
+ }
+ 
+@@ -859,7 +1087,8 @@ int main(const int argc, char* argv[]) {
+         return 2;
+     }
+     const std::string_view command{argv[1]};
+-    if (command != "check" && command != "build" && command != "run") {
++    if (command != "check" && command != "build" && command != "run" &&
++        command != "test" && command != "fmt") {
+         print_help();
+         std::cerr << "langc: unknown or incomplete command\n";
+         return 2;
+@@ -881,11 +1110,21 @@ int main(const int argc, char* argv[]) {
+         std::cerr << "langc: `--emit=llvm-ir` requires `--backend=llvm`\n";
+         return 2;
+     }
++    if (options.dump_sched_dag && options.backend != "native") {
++        std::cerr << "langc: `--dump-sched-dag` requires `--backend=native`\n";
++        return 2;
++    }
+     if (options.command == "check") {
+         return check_command(options);
+     }
+     if (options.command == "build") {
+         return build_command(options);
+     }
++    if (options.command == "test") {
++        return test_command(options);
++    }
++    if (options.command == "fmt") {
++        return fmt_command(options);
++    }
+     return run_command(options);
+ }
+diff --git a/src/frontend/parser.cpp b/src/frontend/parser.cpp
+index b81a54c..b0e8e2c 100644
+--- a/src/frontend/parser.cpp
++++ b/src/frontend/parser.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "langc/frontend/limits.h"
+ 
++#include <algorithm>
+ #include <cstddef>
+ #include <cstdint>
+ #include <memory>
+@@ -387,11 +388,20 @@ Program Parser::parse() {
+             continue;
+         }
+         seen_item = true;
++        std::vector<std::string> attributes;
++        if (at(TokenKind::Hash)) {
++            attributes = parseAttributes();
++            if (aborted_) {
++                continue;
++            }
++        }
++        const bool is_test_attribute =
++            std::find(attributes.begin(), attributes.end(), "test") != attributes.end();
+         if (at(TokenKind::KwPub)) {
+             advance();
+             const bool unsafe_fn = match(TokenKind::KwUnsafe);
+             if (at(TokenKind::KwFn)) {
+-                auto function = parseFunction(true, false, false, unsafe_fn);
++                auto function = parseFunction(true, false, false, unsafe_fn, false, is_test_attribute);
+                 if (function != nullptr) {
+                     program.functions.push_back(std::move(*function));
+                 }
+@@ -411,7 +421,7 @@ Program Parser::parse() {
+         if (at(TokenKind::KwUnsafe)) {
+             advance();
+             if (at(TokenKind::KwFn)) {
+-                auto function = parseFunction(false, false, false, true);
++                auto function = parseFunction(false, false, false, true, false, is_test_attribute);
+                 if (function != nullptr) {
+                     program.functions.push_back(std::move(*function));
+                 }
+@@ -422,6 +432,11 @@ Program Parser::parse() {
+             continue;
+         }
+         if (at(TokenKind::KwExtern)) {
++            if (is_test_attribute) {
++                unsupported(current(), "`#[test]` on an extern function");
++                skipBalancedItem();
++                continue;
++            }
+             auto functions = parseExtern();
+             for (auto& function : functions) {
+                 program.functions.push_back(std::move(*function));
+@@ -429,7 +444,7 @@ Program Parser::parse() {
+             continue;
+         }
+         if (at(TokenKind::KwFn)) {
+-            auto function = parseFunction(false);
++            auto function = parseFunction(false, false, false, false, false, is_test_attribute);
+             if (function != nullptr) {
+                 program.functions.push_back(std::move(*function));
+             }
+@@ -442,6 +457,11 @@ Program Parser::parse() {
+             }
+             continue;
+         }
++        if (!attributes.empty()) {
++            unsupported(current(), "attribute on this item");
++            skipBalancedItem();
++            continue;
++        }
+         if (at(TokenKind::Hash)) {
+             unsupported(current(), "attributes");
+             skipAttribute();
+@@ -493,6 +513,31 @@ std::unique_ptr<Const> Parser::parseConst(const bool is_public) {
+     return constant;
+ }
+ 
++std::vector<std::string> Parser::parseAttributes() {
++    std::vector<std::string> attributes;
++    while (at(TokenKind::Hash)) {
++        const Token start = advance();
++        if (!expect(TokenKind::LBracket, "'['")) {
++            return attributes;
++        }
++        std::string name;
++        if (at(TokenKind::Identifier)) {
++            name = std::string(current().text);
++            advance();
++        }
++        if (!expect(TokenKind::RBracket, "']'")) {
++            return attributes;
++        }
++        if (name != "test") {
++            error("E0701", start, "unsupported attribute `" + name + "`");
++            attributes.push_back(std::move(name));
++            continue;
++        }
++        attributes.push_back(std::move(name));
++    }
++    return attributes;
++}
++
+ std::vector<std::unique_ptr<Function>> Parser::parseExtern() {
+     advance();
+     if (!at(TokenKind::String)) {
+@@ -541,7 +586,7 @@ std::vector<std::unique_ptr<Function>> Parser::parseExtern() {
+ 
+ std::unique_ptr<Function> Parser::parseFunction(const bool is_public, const bool is_extern,
+                                                 const bool is_c_abi, const bool is_unsafe,
+-                                                const bool is_declaration) {
++                                                const bool is_declaration, const bool is_test) {
+     const Token function_token = current();
+     advance();
+     if (!at(TokenKind::Identifier)) {
+@@ -612,6 +657,7 @@ std::unique_ptr<Function> Parser::parseFunction(const bool is_public, const bool
+         function->is_c_abi = is_c_abi;
+         function->is_unsafe = is_unsafe;
+         function->is_declaration = true;
++        function->is_test = is_test;
+         function->link_name = name;
+         return function;
+     }
+@@ -629,6 +675,7 @@ std::unique_ptr<Function> Parser::parseFunction(const bool is_public, const bool
+     function->is_extern = is_extern;
+     function->is_c_abi = is_c_abi;
+     function->is_unsafe = is_unsafe;
++    function->is_test = is_test;
+     function->link_name = name;
+     return function;
+ }
+diff --git a/src/sema/analyzer.cpp b/src/sema/analyzer.cpp
+index cf11651..cc5f194 100644
+--- a/src/sema/analyzer.cpp
++++ b/src/sema/analyzer.cpp
+@@ -419,6 +419,7 @@ class Analyzer final {
+         bool is_c_abi = false;
+         bool is_unsafe = false;
+         bool is_declaration = false;
++        bool is_test = false;
+         std::string link_name;
+     };
+ 
+@@ -794,6 +795,21 @@ class Analyzer final {
+         hir.is_c_abi = function.is_c_abi;
+         hir.is_unsafe = function.is_unsafe;
+         hir.is_declaration = function.is_declaration;
++        hir.is_test = function.is_test;
++        if (hir.is_test) {
++            if (hir.is_extern || hir.is_c_abi) {
++                add("E0101", function.span, "`#[test]` is not allowed on extern functions");
++            }
++            if (!function.parameters.empty()) {
++                add("E0101", function.span, "`#[test]` functions must take no arguments");
++            }
++            if (hir.result != TypeKind::Unit) {
++                add("E0101", function.span, "`#[test]` functions must return `unit`");
++            }
++            if (function.is_unsafe) {
++                add("E0101", function.span, "`#[test]` is not allowed on unsafe functions");
++            }
++        }
+         hir.link_name = function.link_name;
+         local_count_ = 0;
+         scopes_.clear();

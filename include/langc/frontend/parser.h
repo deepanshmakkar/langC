@@ -43,9 +43,10 @@ class Parser final {
     std::vector<std::string> parsePath();
     bool parseModuleHeader();
     bool parseUse();
+    [[nodiscard]] std::vector<std::string> parseAttributes();
     std::unique_ptr<Function> parseFunction(bool is_public, bool is_extern = false,
                                             bool is_c_abi = false, bool is_unsafe = false,
-                                            bool is_declaration = false);
+                                            bool is_declaration = false, bool is_test = false);
     [[nodiscard]] std::vector<std::unique_ptr<Function>> parseExtern();
     std::unique_ptr<Const> parseConst(bool is_public);
     std::unique_ptr<Parameter> parseParameter();

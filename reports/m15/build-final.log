@@ -1,0 +1,9 @@
+[1/9] Building CXX object CMakeFiles/langc_backend.dir/src/backend/x86_64.cpp.o
+[2/9] Linking CXX static library liblangc_backend.a
+[3/9] Linking CXX executable langc_machine_ir_tests
+[4/9] Linking CXX executable langc
+[5/9] Linking CXX executable langc_machine_alloc_tests
+[6/9] Linking CXX executable langc_m13_backend_tests
+[7/9] Linking CXX executable langc_m14_backend_tests
+[8/9] Linking CXX executable langc_native_call_tests
+[9/9] Linking CXX executable langc_native_fat_tests

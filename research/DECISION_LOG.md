@@ -149,3 +149,18 @@ before the typed projection (`src/driver/main.cpp`).
 - Rationale: M14 requires an independent graph-coloring allocator and backend-hardening gate while preserving the accepted linear-scan path and frozen source scope. A milestone-specific D11 extension avoids reusing an unauthorized reviewer route.
 - Records required by owner: `SCOPE.md` §12, this D14 entry, `PROJECT_LEDGER.md`, `reports/m14/OWNER_BLOCKER.md`. Historical D11/D12/D13 entries are preserved.
 - Evidence: owner message `m12851`; `reports/m14/OWNER_BLOCKER.md`; `spec/compiler_toolchain_spec_v2_1/08_EXECUTION_PLAN_AND_QUALITY_GATES.md:100-104`.
+
+## D15 — M15 authorization (2026-11-30)
+
+- Decision: owner `m13545` explicitly authorizes M15 implementation. M15 uses the existing §9.2 definition and normative gate at `spec/compiler_toolchain_spec_v2_1/08_EXECUTION_PLAN_AND_QUALITY_GATES.md:106-110`, with `06_TOOLCHAIN_CLI_AND_DIAGNOSTICS.md`, `03_IR_AND_OPTIMIZATION_SPEC.md:270`, `04_X86_64_BACKEND_SPEC.md:284-287` and §8 lines 190-212 as relevant contracts.
+- Boundary: M1–M14 are accepted and remain frozen; no earlier source/semantic scope is reopened. M16 and arbitrary scope expansion are not authorized.
+- Records: `SCOPE.md` §12, this D15 entry and `PROJECT_LEDGER.md` D15/current state.
+- Evidence: owner message `m13545`.
+
+## D16 — M15 bounded scope and environment substitutes (2026-11-30)
+
+- Decision: owner `m14065` amends M15 only. Original GDB stepping/stack-trace and usable runtime `perf` output remain normative but are ENVIRONMENT_BLOCKED (no GDB/perf, `perf_event_paranoid=2`, no sudo). They are NOT claimed passed.
+- Authorized substitutes: static line-table/CFI verification, source/function/code correspondence and consistency checks; documented profiling commands, prerequisites and reproducible instructions for suitable environments.
+- CLI boundary: only tooling/CLI explicitly named in authoritative M15 definition. Full spec 06 §2–§3 is not authorized by reference; conflicts must be documented and escalated separately.
+- Records: `SCOPE.md` §12, `PROJECT_LEDGER.md`, `reports/m15/OWNER_BLOCKER.md`, milestone acceptance records. Normative spec unchanged.
+- Evidence: owner message `m14065`.

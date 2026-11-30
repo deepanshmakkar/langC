@@ -1,0 +1,8 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 4: langc_m15_tooling
+1/1 Test #4: langc_m15_tooling ................   Passed    1.25 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   1.25 sec

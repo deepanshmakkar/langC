@@ -250,6 +250,8 @@ struct FatBundle {
 
 struct Function {
     std::string name;
+    std::string file;
+    std::uint32_t source_line = 0;
     std::string result_type = "unit";
     std::string calling_convention = "private";
     std::string target = "x86_64-unknown-linux-gnu";

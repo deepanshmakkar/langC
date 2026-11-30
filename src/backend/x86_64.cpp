@@ -1460,7 +1460,7 @@ Width resultWidth(const Function& function) {
 
 class Emitter {
   public:
-    std::string run(const Program& program, bool hosted) {
+    std::string run(const Program& program, bool hosted, const bool debug_info) {
         const Program lowered = lowerPseudos(program);
         try {
             machine::verify(lowered);
@@ -1469,7 +1469,7 @@ class Emitter {
                  machine::text(lowered));
         }
         for (const auto& function : lowered.functions)
-            emit(function);
+            emit(function, debug_info);
         if (hosted) {
             const auto entry = mangle("main");
             out_ << ".text\n.globl main\n.type main,@function\nmain:\n  sub rsp, 8\n  call "
@@ -1572,7 +1572,16 @@ class Emitter {
         for (const auto& value : function.vregs)
             destWidths_[value.id] = value.width;
     }
-    void emit(const Function& function) {
+    void emit(const Function& function, const bool debug_info) {
+        static const std::unordered_map<std::string, std::uint32_t> reserved_files = {
+            {"main", 1}, {"bundled:core", 2}, {"bundled:math", 3},
+            {"bundled:alloc", 4}, {"bundled:fmt", 5}};
+        const auto reserved = reserved_files.find(function.file);
+        const std::uint32_t file_number =
+            reserved != reserved_files.end() ? reserved->second : 1;
+        if (debug_info && !function.file.empty()) {
+            out_ << ".file " << file_number << " \"" << function.file << "\"\n";
+        }
         selectFunction(function);
         std::int64_t frame_size = function.layout
                                       ? function.layout->frame_size
@@ -1594,9 +1603,14 @@ class Emitter {
                 }
             }
         }
-        out_ << ".intel_syntax noprefix\n.text\n.globl " << mangle(function.name) << "\n.type "
+        out_ << ".intel_syntax noprefix\n.text\n";
+        out_ << ".globl " << mangle(function.name) << "\n.type "
              << mangle(function.name) << ", @function\n"
-             << mangle(function.name) << ":\n  push rbp\n";
+             << mangle(function.name) << ":\n";
+        if (debug_info && function.source_line != 0 && !function.file.empty()) {
+            out_ << "  .loc " << file_number << " " << function.source_line << " 1\n";
+        }
+        out_ << "  push rbp\n";
         out_ << "  .cfi_startproc\n  .cfi_def_cfa_offset 16\n"
              << "  .cfi_offset 6, -16\n";
         if (function.layout) {
@@ -2052,8 +2066,13 @@ machine::Program select(const typed_ssa::Program& program) {
     return Selector(program).run();
 }
 
-std::string emitAssembly(const machine::Program& program, const bool hosted_entry) {
-    return Emitter().run(program, hosted_entry);
+std::string emitAssembly(const machine::Program& program, const bool hosted_entry,
+                         const bool debug_info) {
+    return Emitter().run(program, hosted_entry, debug_info);
+}
+
+std::string mangleFunction(const std::string& name) {
+    return mangle(name);
 }
 
 } // namespace langc::backend

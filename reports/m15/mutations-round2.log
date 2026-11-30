@@ -1,0 +1,11 @@
+M15 mutation checks after reviewer round1 (2026-11-30)
+
+Checks were run by building each seeded source mutation, running CTest `^langc_m15_tooling$`, restoring from an exact backup, and rebuilding. Evidence: .tmp/m15-mutations-final/.
+
+[PASS-DETECTED] debug_gate: `if (debug_info && !function.file.empty())` -> `if (!function.file.empty())`; targeted CTest rc=8 because no-`-g` assembly must not contain `.file`.
+
+[PASS-DETECTED] fmt_diag: removed `print_diagnostics(Compilation{}, diagnostics.diagnostics(), options.json);`; targeted CTest rc=8 because invalid syntax must print E0002.
+
+[PASS-DETECTED] test_validation: `if (hir.is_test) {` -> `if (false && hir.is_test) {`; targeted CTest rc=8 because `#[test] fn t(x: i32)` must be rejected.
+
+An initial `test_validation` mutation that disabled only the return-type diagnostic was not detected because the same fixture also has a parameter; it was replaced by the whole-validation guard above. All mutated files were restored; final Debug CTest: reports/m15/postmutation-full.log (33/33, 63.04s). Final rebuild: .tmp/m15-mutations-final/test_validation.restore-build.

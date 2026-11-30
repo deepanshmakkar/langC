@@ -34,3 +34,12 @@ Thumbs.db
 *:Zone.Identifier
 .tmp/
 *.__old/
+
+# Windows backup / metadata junk
+*.__old/
+*:Zone.Identifier
+New folder*/
+New folder*/
+
+# Local pi harness state
+.pi/

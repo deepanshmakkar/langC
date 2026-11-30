@@ -1,0 +1,7 @@
+MILESTONE: M15
+VERDICT: NEEDS_CHANGES
+CRITICAL: 0  MAJOR: 5  MINOR: 2
+FINDINGS: M15-R01 src/driver/main.cpp:696-700 (fmt invalid syntax diagnostics dropped); M15-R02 src/driver/main.cpp:90 (default run timeout changed to 30s, spec requires unlimited); M15-R03 src/driver/main.cpp:96,1014-1021 + src/backend/x86_64.cpp:1575 (`-g` accepted but ignored; debug info always emitted); M15-R04 src/driver/main.cpp:675,1038-1046 (`fmt` accepts one path, spec says PATH...); M15-R05 src/frontend/parser.cpp:398-445 + src/sema/analyzer.cpp:798 (`#[test]` not validated for extern/non-unit/params); M15-R06 src/frontend/formatter.cpp (no 100-column wrapping); M15-R07 src/frontend/formatter.cpp:205-245 (trailing comments after terminator can render as leading)
+EVIDENCE: reports/m15/ctest-final.log (33/33), reports/m15/tooling-test.log, reports/m15/DEBUG_INFO.md, reports/m15/PROFILING.md, reports/m15/reviewer-round1.diff
+
+Skipped: live GDB/perf remain environment-blocked per D16; checked static tooling and one manual formatter/test run. Risk: listed CLI/formatter defects can fail hidden golden/contract tests despite current 33/33 CTest.

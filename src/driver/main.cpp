@@ -5,8 +5,10 @@
 #include "langc/backend/schedule.h"
 #include "langc/backend/x86_64.h"
 #include "langc/frontend/diagnostic.h"
+#include "langc/frontend/formatter.h"
 #include "langc/frontend/frontend.h"
 #include "langc/frontend/package.h"
+#include "langc/frontend/test_discovery.h"
 #include "langc/llvm/llvm_ir.h"
 #include "langc/mir/mir.h"
 #include "langc/sema/analyzer.h"
@@ -58,8 +60,8 @@
 #ifndef LANGC_RUNTIME_LIB
 #define LANGC_RUNTIME_LIB ""
 #endif
-#ifndef LANGC_RUNTIME_SANITIZERS
-#define LANGC_RUNTIME_SANITIZERS ""
+#ifndef LANGC_TEST_DISPATCHER
+#define LANGC_TEST_DISPATCHER "langc-test-dispatcher"
 #endif
 
 namespace {
@@ -86,9 +88,15 @@ struct Options {
     bool has_output = false;
     bool json = false;
     long timeout_seconds = 0;
+    bool timeout_supplied = false;
     std::string module_root;
     langc::ssa::opt::Level opt_level = langc::ssa::opt::Level::O0;
     bool dump_passes = false;
+    bool time_passes = false;
+    bool dump_sched_dag = false;
+    bool debug_info = false;
+    bool format_check = false;
+    std::vector<std::string> paths;
     bool no_sched = false;
 };
 
@@ -107,9 +115,14 @@ void print_help() {
         << "  build <file> [-o PATH] [--emit=exe|llvm-ir|asm|machine-ir] [--backend=llvm|native]\n"
         << "  run <file> [--backend=llvm|native] [--timeout=SECONDS] "
            "[--diagnostic-format=human|json]\n"
+        << "  test <file> [--backend=llvm|native] [--timeout=SECONDS]\n"
+        << "  fmt [--check] <file>...\n"
         << "  --opt=O0|O1|O2  optimization level for check/build/run (default O0)\n"
         << "  --no-sched  disable M13 instruction scheduling for native builds\n"
         << "  --dump-passes  print verified IR after every optimization stage\n"
+        << "  --time-passes  print per-pass timing to stderr\n"
+        << "  --dump-sched-dag  print native scheduling DAGs\n"
+        << "  -g  emit DWARF line tables and CFI\n"
         << "  --module-root=<dir>  resolve non-bundled module imports under <dir>\n"
         << "  version, --version\n"
         << "  --help, -h\n";
@@ -222,7 +235,14 @@ Compilation compile_file(const std::string& path, const std::string& module_root
         optimize_options.level = options.opt_level;
         optimize_options.dump_passes = options.dump_passes;
         optimize_options.dump = &std::cerr;
-        langc::ssa::opt::optimize(*compilation.ssa, optimize_options);
+        const langc::ssa::opt::Report optimization_report =
+            langc::ssa::opt::optimize(*compilation.ssa, optimize_options);
+        if (options.time_passes) {
+            for (const langc::ssa::opt::PassStats& pass : optimization_report.passes) {
+                std::cerr << "pass " << pass.name << " " << pass.milliseconds << " ms\n";
+            }
+            std::cerr << "total " << optimization_report.milliseconds << " ms\n";
+        }
         const langc::typed_ssa::Program typed = langc::typed_ssa::fromSsa(*compilation.ssa);
         langc::typed_ssa::verify(typed);
     } catch (const std::exception& exception) {
@@ -368,10 +388,27 @@ std::string main_wrapper(const sema::TypeKind result) {
            "}\n";
 }
 
-langc::machine::Program native_program(const Compilation& compilation, bool no_sched) {
+langc::machine::Program native_program(const Compilation& compilation, const Options& options) {
+    const bool no_sched = options.no_sched;
     const auto typed = langc::typed_ssa::fromSsa(*compilation.ssa);
     langc::typed_ssa::verify(typed);
     auto program = langc::backend::select(typed);
+    if (compilation.frontend.program != nullptr && compilation.frontend.source != nullptr) {
+        for (auto& function : program.functions) {
+            const auto found = std::find_if(
+                compilation.frontend.program->functions.begin(),
+                compilation.frontend.program->functions.end(),
+                [&](const langc::frontend::Function& source) {
+                    return source.name == function.name;
+                });
+            if (found != compilation.frontend.program->functions.end()) {
+                function.file = found->file.empty() ? options.path : found->file;
+                const langc::frontend::SourcePosition position = compilation.frontend.source->position(
+                    found->span.byte_start);
+                function.source_line = position.line;
+            }
+        }
+    }
     langc::backend::schedule(program, {!no_sched});
     const char* dump = std::getenv("LANGC_DUMP_BACKEND");
     const std::string_view dump_selector(dump == nullptr ? "" : dump);
@@ -397,9 +434,10 @@ langc::machine::Program native_program(const Compilation& compilation, bool no_s
         langc::backend::verifyAllocation(function, liveness, kind);
     }
     langc::machine::verify(program);
-    if (dump != nullptr && (dump_selector == "all" || dump_selector == "dag")) {
+    if (options.dump_sched_dag || (dump != nullptr && (dump_selector == "all" || dump_selector == "dag"))) {
         for (const auto& function : program.functions) {
-            std::cerr << langc::backend::scheduleDagText(function);
+            std::cerr << "dag " << function.name << '\n'
+                      << langc::backend::scheduleDagText(function);
         }
     }
     return program;
@@ -407,7 +445,8 @@ langc::machine::Program native_program(const Compilation& compilation, bool no_s
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Call order is backend, then output.
 int build_executable(const Compilation& compilation, const std::string& backend,
-                     const std::string& output, const fs::path& directory, bool no_sched) {
+                     const std::string& output, const fs::path& directory,
+                     const Options& options) {
     const fs::path object_path = directory / "program.o";
     const fs::path wrapper_path = directory / "wrapper.cpp";
     const fs::path wrapper_object = directory / "wrapper.o";
@@ -419,10 +458,10 @@ int build_executable(const Compilation& compilation, const std::string& backend,
     int status = 0;
     if (backend == "native") {
         try {
-            const auto program = native_program(compilation, no_sched);
+            const auto program = native_program(compilation, options);
             langc::machine::verify(program);
             const fs::path assembly_path = directory / "program.s";
-            if (!write_file(assembly_path, langc::backend::emitAssembly(program, true))) {
+            if (!write_file(assembly_path, langc::backend::emitAssembly(program, true, options.debug_info))) {
                 std::cerr << "langc: could not write native assembly\n";
                 return 3;
             }
@@ -607,11 +646,11 @@ int build_command(const Options& options) {
             return 2;
         }
         try {
-            const auto program = native_program(compilation, options.no_sched);
+            const auto program = native_program(compilation, options);
             langc::machine::verify(program);
             const std::string text = options.emit == "machine-ir"
                                          ? langc::machine::text(program)
-                                         : langc::backend::emitAssembly(program, false);
+                                         : langc::backend::emitAssembly(program, false, options.debug_info);
             if (!write_file(output, text)) {
                 std::cerr << "langc: could not write `" << output.string() << "`\n";
                 return 4;
@@ -638,10 +677,160 @@ int build_command(const Options& options) {
         return 3;
     }
     const int status = build_executable(compilation, options.backend, output.string(), directory,
-                                        options.no_sched);
+                                        options);
     std::error_code error;
     fs::remove_all(directory, error);
     return status;
+}
+
+int fmt_command(const Options& options) {
+    if (options.paths.empty()) {
+        std::cerr << "langc: fmt requires at least one source path\n";
+        return 2;
+    }
+    int status = 0;
+    for (const std::string& path : options.paths) {
+        std::ifstream input(path, std::ios::binary);
+        if (!input) {
+            std::cerr << "langc: cannot read `" << path << "`\n";
+            status = 2;
+            continue;
+        }
+        const std::vector<char> bytes((std::istreambuf_iterator<char>(input)),
+                                      std::istreambuf_iterator<char>());
+        const langc::frontend::SourceFile source(path, bytes);
+        langc::frontend::DiagnosticSink diagnostics;
+        const std::string formatted = langc::frontend::formatSource(source, diagnostics);
+        if (diagnostics.hasErrors()) {
+            print_diagnostics(Compilation{}, diagnostics.diagnostics(), options.json);
+            status = 1;
+            continue;
+        }
+        const std::string original(bytes.begin(), bytes.end());
+        if (formatted == original) {
+            continue;
+        }
+        if (options.format_check) {
+            std::cerr << "langc: `" << path << "` is not formatted\n";
+            status = 1;
+        } else if (!write_file(path, formatted)) {
+            std::cerr << "langc: cannot write `" << path << "`\n";
+            status = 4;
+        }
+    }
+    return status;
+}
+
+int test_command(const Options& options) {
+    const Compilation compilation = compile_file(options.path, options.module_root, options);
+    if (!compilation.frontend.io_error.empty()) {
+        std::cerr << "langc: " << compilation.frontend.io_error << '\n';
+        return 2;
+    }
+    std::vector<langc::frontend::Diagnostic> diagnostics = collect_diagnostics(compilation);
+    if (compilation.frontend.hasErrors() || compilation.sema.hasErrors() ||
+        !compilation.mir_diagnostics.empty()) {
+        print_diagnostics(compilation, diagnostics, options.json);
+        return 1;
+    }
+    if (!compilation.internal_error.empty()) {
+        std::cerr << "langc: internal error: " << compilation.internal_error << '\n';
+        return 3;
+    }
+    const auto tests = langc::frontend::discoverTests(*compilation.frontend.source);
+    if (tests.empty()) {
+        std::cerr << "langc: no tests found\n";
+        return 1;
+    }
+    if (options.backend != "native") {
+        std::cerr << "langc: `test` requires `--backend=native`\n";
+        return 2;
+    }
+    int failures = 0;
+    for (std::size_t index = 0; index < tests.size(); ++index) {
+        try {
+            auto program = native_program(compilation, options);
+            const std::string test_symbol =
+                langc::backend::mangleFunction(tests[index].name);
+            const auto selected = std::find_if(
+                program.functions.begin(), program.functions.end(),
+                [&](const langc::machine::Function& function) {
+                    return langc::backend::mangleFunction(function.name) == test_symbol;
+                });
+            if (selected == program.functions.end()) {
+                std::cerr << "langc: selected test `" << tests[index].name
+                          << "` is not in the emitted program\n";
+                return 3;
+            }
+            langc::machine::verify(program);
+            const fs::path directory = fs::temp_directory_path() /
+                                       ("langc-test-" + std::to_string(::getpid()) + "-" +
+                                        std::to_string(index));
+            std::error_code error;
+            fs::create_directories(directory, error);
+            if (error) {
+                std::cerr << "langc: could not create test directory\n";
+                return 4;
+            }
+            const fs::path wrapper_path = directory / "wrapper.cpp";
+            const fs::path wrapper_object = directory / "wrapper.o";
+            if (!write_file(wrapper_path, "extern \"C\" void " + test_symbol +
+                                              "();\nint main() { " + test_symbol +
+                                              "(); return 0; }\n")) {
+                std::cerr << "langc: could not write test wrapper\n";
+                return 4;
+            }
+            const fs::path assembly_path = directory / "test.s";
+            const fs::path object_path = directory / "test.o";
+            const fs::path executable = directory / "test";
+            if (!write_file(assembly_path,
+                            langc::backend::emitAssembly(program, false, options.debug_info))) {
+                std::cerr << "langc: could not write test assembly\n";
+                return 4;
+            }
+            std::string output;
+            int status = run_process({LANGC_CXX, "-masm=intel", "-c",
+                                      assembly_path.string(), "-o", object_path.string()},
+                                     output);
+            if (status == 0) {
+                status = run_process({LANGC_CXX, "-std=c++20", "-c",
+                                      wrapper_path.string(), "-o", wrapper_object.string()},
+                                     output);
+            }
+            std::vector<std::string> link = {LANGC_CXX, "-pie", object_path.string(),
+                                              wrapper_object.string(), LANGC_RUNTIME_LIB, "-o",
+                                              executable.string()};
+            for (const std::string& flag : split_flags(LANGC_RUNTIME_SANITIZERS)) {
+                link.push_back(flag);
+            }
+            if (status == 0) {
+                status = run_process(link, output);
+            }
+            if (status == 0) {
+                status = run_child(executable, options.timeout_seconds, false);
+            }
+            const bool passed = status == 0;
+            if (!passed) {
+                ++failures;
+            }
+            std::cout << (passed ? "PASS" : "FAIL") << " " << tests[index].module_path
+                      << tests[index].name << " " << options.path << ":" << tests[index].line
+                      << ":" << tests[index].column << " status=" << status << '\n';
+            if (!output.empty()) {
+                std::cerr << output;
+            }
+            std::error_code ignored_error;
+            fs::remove_all(directory, ignored_error);
+        } catch (const langc::backend::Unsupported& error) {
+            std::cerr << "langc: native backend: " << error.what() << '\n';
+            return 2;
+        } catch (const std::runtime_error& error) {
+            std::cerr << "langc: internal error: " << error.what() << '\n';
+            return 3;
+        }
+    }
+    std::cout << "tests: " << tests.size() << ", failures: " << failures << '\n';
+    return failures == 0 ? 0 : 1;
 }
 
 int run_command(const Options& options) {
@@ -676,7 +865,7 @@ int run_command(const Options& options) {
     }
     const fs::path executable = directory / "program";
     const int build_status = build_executable(compilation, options.backend, executable.string(),
-                                              directory, options.no_sched);
+                                              directory, options);
     if (build_status != 0) {
         std::error_code error;
         fs::remove_all(directory, error);
@@ -783,7 +972,8 @@ int parse_options(const int argc, char* argv[], Options& options) {
         constexpr std::string_view backend_prefix = "--backend=";
         if (argument.substr(0, backend_prefix.size()) == backend_prefix) {
             const std::string_view backend = argument.substr(backend_prefix.size());
-            if (options.command == "check" || (backend != "llvm" && backend != "native")) {
+            if (options.command == "check" || options.command == "fmt" ||
+                (backend != "llvm" && backend != "native")) {
                 std::cerr << "langc: unsupported backend `" << backend << "`\n";
                 return 2;
             }
@@ -792,6 +982,11 @@ int parse_options(const int argc, char* argv[], Options& options) {
         }
         constexpr std::string_view opt_prefix = "--opt=";
         if (argument.substr(0, opt_prefix.size()) == opt_prefix) {
+            if (options.command == "check" || options.command == "fmt" ||
+                options.command == "test") {
+                std::cerr << "langc: `--opt` is only valid for build/run\n";
+                return 2;
+            }
             const std::string_view level = argument.substr(opt_prefix.size());
             if (level == "O0") {
                 options.opt_level = langc::ssa::opt::Level::O0;
@@ -806,15 +1001,52 @@ int parse_options(const int argc, char* argv[], Options& options) {
             continue;
         }
         if (argument == "--dump-passes") {
+            if (options.command != "build" && options.command != "run" &&
+                options.command != "test") {
+                std::cerr << "langc: `--dump-passes` is only valid for build/run/test\n";
+                return 2;
+            }
             options.dump_passes = true;
+            continue;
+        }
+        if (argument == "--check" && options.command == "fmt") {
+            options.format_check = true;
+            continue;
+        }
+        if (argument == "--time-passes") {
+            if (options.command != "build" && options.command != "run" &&
+                options.command != "test") {
+                std::cerr << "langc: `--time-passes` is only valid for build/run/test\n";
+                return 2;
+            }
+            options.time_passes = true;
+            continue;
+        }
+        if (argument == "--dump-sched-dag") {
+            if (options.command != "build" && options.command != "run" &&
+                options.command != "test") {
+                std::cerr << "langc: `--dump-sched-dag` is only valid for build/run/test\n";
+                return 2;
+            }
+            options.dump_sched_dag = true;
+            continue;
+        }
+        if (argument == "-g") {
+            if (options.command != "build" && options.command != "run" &&
+                options.command != "test") {
+                std::cerr << "langc: `-g` is only valid for build/run/test\n";
+                return 2;
+            }
+            options.debug_info = true;
             continue;
         }
         constexpr std::string_view timeout_prefix = "--timeout=";
         if (argument.substr(0, timeout_prefix.size()) == timeout_prefix) {
-            if (options.command != "run") {
-                std::cerr << "langc: `--timeout` is only valid for run\n";
+            if (options.command != "run" && options.command != "test") {
+                std::cerr << "langc: `--timeout` is only valid for run/test\n";
                 return 2;
             }
+            options.timeout_supplied = true;
             if (!parse_positive_seconds(argument.substr(timeout_prefix.size()),
                                         options.timeout_seconds)) {
                 std::cerr << "langc: timeout must be a positive integer number of seconds\n";
@@ -826,15 +1058,22 @@ int parse_options(const int argc, char* argv[], Options& options) {
             std::cerr << "langc: unknown option `" << argument << "`\n";
             return 2;
         }
+        if (options.command == "fmt") {
+            options.paths.emplace_back(argument);
+            continue;
+        }
         if (!options.path.empty()) {
             std::cerr << "langc: " << options.command << " accepts exactly one input file\n";
             return 2;
         }
         options.path = std::string(argument);
     }
-    if (options.path.empty()) {
+    if (options.command != "fmt" && options.path.empty()) {
         std::cerr << "langc: " << options.command << " requires an input file\n";
         return 2;
+    }
+    if (options.command == "test" && !options.timeout_supplied) {
+        options.timeout_seconds = 30;
     }
     return -1;
 }
@@ -859,7 +1098,8 @@ int main(const int argc, char* argv[]) {
         return 2;
     }
     const std::string_view command{argv[1]};
-    if (command != "check" && command != "build" && command != "run") {
+    if (command != "check" && command != "build" && command != "run" &&
+        command != "test" && command != "fmt") {
         print_help();
         std::cerr << "langc: unknown or incomplete command\n";
         return 2;
@@ -881,11 +1121,21 @@ int main(const int argc, char* argv[]) {
         std::cerr << "langc: `--emit=llvm-ir` requires `--backend=llvm`\n";
         return 2;
     }
+    if (options.dump_sched_dag && options.backend != "native") {
+        std::cerr << "langc: `--dump-sched-dag` requires `--backend=native`\n";
+        return 2;
+    }
     if (options.command == "check") {
         return check_command(options);
     }
     if (options.command == "build") {
         return build_command(options);
+    }
+    if (options.command == "test") {
+        return test_command(options);
+    }
+    if (options.command == "fmt") {
+        return fmt_command(options);
     }
     return run_command(options);
 }

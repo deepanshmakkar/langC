@@ -2,6 +2,7 @@
 
 #include "langc/frontend/limits.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -387,11 +388,20 @@ Program Parser::parse() {
             continue;
         }
         seen_item = true;
+        std::vector<std::string> attributes;
+        if (at(TokenKind::Hash)) {
+            attributes = parseAttributes();
+            if (aborted_) {
+                continue;
+            }
+        }
+        const bool is_test_attribute =
+            std::find(attributes.begin(), attributes.end(), "test") != attributes.end();
         if (at(TokenKind::KwPub)) {
             advance();
             const bool unsafe_fn = match(TokenKind::KwUnsafe);
             if (at(TokenKind::KwFn)) {
-                auto function = parseFunction(true, false, false, unsafe_fn);
+                auto function = parseFunction(true, false, false, unsafe_fn, false, is_test_attribute);
                 if (function != nullptr) {
                     program.functions.push_back(std::move(*function));
                 }
@@ -411,7 +421,7 @@ Program Parser::parse() {
         if (at(TokenKind::KwUnsafe)) {
             advance();
             if (at(TokenKind::KwFn)) {
-                auto function = parseFunction(false, false, false, true);
+                auto function = parseFunction(false, false, false, true, false, is_test_attribute);
                 if (function != nullptr) {
                     program.functions.push_back(std::move(*function));
                 }
@@ -422,6 +432,11 @@ Program Parser::parse() {
             continue;
         }
         if (at(TokenKind::KwExtern)) {
+            if (is_test_attribute) {
+                unsupported(current(), "`#[test]` on an extern function");
+                skipBalancedItem();
+                continue;
+            }
             auto functions = parseExtern();
             for (auto& function : functions) {
                 program.functions.push_back(std::move(*function));
@@ -429,7 +444,7 @@ Program Parser::parse() {
             continue;
         }
         if (at(TokenKind::KwFn)) {
-            auto function = parseFunction(false);
+            auto function = parseFunction(false, false, false, false, false, is_test_attribute);
             if (function != nullptr) {
                 program.functions.push_back(std::move(*function));
             }
@@ -440,6 +455,11 @@ Program Parser::parse() {
             if (constant != nullptr) {
                 program.constants.push_back(std::move(*constant));
             }
+            continue;
+        }
+        if (!attributes.empty()) {
+            unsupported(current(), "attribute on this item");
+            skipBalancedItem();
             continue;
         }
         if (at(TokenKind::Hash)) {
@@ -493,6 +513,31 @@ std::unique_ptr<Const> Parser::parseConst(const bool is_public) {
     return constant;
 }
 
+std::vector<std::string> Parser::parseAttributes() {
+    std::vector<std::string> attributes;
+    while (at(TokenKind::Hash)) {
+        const Token start = advance();
+        if (!expect(TokenKind::LBracket, "'['")) {
+            return attributes;
+        }
+        std::string name;
+        if (at(TokenKind::Identifier)) {
+            name = std::string(current().text);
+            advance();
+        }
+        if (!expect(TokenKind::RBracket, "']'")) {
+            return attributes;
+        }
+        if (name != "test") {
+            error("E0701", start, "unsupported attribute `" + name + "`");
+            attributes.push_back(std::move(name));
+            continue;
+        }
+        attributes.push_back(std::move(name));
+    }
+    return attributes;
+}
+
 std::vector<std::unique_ptr<Function>> Parser::parseExtern() {
     advance();
     if (!at(TokenKind::String)) {
@@ -541,7 +586,7 @@ std::vector<std::unique_ptr<Function>> Parser::parseExtern() {
 
 std::unique_ptr<Function> Parser::parseFunction(const bool is_public, const bool is_extern,
                                                 const bool is_c_abi, const bool is_unsafe,
-                                                const bool is_declaration) {
+                                                const bool is_declaration, const bool is_test) {
     const Token function_token = current();
     advance();
     if (!at(TokenKind::Identifier)) {
@@ -612,6 +657,7 @@ std::unique_ptr<Function> Parser::parseFunction(const bool is_public, const bool
         function->is_c_abi = is_c_abi;
         function->is_unsafe = is_unsafe;
         function->is_declaration = true;
+        function->is_test = is_test;
         function->link_name = name;
         return function;
     }
@@ -629,6 +675,7 @@ std::unique_ptr<Function> Parser::parseFunction(const bool is_public, const bool
     function->is_extern = is_extern;
     function->is_c_abi = is_c_abi;
     function->is_unsafe = is_unsafe;
+    function->is_test = is_test;
     function->link_name = name;
     return function;
 }
