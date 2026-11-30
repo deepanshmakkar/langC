@@ -136,6 +136,38 @@ LivenessResult computeLiveness(const Function& function) {
     }
 
     LivenessResult result;
+    result.live_in = live_in;
+    result.live_out = live_out;
+    std::int32_t instruction_count = 0;
+    for (const Block& block : function.blocks) {
+        instruction_count += static_cast<std::int32_t>(block.instructions.size());
+    }
+    result.live_after.assign(static_cast<std::size_t>(std::max<std::int32_t>(instruction_count, 0)),
+                             {});
+    std::int32_t instruction_position = 0;
+    for (std::size_t index = 0; index < count; ++index) {
+        const Block& block = function.blocks.at(index);
+        std::set<std::uint32_t> live = live_out.at(index);
+        if (block.terminator.kind == Terminator::Kind::Return ||
+            block.terminator.kind == Terminator::Kind::Branch) {
+            addVReg(live, block.terminator.value);
+        }
+        for (std::size_t instruction = block.instructions.size(); instruction-- > 0;) {
+            const std::int32_t position = instruction_position +
+                                          static_cast<std::int32_t>(instruction);
+            result.live_after.at(static_cast<std::size_t>(position)) = live;
+            for (const std::uint32_t value : live) {
+                rangeUse(ranges, value, position, position + 1);
+            }
+            for (const std::uint32_t def : block.instructions.at(instruction).defs) {
+                live.erase(def);
+            }
+            for (const Operand& operand : block.instructions.at(instruction).operands) {
+                addVReg(live, operand);
+            }
+        }
+        instruction_position += static_cast<std::int32_t>(block.instructions.size());
+    }
     for (const VReg& reg : function.vregs) {
         auto& pieces = ranges.at(reg.id);
         if (pieces.empty()) {
@@ -159,7 +191,7 @@ LivenessResult computeLiveness(const Function& function) {
 }
 
 Layout allocateLinearScan(const Function& function, const LivenessResult& liveness,
-                          const AllocationOptions& options) {
+                          const AllocationOptions& options, AllocationMetrics* metrics) {
     Layout layout;
     layout.unit.assign(function.vregs.size(), -1);
     layout.slot.assign(function.vregs.size(), -1);
@@ -250,14 +282,26 @@ Layout allocateLinearScan(const Function& function, const LivenessResult& livene
     cursor += layout.outgoing;
     cursor = (cursor + 15) - (cursor + 15) % 16;
     layout.frame_size = cursor;
+    layout.spills = static_cast<std::uint32_t>(std::count_if(
+        layout.slot.begin(), layout.slot.end(), [](const std::int32_t slot) { return slot >= 0; }));
+    layout.moves = 0;
+    layout.iterations = 1;
+    if (metrics != nullptr) {
+        *metrics = {layout.spills, layout.moves, layout.iterations};
+    }
     return layout;
 }
 
-void verifyAllocation(const Function& function, const LivenessResult& liveness) {
+void verifyAllocation(const Function& function, const LivenessResult& liveness,
+                      AllocatorKind kind) {
     if (!function.layout) {
         fail("allocation layout is missing");
     }
     const Layout& layout = *function.layout;
+    if ((kind == AllocatorKind::GraphColoring && layout.allocator != "graph-coloring") ||
+        (kind == AllocatorKind::LinearScan && layout.allocator != "linear-scan")) {
+        fail("allocator kind does not match layout");
+    }
     if (layout.frame_size % 16 != 0) {
         fail("allocated frame is not 16-byte aligned");
     }
@@ -282,15 +326,41 @@ void verifyAllocation(const Function& function, const LivenessResult& liveness) 
             fail("caller-saved XMM unit crosses a call");
         }
     }
-    for (std::size_t left = 0; left < liveness.intervals.size(); ++left) {
-        for (std::size_t right = left + 1; right < liveness.intervals.size(); ++right) {
-            const auto& a = liveness.intervals.at(left);
-            const auto& b = liveness.intervals.at(right);
-            if (layout.unit.at(a.vreg) >= 0 && layout.unit.at(a.vreg) == layout.unit.at(b.vreg) &&
-                a.start < b.end && b.start < a.end) {
-                fail("allocated intervals interfere");
+    std::size_t position = 0;
+    for (const Block& block : function.blocks) {
+        for (std::size_t instruction = 0; instruction < block.instructions.size(); ++instruction) {
+            const std::size_t at = position + instruction;
+            if (at >= liveness.live_after.size()) {
+                fail("liveness does not cover all instructions");
+            }
+            const std::vector<std::uint32_t> defs = block.instructions.at(instruction).defs;
+            for (const std::uint32_t def : defs) {
+                if (def >= units) {
+                    fail("allocated definition vreg out of range");
+                }
+                if (layout.unit.at(def) < 0) {
+                    continue;
+                }
+                for (const std::uint32_t other : liveness.live_after.at(at)) {
+                    if (other >= units || other == def) {
+                        continue;
+                    }
+                    if (layout.unit.at(def) == layout.unit.at(other)) {
+                        fail("allocated values interfere: v" + std::to_string(def) + " and v" +
+                             std::to_string(other) + " share unit " +
+                             std::to_string(layout.unit.at(def)) + " at " +
+                             std::to_string(at));
+                    }
+                }
+                for (const std::uint32_t other : defs) {
+                    if (other != def && other < units &&
+                        layout.unit.at(def) == layout.unit.at(other)) {
+                        fail("allocated simultaneous definitions interfere");
+                    }
+                }
             }
         }
+        position += block.instructions.size();
     }
     for (const std::int32_t saved : layout.saved) {
         if (saved <= 0 || saved >= layout.frame_size) {
@@ -312,6 +382,11 @@ std::string allocationReport(const Function& function, const LivenessResult& liv
             out << " call";
         }
         out << '\n';
+    }
+    if (function.layout) {
+        out << "spills=" << function.layout->spills << " moves=" << function.layout->moves
+            << " iterations=" << function.layout->iterations << " allocator="
+            << function.layout->allocator << '\n';
     }
     return out.str();
 }

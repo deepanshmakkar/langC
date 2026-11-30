@@ -1,5 +1,6 @@
 #include "langc/analysis/borrow.h"
 #include "langc/analysis/ownership.h"
+#include "langc/backend/layout.h"
 #include "langc/backend/regalloc.h"
 #include "langc/backend/schedule.h"
 #include "langc/backend/x86_64.h"
@@ -374,19 +375,28 @@ langc::machine::Program native_program(const Compilation& compilation, bool no_s
     langc::backend::schedule(program, {!no_sched});
     const char* dump = std::getenv("LANGC_DUMP_BACKEND");
     const std::string_view dump_selector(dump == nullptr ? "" : dump);
+    const char* allocator_name = std::getenv("LANGC_RA");
+    const bool graph = allocator_name != nullptr && std::string_view(allocator_name) == "graph";
+    const langc::backend::AllocatorKind kind =
+        graph ? langc::backend::AllocatorKind::GraphColoring
+              : langc::backend::AllocatorKind::LinearScan;
     for (std::size_t index = 0; index < program.functions.size(); ++index) {
         auto& function = program.functions.at(index);
         const auto liveness = langc::backend::computeLiveness(function);
-        auto layout = langc::backend::allocateLinearScan(function, liveness);
+        langc::backend::AllocationMetrics metrics;
+        auto layout = graph ? langc::backend::allocateGraphColoring(function, liveness, {}, &metrics)
+                            : langc::backend::allocateLinearScan(function, liveness, {}, &metrics);
         layout.scheduled = !no_sched;
         function.layout = layout;
+        langc::backend::layoutBlocks(function);
         if (!dump_selector.empty() &&
             (dump_selector == "all" || dump_selector == "allocation")) {
-            std::cerr << "function " << function.name << '\n'
+            std::cerr << "function " << function.name << "\n"
                       << langc::backend::allocationReport(function, liveness);
         }
-        langc::backend::verifyAllocation(function, liveness);
+        langc::backend::verifyAllocation(function, liveness, kind);
     }
+    langc::machine::verify(program);
     if (dump != nullptr && (dump_selector == "all" || dump_selector == "dag")) {
         for (const auto& function : program.functions) {
             std::cerr << langc::backend::scheduleDagText(function);

@@ -1,0 +1,27 @@
+M14 mutation checks (2026-11-30)
+base: 9c6ca12c11122261f3cd34b8d866dc5d7bef4618
+
+[PASS-DETECTED] allocator selection
+mutation: src/driver/main.cpp `const bool graph = allocator_name != nullptr && std::string_view(allocator_name) == "graph";` -> `const bool graph = false;`
+command: cmake --build build/debug -j2 && ctest --test-dir build/debug -R '^langc_m14_native_compare$' --output-on-failure
+result: mutation_rc=1; manifest expects allocator=graph-coloring for LANGC_RA=graph.
+evidence: .tmp/m14-mutations/allocator.{build,ctest}
+
+[NOT-USED] verifier interference condition
+mutation: `if (layout.unit.at(def) == layout.unit.at(other)) {` -> `if (false) {`
+result: mutation_rc=0; valid test fixtures do not inject an interference conflict, so this mutation is not used as evidence.
+evidence: .tmp/m14-mutations/interference.{build,ctest}
+
+[PASS-DETECTED] CFI
+mutation: remove `.cfi_startproc` from src/backend/x86_64.cpp
+command: cmake --build build/debug -j2 && ctest --test-dir build/debug -R '^langc_m14_native_compare$' --output-on-failure
+result: mutation_rc=8; manifest asserts .cfi_startproc/.cfi_endproc.
+evidence: .tmp/m14-mutations/cfi.{build,ctest}
+
+[PASS-DETECTED] deterministic layout
+mutation: src/backend/layout.cpp reverse successor sort -> forward sort
+command: cmake --build build/debug -j2 && ctest --test-dir build/debug -R '^langc_m14_backend$' --output-on-failure
+result: mutation_rc=8; layout order assertion fails.
+evidence: .tmp/m14-mutations/layout.{build,ctest}
+
+Restored sources were rebuilt and full Debug CTest passed: reports/m14/postmutation-ctest.log

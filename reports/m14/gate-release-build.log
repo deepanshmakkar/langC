@@ -1,0 +1,31 @@
+[0/1] Re-running CMake...
+-- langc 0.1.0
+-- C++ compiler: Clang 19.1.7
+-- Target: x86_64-unknown-linux-gnu
+-- Build ID: b5878bb02400-dirty
+-- Build type: Release
+-- ASan: OFF; UBSan: OFF
+-- Configuring done (1.3s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/debianuser/projects/compiler/build/release
+[1/22] Building CXX object CMakeFiles/langc_backend.dir/src/backend/schedule.cpp.o
+[2/22] Building CXX object CMakeFiles/langc_backend.dir/src/backend/regalloc.cpp.o
+[3/22] Building CXX object CMakeFiles/langc_backend.dir/src/backend/machine_ir.cpp.o
+[4/22] Building CXX object CMakeFiles/langc_backend.dir/src/backend/layout.cpp.o
+[5/22] Building CXX object CMakeFiles/langc_backend.dir/src/backend/graph_coloring.cpp.o
+[6/22] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
+[7/22] Building CXX object CMakeFiles/langc_backend.dir/src/backend/x86_64.cpp.o
+[8/22] Linking CXX static library liblangc_backend.a
+[9/22] Building CXX object CMakeFiles/langc_machine_alloc_tests.dir/tests/m13/machine_alloc_test.cpp.o
+[10/22] Building CXX object CMakeFiles/langc_machine_ir_tests.dir/tests/unit/machine_ir_test.cpp.o
+[11/22] Building CXX object CMakeFiles/langc_m13_backend_tests.dir/tests/unit/m13_backend_test.cpp.o
+[12/22] Building CXX object CMakeFiles/langc_m14_backend_tests.dir/tests/unit/m14_backend_test.cpp.o
+[13/22] Building CXX object CMakeFiles/langc_native_call_tests.dir/tests/unit/native_call_test.cpp.o
+[14/22] Linking CXX executable langc
+[15/22] Linking CXX executable langc_machine_ir_tests
+[16/22] Linking CXX executable langc_machine_alloc_tests
+[17/22] Linking CXX executable langc_m13_backend_tests
+[18/22] Linking CXX executable langc_m14_backend_tests
+[19/22] Linking CXX executable langc_native_call_tests
+[20/22] Building CXX object CMakeFiles/langc_native_fat_tests.dir/tests/unit/native_fat_test.cpp.o
+[21/22] Linking CXX executable langc_native_fat_tests

@@ -1,0 +1,70 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/ubsan
+Test project /home/debianuser/projects/compiler/build/ubsan
+      Start  1: langc_support_tests
+ 1/32 Test  #1: langc_support_tests ..............   Passed    0.01 sec
+      Start  2: langc_runtime_tests
+ 2/32 Test  #2: langc_runtime_tests ..............   Passed    0.01 sec
+      Start  3: langc_runtime_abi_tests
+ 3/32 Test  #3: langc_runtime_abi_tests ..........   Passed    0.05 sec
+      Start  4: langc_frontend_tests
+ 4/32 Test  #4: langc_frontend_tests .............   Passed    0.01 sec
+      Start  5: langc_frontend_fuzz_smoke
+ 5/32 Test  #5: langc_frontend_fuzz_smoke ........   Passed    0.21 sec
+      Start  6: langc_check_contract
+ 6/32 Test  #6: langc_check_contract .............   Passed   97.79 sec
+      Start  7: langc_m2_golden
+ 7/32 Test  #7: langc_m2_golden ..................   Passed    0.63 sec
+      Start  8: langc_sema_tests
+ 8/32 Test  #8: langc_sema_tests .................   Passed    1.92 sec
+      Start  9: langc_sema_contract
+ 9/32 Test  #9: langc_sema_contract ..............   Passed    3.21 sec
+      Start 10: langc_ssa_ir_tests
+10/32 Test #10: langc_ssa_ir_tests ...............   Passed    0.09 sec
+      Start 11: langc_machine_ir_tests
+11/32 Test #11: langc_machine_ir_tests ...........   Passed    0.10 sec
+      Start 12: langc_m13_machine_alloc
+12/32 Test #12: langc_m13_machine_alloc ..........   Passed    0.05 sec
+      Start 13: langc_m13_backend
+13/32 Test #13: langc_m13_backend ................   Passed    0.10 sec
+      Start 14: langc_m14_backend
+14/32 Test #14: langc_m14_backend ................   Passed    0.07 sec
+      Start 15: langc_m14_native_compare
+15/32 Test #15: langc_m14_native_compare .........   Passed    4.41 sec
+      Start 16: langc_m13_source_backend
+16/32 Test #16: langc_m13_source_backend .........   Passed    3.12 sec
+      Start 17: langc_m12_call_abi
+17/32 Test #17: langc_m12_call_abi ...............   Passed    0.66 sec
+      Start 18: langc_m12_fat_abi
+18/32 Test #18: langc_m12_fat_abi ................   Passed    0.35 sec
+      Start 19: langc_ssa_opt_tests
+19/32 Test #19: langc_ssa_opt_tests ..............   Passed    1.07 sec
+      Start 20: langc_llvm_memory_tests
+20/32 Test #20: langc_llvm_memory_tests ..........   Passed    0.01 sec
+      Start 21: langc_ssa_tests
+21/32 Test #21: langc_ssa_tests ..................   Passed    0.01 sec
+      Start 22: langc_ownership_tests
+22/32 Test #22: langc_ownership_tests ............   Passed    0.01 sec
+      Start 23: langc_borrow_tests
+23/32 Test #23: langc_borrow_tests ...............   Passed    0.02 sec
+      Start 24: langc_generics_tests
+24/32 Test #24: langc_generics_tests .............   Passed    0.11 sec
+      Start 25: langc_closure_tests
+25/32 Test #25: langc_closure_tests ..............   Passed    0.01 sec
+      Start 26: langc_m4_e2e
+26/32 Test #26: langc_m4_e2e .....................   Passed    8.38 sec
+      Start 27: langc_m11_native
+27/32 Test #27: langc_m11_native .................   Passed    5.93 sec
+      Start 28: langc_m11_no_llvm
+28/32 Test #28: langc_m11_no_llvm ................   Passed    0.52 sec
+      Start 29: langc_bridge_contract
+29/32 Test #29: langc_bridge_contract ............   Passed   12.93 sec
+      Start 30: langc_m4_differential
+30/32 Test #30: langc_m4_differential ............   Passed    3.20 sec
+      Start 31: langc_help
+31/32 Test #31: langc_help .......................   Passed    0.01 sec
+      Start 32: langc_version_contract
+32/32 Test #32: langc_version_contract ...........   Passed    0.09 sec
+
+100% tests passed, 0 tests failed out of 32
+
+Total Test time (real) = 145.16 sec

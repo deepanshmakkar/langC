@@ -1,0 +1,49 @@
+ M CMakeLists.txt
+ M PROJECT_LEDGER.md
+ M SCOPE.md
+ M include/langc/backend/machine_ir.h
+ M include/langc/backend/regalloc.h
+ M reports/m14/OWNER_BLOCKER.md
+ M research/DECISION_LOG.md
+ M src/backend/regalloc.cpp
+ M src/backend/x86_64.cpp
+ M src/driver/main.cpp
+?? .opencode/
+?? include/langc/backend/layout.h
+?? reports/m14/FINDINGS.md
+?? reports/m14/IMPLEMENTATION_PLAN.md
+?? reports/m14/METRICS.md
+?? reports/m14/backend-targeted.log
+?? reports/m14/build-cfi.log
+?? reports/m14/build-compare.log
+?? reports/m14/build-diag.log
+?? reports/m14/build-draft.log
+?? reports/m14/build-graph.log
+?? reports/m14/build-live.log
+?? reports/m14/build-tests.log
+?? reports/m14/ctest-after-unit.log
+?? reports/m14/ctest-cfi.log
+?? reports/m14/ctest-draft.log
+?? reports/m14/ctest-live.log
+?? reports/m14/diag.txt
+?? reports/m14/gate-asan-build.log
+?? reports/m14/gate-asan-ctest.log
+?? reports/m14/gate-asan-ubsan-build.log
+?? reports/m14/gate-asan-ubsan-ctest.log
+?? reports/m14/gate-debug-build.log
+?? reports/m14/gate-debug-ctest.log
+?? reports/m14/gate-gcc-build.log
+?? reports/m14/gate-gcc-ctest.log
+?? reports/m14/gate-release-build.log
+?? reports/m14/gate-release-ctest.log
+?? reports/m14/gate-ubsan-build.log
+?? reports/m14/gate-ubsan-ctest.log
+?? reports/m14/mutations.log
+?? reports/m14/native-compare-targeted.log
+?? reports/m14/postmutation-ctest.log
+?? reports/m14/reviewer-round1.diff
+?? reports/m14/reviewer-round1.status
+?? src/backend/graph_coloring.cpp
+?? src/backend/layout.cpp
+?? tests/m14/
+?? tests/unit/m14_backend_test.cpp

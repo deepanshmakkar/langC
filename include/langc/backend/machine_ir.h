@@ -232,8 +232,13 @@ struct Layout {
     std::vector<std::int32_t> slot;
     std::vector<std::int32_t> object;
     std::vector<std::int32_t> saved;
+    std::vector<std::uint32_t> block_order;
     std::int32_t outgoing = 0;
     std::int32_t frame_size = 0;
+    std::uint32_t spills = 0;
+    std::uint32_t moves = 0;
+    std::uint32_t iterations = 1;
+    std::string allocator = "linear-scan";
     bool scheduled = false;
 };
 

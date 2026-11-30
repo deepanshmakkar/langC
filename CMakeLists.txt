@@ -161,6 +161,8 @@ add_library(langc_backend STATIC
     src/backend/machine_ir.cpp
     src/backend/schedule.cpp
     src/backend/regalloc.cpp
+    src/backend/graph_coloring.cpp
+    src/backend/layout.cpp
     src/backend/x86_64.cpp
 )
 target_link_libraries(langc_backend PUBLIC langc::ssa)
@@ -266,6 +268,16 @@ if(BUILD_TESTING)
     target_link_libraries(langc_m13_backend_tests PRIVATE langc::backend langc::ssa)
     target_compile_options(langc_m13_backend_tests PRIVATE -UNDEBUG)
     add_test(NAME langc_m13_backend COMMAND langc_m13_backend_tests)
+
+    add_executable(langc_m14_backend_tests tests/unit/m14_backend_test.cpp)
+    target_link_libraries(langc_m14_backend_tests PRIVATE langc::backend)
+    target_compile_options(langc_m14_backend_tests PRIVATE -UNDEBUG)
+    add_test(NAME langc_m14_backend COMMAND langc_m14_backend_tests)
+
+    add_test(
+        NAME langc_m14_native_compare
+        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m14/native_compare.sh"
+                "$<TARGET_FILE:langc>")
 
     add_test(
         NAME langc_m13_source_backend

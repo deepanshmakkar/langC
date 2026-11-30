@@ -1,0 +1,80 @@
+PASS pressure linear default build
+PASS pressure linear allocator report
+PASS pressure linear default run
+PASS pressure linear default asm
+PASS pressure linear no-sched build
+PASS pressure linear allocator report
+PASS pressure linear no-sched run
+PASS pressure linear no-sched asm
+PASS branch linear default build
+PASS branch linear allocator report
+PASS branch linear default run
+PASS branch linear default asm
+PASS branch linear no-sched build
+PASS branch linear allocator report
+PASS branch linear no-sched run
+PASS branch linear no-sched asm
+PASS call_return linear default build
+PASS call_return linear allocator report
+PASS call_return linear default run
+PASS call_return linear default asm
+PASS call_return linear no-sched build
+PASS call_return linear allocator report
+PASS call_return linear no-sched run
+PASS call_return linear no-sched asm
+PASS pressure graph default build
+PASS pressure graph allocator report
+PASS pressure graph default run
+PASS pressure graph default asm
+PASS pressure graph no-sched build
+PASS pressure graph allocator report
+PASS pressure graph no-sched run
+PASS pressure graph no-sched asm
+PASS branch graph default build
+PASS branch graph allocator report
+PASS branch graph default run
+PASS branch graph default asm
+PASS branch graph no-sched build
+PASS branch graph allocator report
+PASS branch graph no-sched run
+PASS branch graph no-sched asm
+PASS call_return graph default build
+PASS call_return graph allocator report
+PASS call_return graph default run
+PASS call_return graph default asm
+PASS call_return graph no-sched build
+PASS call_return graph allocator report
+PASS call_return graph no-sched run
+PASS call_return graph no-sched asm
+PASS linear allocator identity
+PASS graph allocator identity
+PASS CFI start
+PASS CFI end
+PASS graph pressure spills
+PASS linear pressure spill recorded
+METRICS allocator corpus=2 fixtures=3 modes
+spills=2 moves=0 iterations=2 allocator=graph-coloring
+spills=2 moves=0 iterations=2 allocator=graph-coloring
+spills=0 moves=0 iterations=1 allocator=linear-scan
+spills=0 moves=0 iterations=1 allocator=linear-scan
+spills=0 moves=0 iterations=1 allocator=graph-coloring
+spills=0 moves=0 iterations=1 allocator=graph-coloring
+spills=0 moves=0 iterations=1 allocator=linear-scan
+spills=0 moves=0 iterations=1 allocator=linear-scan
+spills=46 moves=0 iterations=2 allocator=graph-coloring
+spills=46 moves=0 iterations=2 allocator=graph-coloring
+spills=9 moves=0 iterations=1 allocator=linear-scan
+spills=13 moves=0 iterations=1 allocator=linear-scan
+code-size branch-graph-default.size 1659 bytes
+code-size branch-graph-no-sched.size 1659 bytes
+code-size branch-linear-default.size 1597 bytes
+code-size branch-linear-no-sched.size 1599 bytes
+code-size call_return-graph-default.size 1268 bytes
+code-size call_return-graph-no-sched.size 1268 bytes
+code-size call_return-linear-default.size 1267 bytes
+code-size call_return-linear-no-sched.size 1267 bytes
+code-size pressure-graph-default.size 5938 bytes
+code-size pressure-graph-no-sched.size 5938 bytes
+code-size pressure-linear-default.size 4790 bytes
+code-size pressure-linear-no-sched.size 4910 bytes
+M14 native comparison checks: 54, failures: 0

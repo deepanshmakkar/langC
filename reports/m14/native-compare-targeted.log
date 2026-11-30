@@ -1,0 +1,8 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/debug
+Test project /home/debianuser/projects/compiler/build/debug
+    Start 15: langc_m14_native_compare
+1/1 Test #15: langc_m14_native_compare .........   Passed    3.01 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   3.01 sec

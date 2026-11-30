@@ -1,0 +1,13 @@
+[1/13] Building CXX object CMakeFiles/langc_backend.dir/src/backend/layout.cpp.o
+[2/13] Building CXX object CMakeFiles/langc_backend.dir/src/backend/regalloc.cpp.o
+[3/13] Building CXX object CMakeFiles/langc_backend.dir/src/backend/x86_64.cpp.o
+[4/13] Linking CXX static library liblangc_backend.a
+[5/13] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
+[6/13] Building CXX object CMakeFiles/langc_m14_backend_tests.dir/tests/unit/m14_backend_test.cpp.o
+[7/13] Linking CXX executable langc_machine_ir_tests
+[8/13] Linking CXX executable langc
+[9/13] Linking CXX executable langc_machine_alloc_tests
+[10/13] Linking CXX executable langc_m13_backend_tests
+[11/13] Linking CXX executable langc_m14_backend_tests
+[12/13] Linking CXX executable langc_native_fat_tests
+[13/13] Linking CXX executable langc_native_call_tests

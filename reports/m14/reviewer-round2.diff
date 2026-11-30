@@ -1,0 +1,504 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 90bb282..1418d13 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -161,6 +161,8 @@ add_library(langc_backend STATIC
+     src/backend/machine_ir.cpp
+     src/backend/schedule.cpp
+     src/backend/regalloc.cpp
++    src/backend/graph_coloring.cpp
++    src/backend/layout.cpp
+     src/backend/x86_64.cpp
+ )
+ target_link_libraries(langc_backend PUBLIC langc::ssa)
+@@ -267,6 +269,16 @@ if(BUILD_TESTING)
+     target_compile_options(langc_m13_backend_tests PRIVATE -UNDEBUG)
+     add_test(NAME langc_m13_backend COMMAND langc_m13_backend_tests)
+ 
++    add_executable(langc_m14_backend_tests tests/unit/m14_backend_test.cpp)
++    target_link_libraries(langc_m14_backend_tests PRIVATE langc::backend)
++    target_compile_options(langc_m14_backend_tests PRIVATE -UNDEBUG)
++    add_test(NAME langc_m14_backend COMMAND langc_m14_backend_tests)
++
++    add_test(
++        NAME langc_m14_native_compare
++        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/m14/native_compare.sh"
++                "$<TARGET_FILE:langc>")
++
+     add_test(
+         NAME langc_m13_source_backend
+         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/m13/source_and_backend_test.sh
+diff --git a/PROJECT_LEDGER.md b/PROJECT_LEDGER.md
+index 5a2b694..6c1c01e 100755
+--- a/PROJECT_LEDGER.md
++++ b/PROJECT_LEDGER.md
+@@ -9,7 +9,7 @@
+ - Stage: M1–M12 accepted; **M12 independently PASSed and committed as `4a493e85bb2bbb51144bdbf9b2975abdf4a6c11c`; clean post-commit verification passed**. M11 implementation is `98bb11cab8d7856ae92e848f35608c6f2ab56f61`; acceptance records are `84dbee0c96232e649c6553a45c551357d9fe568d`. M12 acceptance records are `reports/m12/FINAL_REPORT.md`.
+ - Host: Debian GNU/Linux 13 (trixie) under WSL 2, 14 CPUs, 7.5 GiB RAM; `/tmp` read-only, so builds use `.tmp/`.
+ - Toolchain: CMake 3.31.6, Ninja 1.12.1, GCC 14.2.0, Clang/LLVM 19.1.7, clang-format 19.1.7, clang-tidy 19.1.7, Git 2.47.3, Python 3.13.5, binutils 2.44, bubblewrap 0.12.0.
+-- Next: OWNER_BLOCKER B04 — M14 requested by owner m12821, but current authority stops at M13 and no M14 reviewer route/source boundary is authorized. No M14 source change or gate claim until owner resolves B04. See `reports/m14/OWNER_BLOCKER.md`.
++- Next: M14 implementation and all local gates complete; fresh independent Beam PASS pending. M13 source subset frozen and M13 remains accepted with independent PASS. No M14 stage or commit yet.
+ - Last accepted implementation commit: `4a493e85bb2bbb51144bdbf9b2975abdf4a6c11c` (M12); prior `98bb11cab8d7856ae92e848f35608c6f2ab56f61` (M11) and `b542756adbdac5b17e70e6ef660e31f7873dc2fd` (M10b review verdicts 8–18 and ledger), implementation `1456f68`; prior accepted milestones are recorded below.
+ 
+ ## Decisions
+@@ -26,6 +26,7 @@
+ | D09 | Implementer: `deepseek/deepseek-flash` / `high`; reviewer: same model / `max` in fresh `reviewer` delegates. | APPROVED; owner-verified routing and model settings. |
+ | D10 | One delegate at a time; delegate depth 1. | APPROVED |
+ | D12 | M12 source-level expansion explicitly deferred; frozen §3 source subset retained; backend/runtime work preserved. | APPROVED 2026-11-29; owner `m07085`, reaffirmed `m07911`; see `SCOPE.md` §12 |
++| D14 | M14 explicitly authorized; M13 source subset frozen; D11 Beam reviewer route extended to M14 only at strongest supported reasoning; M13 discrepancy recorded without reopening. | APPROVED 2026-11-30; owner `m12851`; `SCOPE.md` §12; `research/DECISION_LOG.md` D14; `reports/m14/OWNER_BLOCKER.md` |
+ | D13 | M13 takes up the M12-deferred source-level capabilities in a bounded M13 subset; D11 reviewer route extended to M13 only. | APPROVED 2026-11-29; owner `m08061`; exact subset in `SCOPE.md` §3/§12; `opencode-go/beam-free`, strongest supported reasoning, fresh/read-only; DeepSeek HTTP 402 must not block; no M14+ authorization |
+ | D11 | Alternative reviewer route: Reflection Beam 1.0 501B A23B, `opencode-go/beam-free`, accepted `xhigh` reasoning for M11/M12, strongest supported configuration for M13, fresh read-only independent context; acceptance criteria unchanged. | APPROVED 2026-11-28 for M11 (`m04022`); EXTENDED to M12 only 2026-11-29 (`m07945`), M12 PASS with 0 findings; EXTENDED to M13 only 2026-11-29 (`m08061`), M13 PASS rounds 2 and 3 with 0 findings; no authorization for later milestones. |
+ 
+@@ -81,6 +82,7 @@
+ | 2026-11-13 | Bridge scope reconciliation | `SCOPE.md` §9.1 makes the post-MVP bridge (deferred v2.1 M3) a mandatory gate before full v2.1 M5. Ledger corrected: next stage is Bridge, not M5. Scope is modules/imports/visibility, explicit casts, restricted CTFE, trait resolution and remaining M3 name/type/inference obligations; normative specs unchanged. | `SCOPE.md:378-394`; `spec/.../08_EXECUTION_PLAN_AND_QUALITY_GATES.md:34-38` |
+ | 2026-11-30 | M13 | Scheduler, liveness/live intervals, linear scan, spill/frame lowering and authorized source/FFI/bundled-module extension implemented. Reviewer round 1 remediated; 30/30 local gates green in Debug/Release/ASan/UBSan/ASan+UBSan/GCC; mutation checks fail all seeded defects and restored tree regreen. Round 2 PASS; post-commit exposed N4 runtime-ABI test portability defect, fixed and regreen in six configs; round 3 fresh PASS 0 findings. Committed `f58bd8cefe96` and `6882a6d4a33d`; clean post-commit Debug 30/30. | `reports/m13/FINDINGS.md`; `reports/m13/gate-*-ctest.log`; `reports/m13/gate-*-ctest-final.log`; `reports/m13/mutations.log`; `reports/m13/postmutation-ctest.log`; `reports/m13/reviewer-round2.txt`; `reports/m13/reviewer-round3.txt`; `reports/m13/postcommit/final/ctest.log` |
+ | 2026-11-30 | M14 blocker | Owner requested M14 (m12821); current authority explicitly stops at M13 and D11 route is M13-only. Recorded OWNER_BLOCKER B04; no source change, stage or commit. Owner input needed: authorize M14 scope/SCOPE §12 amendment, specify reviewer route, confirm frozen M13 source subset or new source scope. | `reports/m14/OWNER_BLOCKER.md`; `SCOPE.md:124,430,510`; `PROJECT_LEDGER.md` D11/D13 |
++| 2026-11-30 | M14 implementation | Graph coloring, precise liveness, deterministic layout/fall-through, post-RA verification, CFI and allocator comparison tests implemented; six configs 32/32; mutation checks and metrics recorded. Local evidence only pending independent review. | `reports/m14/FINDINGS.md`; `reports/m14/METRICS.md`; `reports/m14/gate-*-ctest.log` |
+ 
+ ## Milestone Ledger
+ | Stage | Status | Evidence / next gate | Commit |
+@@ -104,7 +106,7 @@
+ |---|---|---|---|---|
+ | B01 | Setup | Reviewer is not an enforced read-only principal → reviewer allowlist includes Bash → owner-verified bubblewrap read-only repository; write isolation PASS. Bash remains a soft allowlist, so no confidentiality claim is made. | `reports/setup/ORCHESTRATION_AND_SANDBOX_VERIFICATION.md` | RESOLVED 2026-11-13 |
+ | B03 | M12 | Configured reviewer `deepseek/deepseek-flash` returned exit 0 with no final text/no tool activity in three fresh contexts (`del_mx1somaj_d62a`, `del_mx1sprry_mks5`, `del_mx1ug8hy_pj42`); M11-only D11 route needed extension. | `reports/m12/OWNER_BLOCKER.md`; owner `m07945` | RESOLVED 2026-11-29 by D11 M12-only extension. |
+-| B04 | M14 | Owner requested M14 (m12821), but `SCOPE.md:124,510` and D13 state no M14+ capability is authorized; D11 reviewer route is explicitly M11/M12/M13 only and configured D09 reviewer is unavailable. | `reports/m14/OWNER_BLOCKER.md`; owner `m12821` | OPEN — owner must authorize M14 scope, reviewer route and source boundary. |
++| B04 | M14 | Owner requested M14 (m12821), but `SCOPE.md:124,510` and D13 state no M14+ capability is authorized; D11 reviewer route is explicitly M11/M12/M13 only and configured D09 reviewer is unavailable. | `reports/m14/OWNER_BLOCKER.md`; owner `m12851` | RESOLVED 2026-11-30 by D14: M14 authorized with frozen source subset and M14-only Beam reviewer extension. |
+ 
+ ## Evidence Rules
+ - Store milestone logs, exact diffs, test results and full review rounds in `reports/<milestone>/`.
+@@ -270,4 +272,4 @@
+ ## 2026-11-30 — M14 owner blocker B04
+ - User/owner `m12821`: "move to m14 now". No M14 implementation was started.
+ - Authority conflict: `SCOPE.md:124,510` and D13 explicitly state no M14+ capability is authorized; D11's independent reviewer route is approved for M11/M12/M13 only, with no later-milestone authorization. Configured D09 DeepSeek reviewer remains unavailable for a final verdict.
+-- Owner input needed: (1) explicit M14 implementation authorization and SCOPE §12/ledger amendment replacing "no M14+ capability is authorized"; (2) M14 reviewer route, e.g. D11 extension to `opencode-go/beam-free` at strongest supported reasoning, fresh/read-only/independent; (3) confirmation that M14 keeps the M13 source subset frozen (default) or an exact new source scope. Detail: `reports/m14/OWNER_BLOCKER.md`.
++- RESOLVED by owner `m12851` (D14): M14 authorized, M13 source subset frozen, D11 route extended to M14 only with `opencode-go/beam-free` at strongest supported reasoning. Owner's statement that M13 review is pending is recorded; repository evidence shows M13 PASS under D13/Beam and accepted commits. No M13 reopening.
+diff --git a/SCOPE.md b/SCOPE.md
+index 98d4044..4d8b5a7 100644
+--- a/SCOPE.md
++++ b/SCOPE.md
+@@ -507,7 +507,15 @@ This decision was reaffirmed by owner message `m07911`; no deferred feature is i
+ 
+ Owner message `m08061` explicitly authorizes M13 to take up the capabilities deferred by `m07085`/`m07911`: floating-point source support, additional integer widths and non-i32 scalars, source-level `extern "C"`, source-level `unsafe`, bundled modules and canonical language-side source/library fixtures. This is an M13-specific scope amendment; it does not rewrite the historical meaning of `m07911` and does not reopen M12.
+ 
+-The authorized M13 source subset is the exact list in §3's “M13 owner-approved source-level extension”. M13 retains its normative gate for dependency-aware local scheduling, machine liveness/live intervals, linear scan, fixed-register constraints, spills and frame lowering, with schedule on/off agreement and high-pressure/call/loop plus ABI/stack-alignment fixtures. No unrelated restriction is relaxed, the normative specification files are not amended, and no M14+ capability is authorized.
++The authorized M13 source subset is the exact list in §3's “M13 owner-approved source-level extension”. M13 retains its normative gate for dependency-aware local scheduling, machine liveness/live intervals, linear scan, fixed-register constraints, spills and frame lowering, with schedule on/off agreement and high-pressure/call/loop plus ABI/stack-alignment fixtures. No unrelated restriction is relaxed, the normative specification files are not amended, and no M14+ capability is authorized by this M13 decision.
++
++### M14 owner decision — M14 authorized, M13 source subset frozen (2026-11-30)
++
++Owner message `m12851` explicitly authorizes M14, subject to the existing M14 definition in §9.2 and its normative gate. This M14 decision supersedes the historical “no M14+ capability is authorized” sentence above only for M14; it does not rewrite the M13 decision, reopen M13, or authorize M15+.
++
++M14 may inspect, analyse dependencies and plan immediately. Implementation may proceed because M13 already has independent PASS evidence under D13 (`reports/m13/reviewer-round2.txt`, `reports/m13/reviewer-round3.txt`) and accepted commits; the owner statement that M13 review is pending is recorded but no M13 gate, criterion or acceptance record is changed. The M13 source subset remains frozen; M14 must not add source-language constructs, semantics or fixtures beyond earlier accepted scope without a separate owner decision.
++
++The M14 independent reviewer route is D11's alternative route extended to M14 only: OpenCode Go provider, `opencode-go/beam-free` (Reflection Beam), strongest available supported reasoning, fresh context, read-only repository access, independent of the implementer. The actual reasoning configuration used must be recorded at dispatch. Acceptance and independence standards are unchanged. This extension does not alter the M13 reviewer assignment or authorize any later milestone.
+ 
+ ### 2026-11-15 — M7 typed-model engine boundary
+ 
+diff --git a/include/langc/backend/machine_ir.h b/include/langc/backend/machine_ir.h
+index 8bdea08..492805d 100644
+--- a/include/langc/backend/machine_ir.h
++++ b/include/langc/backend/machine_ir.h
+@@ -232,8 +232,13 @@ struct Layout {
+     std::vector<std::int32_t> slot;
+     std::vector<std::int32_t> object;
+     std::vector<std::int32_t> saved;
++    std::vector<std::uint32_t> block_order;
+     std::int32_t outgoing = 0;
+     std::int32_t frame_size = 0;
++    std::uint32_t spills = 0;
++    std::uint32_t moves = 0;
++    std::uint32_t iterations = 1;
++    std::string allocator = "linear-scan";
+     bool scheduled = false;
+ };
+ 
+diff --git a/include/langc/backend/regalloc.h b/include/langc/backend/regalloc.h
+index 8111a04..9c91b59 100644
+--- a/include/langc/backend/regalloc.h
++++ b/include/langc/backend/regalloc.h
+@@ -4,10 +4,14 @@
+ #include "langc/backend/schedule.h"
+ 
+ #include <cstdint>
++#include <set>
++#include <string>
+ #include <vector>
+ 
+ namespace langc::backend {
+ 
++enum class AllocatorKind : std::uint8_t { LinearScan, GraphColoring };
++
+ struct LiveInterval {
+     std::uint32_t vreg = 0;
+     std::int32_t start = 0;
+@@ -17,6 +21,10 @@ struct LiveInterval {
+ 
+ struct LivenessResult {
+     std::vector<LiveInterval> intervals;
++    std::vector<std::set<std::uint32_t>> live_in;
++    std::vector<std::set<std::uint32_t>> live_out;
++    // Flattened set of values live immediately after each instruction, in block order.
++    std::vector<std::set<std::uint32_t>> live_after;
+ };
+ 
+ struct AllocationOptions {
+@@ -24,11 +32,23 @@ struct AllocationOptions {
+     std::uint32_t xmm_units = 14;
+ };
+ 
++struct AllocationMetrics {
++    std::uint32_t spills = 0;
++    std::uint32_t moves = 0;
++    std::uint32_t iterations = 0;
++};
++
+ [[nodiscard]] LivenessResult computeLiveness(const machine::Function& function);
+ [[nodiscard]] machine::Layout allocateLinearScan(const machine::Function& function,
+                                                  const LivenessResult& liveness,
+-                                                 const AllocationOptions& options = {});
+-void verifyAllocation(const machine::Function& function, const LivenessResult& liveness);
++                                                 const AllocationOptions& options = {},
++                                                 AllocationMetrics* metrics = nullptr);
++[[nodiscard]] machine::Layout allocateGraphColoring(const machine::Function& function,
++                                                    const LivenessResult& liveness,
++                                                    const AllocationOptions& options = {},
++                                                    AllocationMetrics* metrics = nullptr);
++void verifyAllocation(const machine::Function& function, const LivenessResult& liveness,
++                      AllocatorKind kind = AllocatorKind::LinearScan);
+ [[nodiscard]] std::string allocationReport(const machine::Function& function,
+                                            const LivenessResult& liveness);
+ [[nodiscard]] std::string scheduleDagText(const machine::Function& function);
+diff --git a/reports/m14/OWNER_BLOCKER.md b/reports/m14/OWNER_BLOCKER.md
+index 2cb50e5..ad8a7f0 100644
+--- a/reports/m14/OWNER_BLOCKER.md
++++ b/reports/m14/OWNER_BLOCKER.md
+@@ -2,7 +2,7 @@
+ 
+ - Date: 2026-11-30.
+ - Trigger: user message m12821, "move to m14 now".
+-- Status: OPEN.
++- Status: RESOLVED 2026-11-30 by owner message `m12851`; B04 closed. M14 authorization is recorded in `SCOPE.md` §12, `research/DECISION_LOG.md` D14 and `PROJECT_LEDGER.md`.
+ - Base: `9c6ca12c11122261f3cd34b8d866dc5d7bef4618`; M13 accepted, tree otherwise clean except untracked `.opencode/`.
+ 
+ ## Why this is an owner blocker
+@@ -22,4 +22,10 @@ M14 is listed in `SCOPE.md:430` and its normative gate is in `spec/compiler_tool
+ 2. Specify the M14 reviewer route: extend D11 (`opencode-go/beam-free`, strongest supported reasoning, fresh/read-only/independent) to M14, or name another usable route.
+ 3. Confirm whether M14 keeps the M13 source subset frozen (`SCOPE.md` §3) or grants any new source-level capability; the default for this blocker is frozen source scope, M14 backend-only.
+ 
+-No source code has been changed for M14. No M14 gate is claimed.
++## Resolution (owner `m12851`)
++
++The owner explicitly authorized M14, extended D11's `opencode-go/beam-free` reviewer route to M14 only at strongest supported reasoning, froze the M13 source subset, and required dependency inspection/planning before implementation. The exact authorization is recorded in D14. No M14 compiler implementation has started; only planning is authorized at this point.
++
++The owner message states M13 review remains pending and names DeepSeek `max` as the M13 reviewer. Repository evidence shows M13 independent PASS under D13's Beam route (`reports/m13/reviewer-round2.txt`, `reports/m13/reviewer-round3.txt`) and accepted commits `f58bd8c`, `6882a6d`, `9c6ca12`. This discrepancy is preserved in D14; no M13 acceptance criterion or verdict was changed, and the condition that M13 PASS before M14 implementation is satisfied by the existing record. No M12/M13 reopening occurred.
++
++The implementer session currently reports `PI_PROVIDER=opencode-go`, `PI_MODEL=hy4-flash-free`. The owner requested HungerG Free; this environment/model identifier is recorded for transparency. No model change was made by this session; implementation planning proceeds in the primary implementer session, and any model mismatch must be resolved by the owner before delegating M14 write work outside the one-writer workflow.
+diff --git a/research/DECISION_LOG.md b/research/DECISION_LOG.md
+index e4917c2..6720f89 100644
+--- a/research/DECISION_LOG.md
++++ b/research/DECISION_LOG.md
+@@ -139,3 +139,13 @@ before the typed projection (`src/driver/main.cpp`).
+ - Reviewer route: owner `m08061` extended D11 to M13 only. Authorized model `opencode-go/beam-free` (Reflection Beam), strongest supported reasoning configuration, fresh context, read-only repository access, independent of the implementer. DeepSeek V4.1 Flash is not required for M13 review and its prior HTTP 402 failure must not block progress. Acceptance criteria are unchanged.
+ - Rationale: source-level fixtures must exercise the actual parser→sema→IR→backend→runtime path; synthetic IR alone cannot satisfy the owner-authorized expansion. The bounded subset keeps the work coherent with the present compiler architecture without silently pulling in later-milestone features.
+ - Evidence: owner message `m08061`; `SCOPE.md` §3/§12; `PROJECT_LEDGER.md` D13; `reports/m13/IMPLEMENTATION_PLAN.md`.
++
++## D14 — M14 authorization and D11 reviewer extension (2026-11-30)
++
++- Decision: owner `m12851` explicitly authorizes M14 implementation after recording this decision and completing dependency analysis/planning. M14 uses its existing §9.2 definition and normative gate; no arbitrary scope expansion, no carrying deferred work into M14 without an explicit basis, and no M15+ or M12/M13 reopening.
++- Source boundary: the M13 source subset in `SCOPE.md` §3 remains frozen. M14 may build on capabilities accepted in earlier milestones but may not silently expand the source language or reinterpret M13 deferrals. Any new source-language or semantic capability requires a separate owner decision.
++- M13 status: owner `m12851` states M13 review remains pending and names DeepSeek V4.1 Flash `max` as the previously authorized M13 reviewer. Repository records instead show M13 independent PASS under D13's Beam route (`reports/m13/reviewer-round2.txt`, `reports/m13/reviewer-round3.txt`) and accepted commits `f58bd8c`, `6882a6d`, `9c6ca12`. This discrepancy is recorded; no M13 criterion, verdict or acceptance record is reopened or changed. The owner condition that M13 pass before M14 implementation is already satisfied by existing evidence.
++- Reviewer route: owner `m12851` extends D11 to M14 only. Authorized provider OpenCode Go, model `opencode-go/beam-free` (Reflection Beam), strongest available supported reasoning, fresh context, read-only repository access, independent of the HungerG Free implementer session. The actual reasoning configuration used must be recorded at review dispatch; do not assume Beam supports DeepSeek's `max` variant. Acceptance criteria and verification standards are unchanged.
++- Rationale: M14 requires an independent graph-coloring allocator and backend-hardening gate while preserving the accepted linear-scan path and frozen source scope. A milestone-specific D11 extension avoids reusing an unauthorized reviewer route.
++- Records required by owner: `SCOPE.md` §12, this D14 entry, `PROJECT_LEDGER.md`, `reports/m14/OWNER_BLOCKER.md`. Historical D11/D12/D13 entries are preserved.
++- Evidence: owner message `m12851`; `reports/m14/OWNER_BLOCKER.md`; `spec/compiler_toolchain_spec_v2_1/08_EXECUTION_PLAN_AND_QUALITY_GATES.md:100-104`.
+diff --git a/src/backend/regalloc.cpp b/src/backend/regalloc.cpp
+index e532f34..908b5d4 100644
+--- a/src/backend/regalloc.cpp
++++ b/src/backend/regalloc.cpp
+@@ -136,6 +136,38 @@ LivenessResult computeLiveness(const Function& function) {
+     }
+ 
+     LivenessResult result;
++    result.live_in = live_in;
++    result.live_out = live_out;
++    std::int32_t instruction_count = 0;
++    for (const Block& block : function.blocks) {
++        instruction_count += static_cast<std::int32_t>(block.instructions.size());
++    }
++    result.live_after.assign(static_cast<std::size_t>(std::max<std::int32_t>(instruction_count, 0)),
++                             {});
++    std::int32_t instruction_position = 0;
++    for (std::size_t index = 0; index < count; ++index) {
++        const Block& block = function.blocks.at(index);
++        std::set<std::uint32_t> live = live_out.at(index);
++        if (block.terminator.kind == Terminator::Kind::Return ||
++            block.terminator.kind == Terminator::Kind::Branch) {
++            addVReg(live, block.terminator.value);
++        }
++        for (std::size_t instruction = block.instructions.size(); instruction-- > 0;) {
++            const std::int32_t position = instruction_position +
++                                          static_cast<std::int32_t>(instruction);
++            result.live_after.at(static_cast<std::size_t>(position)) = live;
++            for (const std::uint32_t value : live) {
++                rangeUse(ranges, value, position, position + 1);
++            }
++            for (const std::uint32_t def : block.instructions.at(instruction).defs) {
++                live.erase(def);
++            }
++            for (const Operand& operand : block.instructions.at(instruction).operands) {
++                addVReg(live, operand);
++            }
++        }
++        instruction_position += static_cast<std::int32_t>(block.instructions.size());
++    }
+     for (const VReg& reg : function.vregs) {
+         auto& pieces = ranges.at(reg.id);
+         if (pieces.empty()) {
+@@ -159,7 +191,7 @@ LivenessResult computeLiveness(const Function& function) {
+ }
+ 
+ Layout allocateLinearScan(const Function& function, const LivenessResult& liveness,
+-                          const AllocationOptions& options) {
++                          const AllocationOptions& options, AllocationMetrics* metrics) {
+     Layout layout;
+     layout.unit.assign(function.vregs.size(), -1);
+     layout.slot.assign(function.vregs.size(), -1);
+@@ -250,14 +282,26 @@ Layout allocateLinearScan(const Function& function, const LivenessResult& livene
+     cursor += layout.outgoing;
+     cursor = (cursor + 15) - (cursor + 15) % 16;
+     layout.frame_size = cursor;
++    layout.spills = static_cast<std::uint32_t>(std::count_if(
++        layout.slot.begin(), layout.slot.end(), [](const std::int32_t slot) { return slot >= 0; }));
++    layout.moves = 0;
++    layout.iterations = 1;
++    if (metrics != nullptr) {
++        *metrics = {layout.spills, layout.moves, layout.iterations};
++    }
+     return layout;
+ }
+ 
+-void verifyAllocation(const Function& function, const LivenessResult& liveness) {
++void verifyAllocation(const Function& function, const LivenessResult& liveness,
++                      AllocatorKind kind) {
+     if (!function.layout) {
+         fail("allocation layout is missing");
+     }
+     const Layout& layout = *function.layout;
++    if ((kind == AllocatorKind::GraphColoring && layout.allocator != "graph-coloring") ||
++        (kind == AllocatorKind::LinearScan && layout.allocator != "linear-scan")) {
++        fail("allocator kind does not match layout");
++    }
+     if (layout.frame_size % 16 != 0) {
+         fail("allocated frame is not 16-byte aligned");
+     }
+@@ -282,15 +326,41 @@ void verifyAllocation(const Function& function, const LivenessResult& liveness)
+             fail("caller-saved XMM unit crosses a call");
+         }
+     }
+-    for (std::size_t left = 0; left < liveness.intervals.size(); ++left) {
+-        for (std::size_t right = left + 1; right < liveness.intervals.size(); ++right) {
+-            const auto& a = liveness.intervals.at(left);
+-            const auto& b = liveness.intervals.at(right);
+-            if (layout.unit.at(a.vreg) >= 0 && layout.unit.at(a.vreg) == layout.unit.at(b.vreg) &&
+-                a.start < b.end && b.start < a.end) {
+-                fail("allocated intervals interfere");
++    std::size_t position = 0;
++    for (const Block& block : function.blocks) {
++        for (std::size_t instruction = 0; instruction < block.instructions.size(); ++instruction) {
++            const std::size_t at = position + instruction;
++            if (at >= liveness.live_after.size()) {
++                fail("liveness does not cover all instructions");
++            }
++            const std::vector<std::uint32_t> defs = block.instructions.at(instruction).defs;
++            for (const std::uint32_t def : defs) {
++                if (def >= units) {
++                    fail("allocated definition vreg out of range");
++                }
++                if (layout.unit.at(def) < 0) {
++                    continue;
++                }
++                for (const std::uint32_t other : liveness.live_after.at(at)) {
++                    if (other >= units || other == def) {
++                        continue;
++                    }
++                    if (layout.unit.at(def) == layout.unit.at(other)) {
++                        fail("allocated values interfere: v" + std::to_string(def) + " and v" +
++                             std::to_string(other) + " share unit " +
++                             std::to_string(layout.unit.at(def)) + " at " +
++                             std::to_string(at));
++                    }
++                }
++                for (const std::uint32_t other : defs) {
++                    if (other != def && other < units &&
++                        layout.unit.at(def) == layout.unit.at(other)) {
++                        fail("allocated simultaneous definitions interfere");
++                    }
++                }
+             }
+         }
++        position += block.instructions.size();
+     }
+     for (const std::int32_t saved : layout.saved) {
+         if (saved <= 0 || saved >= layout.frame_size) {
+@@ -313,6 +383,11 @@ std::string allocationReport(const Function& function, const LivenessResult& liv
+         }
+         out << '\n';
+     }
++    if (function.layout) {
++        out << "spills=" << function.layout->spills << " moves=" << function.layout->moves
++            << " iterations=" << function.layout->iterations << " allocator="
++            << function.layout->allocator << '\n';
++    }
+     return out.str();
+ }
+ 
+diff --git a/src/backend/x86_64.cpp b/src/backend/x86_64.cpp
+index 4e4429c..0c0fd2a 100644
+--- a/src/backend/x86_64.cpp
++++ b/src/backend/x86_64.cpp
+@@ -1597,29 +1597,64 @@ class Emitter {
+         out_ << ".intel_syntax noprefix\n.text\n.globl " << mangle(function.name) << "\n.type "
+              << mangle(function.name) << ", @function\n"
+              << mangle(function.name) << ":\n  push rbp\n";
++        out_ << "  .cfi_startproc\n  .cfi_def_cfa_offset 16\n"
++             << "  .cfi_offset 6, -16\n";
+         if (function.layout) {
++            std::uint32_t pushed = 0;
+             for (std::size_t unit = 0; unit < function.layout->saved.size(); ++unit) {
+                 if (function.layout->saved.at(unit) > 0) {
+-                    out_ << "  push " << saved64[unit] << '\n';
++                    ++pushed;
++                    out_ << "  push " << saved64[unit] << '\n'
++                         << "  .cfi_def_cfa_offset " << 16 + 8 * pushed << '\n'
++                         << "  .cfi_offset " << (unit == 0 ? 3 : 12 + unit - 1) << ", -"
++                         << 16 + 8 * pushed << '\n';
+                 }
+             }
+         }
+-        out_ << "  mov rbp, rsp\n  sub rsp, "
++        out_ << "  mov rbp, rsp\n  .cfi_def_cfa_register 6\n";
++        out_ << "  sub rsp, "
+              << frame_size + static_cast<std::int64_t>(saved_count % 2U) * 8 << '\n';
+-        for (const auto& block : function.blocks) {
++        std::vector<const Block*> blocks;
++        if (function.layout && !function.layout->block_order.empty()) {
++            for (const std::uint32_t id : function.layout->block_order) {
++                const auto found = std::find_if(function.blocks.begin(), function.blocks.end(),
++                                                [&](const Block& block) { return block.id == id; });
++                if (found != function.blocks.end()) {
++                    blocks.push_back(&*found);
++                }
++            }
++        } else {
++            for (const auto& block : function.blocks) {
++                blocks.push_back(&block);
++            }
++        }
++        for (std::size_t index = 0; index < blocks.size(); ++index) {
++            const Block& block = *blocks.at(index);
++            const std::uint32_t next = index + 1 < blocks.size() ? blocks.at(index + 1)->id
++                                                                 : UINT32_MAX;
+             out_ << label(function, block.id) << ":\n";
+             for (const auto& inst : block.instructions)
+                 emitInst(function, inst);
+             const auto& term = block.terminator;
+-            if (term.kind == Terminator::Kind::Jump)
+-                out_ << "  jmp " << label(function, term.target) << '\n';
+-            else if (term.kind == Terminator::Kind::Branch) {
++            if (term.kind == Terminator::Kind::Jump) {
++                if (term.target != next) {
++                    out_ << "  jmp " << label(function, term.target) << '\n';
++                }
++            } else if (term.kind == Terminator::Kind::Branch) {
+                 const auto condition_width = function.vregs.at(term.value.reg).width;
+                 load(function, term.value, condition_width, 0);
+-                out_ << "  cmp " << r32(condition_width, 0) << ", 0\n"
+-                     << "  j" << condName(term.condition) << ' '
+-                     << label(function, term.true_target) << "\n  jmp "
+-                     << label(function, term.false_target) << '\n';
++                out_ << "  cmp " << r32(condition_width, 0) << ", 0\n";
++                if (term.false_target == next) {
++                    out_ << "  j" << condName(term.condition) << ' '
++                         << label(function, term.true_target) << '\n';
++                } else if (term.true_target == next) {
++                    out_ << "  j" << condName(invertCond(term.condition)) << ' '
++                         << label(function, term.false_target) << '\n';
++                } else {
++                    out_ << "  j" << condName(term.condition) << ' '
++                         << label(function, term.true_target) << "\n  jmp "
++                         << label(function, term.false_target) << '\n';
++                }
+             } else if (term.kind == Terminator::Kind::Return) {
+                 if (function.result_type == "unit")
+                     out_ << "  xor eax, eax\n";
+@@ -1627,19 +1662,24 @@ class Emitter {
+                     loadX(function, term.value, 0);
+                 else
+                     load(function, term.value, resultWidth(function), 0);
+-                out_ << "  mov rsp, rbp\n";
++                out_ << "  mov rsp, rbp\n  .cfi_def_cfa_register 7\n";
+                 if (function.layout) {
++                    std::uint32_t remaining = saved_count;
+                     for (std::size_t unit = function.layout->saved.size(); unit-- > 0;) {
+                         if (function.layout->saved.at(unit) > 0) {
+-                            out_ << "  pop " << saved64[unit] << '\n';
++                            --remaining;
++                            out_ << "  pop " << saved64[unit] << '\n'
++                                 << "  .cfi_def_cfa_offset " << 16 + 8 * remaining << '\n'
++                                 << "  .cfi_restore " << (unit == 0 ? 3 : 12 + unit - 1)
++                                 << '\n';
+                         }
+                     }
+                 }
+-                out_ << "  pop rbp\n  ret\n";
++                out_ << "  pop rbp\n  .cfi_def_cfa_offset 8\n  .cfi_restore 6\n  ret\n";
+             } else
+                 out_ << "  call langc_rt_trap@PLT\n  ud2\n";
+         }
+-        out_ << ".size " << mangle(function.name) << ", .-" << mangle(function.name) << '\n';
++        out_ << "  .cfi_endproc\n.size " << mangle(function.name) << ", .-" << mangle(function.name) << '\n';
+     }
+     void emitInst(const Function& function, const Instruction& inst) {
+         const Width w = inst.width != Width::None ? inst.width
+diff --git a/src/driver/main.cpp b/src/driver/main.cpp
+index 70fc5df..7bb50f0 100644
+--- a/src/driver/main.cpp
++++ b/src/driver/main.cpp
+@@ -1,5 +1,6 @@
+ #include "langc/analysis/borrow.h"
+ #include "langc/analysis/ownership.h"
++#include "langc/backend/layout.h"
+ #include "langc/backend/regalloc.h"
+ #include "langc/backend/schedule.h"
+ #include "langc/backend/x86_64.h"
+@@ -374,19 +375,28 @@ langc::machine::Program native_program(const Compilation& compilation, bool no_s
+     langc::backend::schedule(program, {!no_sched});
+     const char* dump = std::getenv("LANGC_DUMP_BACKEND");
+     const std::string_view dump_selector(dump == nullptr ? "" : dump);
++    const char* allocator_name = std::getenv("LANGC_RA");
++    const bool graph = allocator_name != nullptr && std::string_view(allocator_name) == "graph";
++    const langc::backend::AllocatorKind kind =
++        graph ? langc::backend::AllocatorKind::GraphColoring
++              : langc::backend::AllocatorKind::LinearScan;
+     for (std::size_t index = 0; index < program.functions.size(); ++index) {
+         auto& function = program.functions.at(index);
+         const auto liveness = langc::backend::computeLiveness(function);
+-        auto layout = langc::backend::allocateLinearScan(function, liveness);
++        langc::backend::AllocationMetrics metrics;
++        auto layout = graph ? langc::backend::allocateGraphColoring(function, liveness, {}, &metrics)
++                            : langc::backend::allocateLinearScan(function, liveness, {}, &metrics);
+         layout.scheduled = !no_sched;
+         function.layout = layout;
++        langc::backend::layoutBlocks(function);
+         if (!dump_selector.empty() &&
+             (dump_selector == "all" || dump_selector == "allocation")) {
+-            std::cerr << "function " << function.name << '\n'
++            std::cerr << "function " << function.name << "\n"
+                       << langc::backend::allocationReport(function, liveness);
+         }
+-        langc::backend::verifyAllocation(function, liveness);
++        langc::backend::verifyAllocation(function, liveness, kind);
+     }
++    langc::machine::verify(program);
+     if (dump != nullptr && (dump_selector == "all" || dump_selector == "dag")) {
+         for (const auto& function : program.functions) {
+             std::cerr << langc::backend::scheduleDagText(function);

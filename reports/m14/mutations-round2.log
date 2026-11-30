@@ -1,0 +1,23 @@
+M14 mutation checks after reviewer findings (2026-11-30)
+
+[PASS-DETECTED] terminator liveness
+mutation: remove `addVReg(live, block.terminator.value);` from `src/backend/regalloc.cpp:153`
+result: targeted CTest rc=8; `langc_m14_backend` callReturn fixture detects the missing live-across-call value.
+evidence: .tmp/m14-mutations2/terminator-liveness.{build,ctest}
+
+[PASS-DETECTED] deterministic reverse postorder
+mutation: `std::sort(successors.rbegin(), successors.rend())` -> forward sort in `src/backend/layout.cpp:52`
+result: targeted CTest rc=8; diamond/loop layout assertions detect the changed order.
+evidence: .tmp/m14-mutations2/layout-rpo.{build,ctest}
+
+[PASS-DETECTED] allocator selection
+mutation: force `const bool graph = false;` in `src/driver/main.cpp:379` (with `(void)allocator_name;` to satisfy -Werror)
+result: targeted CTest rc=8; native compare detects the missing `allocator=graph-coloring` report.
+evidence: .tmp/m14-mutations2/allocator-selection.{build,ctest}
+
+[PASS-DETECTED] CFI
+mutation: remove `.cfi_startproc` from `src/backend/x86_64.cpp:1600`
+result: targeted CTest rc=8; native compare CFI assertion detects its absence.
+evidence: .tmp/m14-mutations2/cfi.{build,ctest}
+
+All mutated sources were restored from .tmp/m14-mutations2/*.orig, rebuilt, and full Debug CTest passed: reports/m14/postmutation-ctest.log.

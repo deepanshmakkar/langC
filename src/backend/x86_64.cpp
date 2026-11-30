@@ -1597,29 +1597,64 @@ class Emitter {
         out_ << ".intel_syntax noprefix\n.text\n.globl " << mangle(function.name) << "\n.type "
              << mangle(function.name) << ", @function\n"
              << mangle(function.name) << ":\n  push rbp\n";
+        out_ << "  .cfi_startproc\n  .cfi_def_cfa_offset 16\n"
+             << "  .cfi_offset 6, -16\n";
         if (function.layout) {
+            std::uint32_t pushed = 0;
             for (std::size_t unit = 0; unit < function.layout->saved.size(); ++unit) {
                 if (function.layout->saved.at(unit) > 0) {
-                    out_ << "  push " << saved64[unit] << '\n';
+                    ++pushed;
+                    out_ << "  push " << saved64[unit] << '\n'
+                         << "  .cfi_def_cfa_offset " << 16 + 8 * pushed << '\n'
+                         << "  .cfi_offset " << (unit == 0 ? 3 : 12 + unit - 1) << ", -"
+                         << 16 + 8 * pushed << '\n';
                 }
             }
         }
-        out_ << "  mov rbp, rsp\n  sub rsp, "
+        out_ << "  mov rbp, rsp\n  .cfi_def_cfa_register 6\n";
+        out_ << "  sub rsp, "
              << frame_size + static_cast<std::int64_t>(saved_count % 2U) * 8 << '\n';
-        for (const auto& block : function.blocks) {
+        std::vector<const Block*> blocks;
+        if (function.layout && !function.layout->block_order.empty()) {
+            for (const std::uint32_t id : function.layout->block_order) {
+                const auto found = std::find_if(function.blocks.begin(), function.blocks.end(),
+                                                [&](const Block& block) { return block.id == id; });
+                if (found != function.blocks.end()) {
+                    blocks.push_back(&*found);
+                }
+            }
+        } else {
+            for (const auto& block : function.blocks) {
+                blocks.push_back(&block);
+            }
+        }
+        for (std::size_t index = 0; index < blocks.size(); ++index) {
+            const Block& block = *blocks.at(index);
+            const std::uint32_t next = index + 1 < blocks.size() ? blocks.at(index + 1)->id
+                                                                 : UINT32_MAX;
             out_ << label(function, block.id) << ":\n";
             for (const auto& inst : block.instructions)
                 emitInst(function, inst);
             const auto& term = block.terminator;
-            if (term.kind == Terminator::Kind::Jump)
-                out_ << "  jmp " << label(function, term.target) << '\n';
-            else if (term.kind == Terminator::Kind::Branch) {
+            if (term.kind == Terminator::Kind::Jump) {
+                if (term.target != next) {
+                    out_ << "  jmp " << label(function, term.target) << '\n';
+                }
+            } else if (term.kind == Terminator::Kind::Branch) {
                 const auto condition_width = function.vregs.at(term.value.reg).width;
                 load(function, term.value, condition_width, 0);
-                out_ << "  cmp " << r32(condition_width, 0) << ", 0\n"
-                     << "  j" << condName(term.condition) << ' '
-                     << label(function, term.true_target) << "\n  jmp "
-                     << label(function, term.false_target) << '\n';
+                out_ << "  cmp " << r32(condition_width, 0) << ", 0\n";
+                if (term.false_target == next) {
+                    out_ << "  j" << condName(term.condition) << ' '
+                         << label(function, term.true_target) << '\n';
+                } else if (term.true_target == next) {
+                    out_ << "  j" << condName(invertCond(term.condition)) << ' '
+                         << label(function, term.false_target) << '\n';
+                } else {
+                    out_ << "  j" << condName(term.condition) << ' '
+                         << label(function, term.true_target) << "\n  jmp "
+                         << label(function, term.false_target) << '\n';
+                }
             } else if (term.kind == Terminator::Kind::Return) {
                 if (function.result_type == "unit")
                     out_ << "  xor eax, eax\n";
@@ -1627,19 +1662,24 @@ class Emitter {
                     loadX(function, term.value, 0);
                 else
                     load(function, term.value, resultWidth(function), 0);
-                out_ << "  mov rsp, rbp\n";
+                out_ << "  mov rsp, rbp\n  .cfi_def_cfa_register 7\n";
                 if (function.layout) {
+                    std::uint32_t remaining = saved_count;
                     for (std::size_t unit = function.layout->saved.size(); unit-- > 0;) {
                         if (function.layout->saved.at(unit) > 0) {
-                            out_ << "  pop " << saved64[unit] << '\n';
+                            --remaining;
+                            out_ << "  pop " << saved64[unit] << '\n'
+                                 << "  .cfi_def_cfa_offset " << 16 + 8 * remaining << '\n'
+                                 << "  .cfi_restore " << (unit == 0 ? 3 : 12 + unit - 1)
+                                 << '\n';
                         }
                     }
                 }
-                out_ << "  pop rbp\n  ret\n";
+                out_ << "  pop rbp\n  .cfi_def_cfa_offset 8\n  .cfi_restore 6\n  ret\n";
             } else
                 out_ << "  call langc_rt_trap@PLT\n  ud2\n";
         }
-        out_ << ".size " << mangle(function.name) << ", .-" << mangle(function.name) << '\n';
+        out_ << "  .cfi_endproc\n.size " << mangle(function.name) << ", .-" << mangle(function.name) << '\n';
     }
     void emitInst(const Function& function, const Instruction& inst) {
         const Width w = inst.width != Width::None ? inst.width
