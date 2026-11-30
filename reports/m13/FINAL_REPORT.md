@@ -29,6 +29,7 @@
 | Post-review Debug CTest | 30/30 | `reports/m13/postreview-ctest.log` |
 | Post-commit fresh Debug | 30/30 | `reports/m13/postcommit/ctest.log` (initial, exposed N4), `reports/m13/postcommit/ctest-fix.log` (30/30) |
 | Final six-config CTest after N4 | 30/30 each | `reports/m13/gate-{debug,release,asan,ubsan,asan-ubsan,gcc}-ctest-final.log` |
+| Clean post-commit Debug | 30/30 | `reports/m13/postcommit/final/{configure,build,ctest}.log` |
 
 ## Review integrity
 
@@ -39,4 +40,4 @@
 - Round 1 findings and cumulative status: `reports/m13/FINDINGS.md`; all findings independently closed in round 2.
 - - Round 2 PASS covered the original reviewed tree. A fresh post-commit build then exposed M13-N4 (`langc_runtime_abi_tests` assumed `.tmp/` existed); it was root-caused and fixed, and all six configurations were reconfigured/rebuilt with 30/30 CTest. Round 3 fresh independent review returned PASS with zero findings, closing N4.
 
-Post-commit verification is recorded in `reports/m13/postcommit/`.
+Post-commit verification is recorded in `reports/m13/postcommit/` and `reports/m13/postcommit/final/`. Commits: implementation/acceptance `f58bd8cefe96a11ce142b8dd15eea0391caba433`, N4 fix/re-review `6882a6d4a33da68848bf8e1ecf7930b06fa3acaa`.

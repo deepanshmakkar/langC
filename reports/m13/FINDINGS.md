@@ -43,4 +43,5 @@ VERDICT: NEEDS_CHANGES — CRITICAL 5, MAJOR 8, MINOR 4. Full result: `reports/m
 - `reports/m13/mutations.log`, `reports/m13/postmutation-ctest.log`: seeded mutation suite and restored-tree 30/30.
 - `reports/m13/reviewer-round1.txt`: original NEEDS_CHANGES verdict; `reports/m13/reviewer-round2.txt`: independent PASS on the implementation tree, 0 findings; `reports/m13/reviewer-round3.txt`: independent PASS on the post-commit N4 fix, 0 findings.
 - `reports/m13/postreview-ctest.log`: final Debug 30/30 after reviewer PASS.
+- `reports/m13/postcommit/final/{configure,build,ctest}.log`: clean post-commit Debug 30/30 after commit `6882a6d4a33d`.
 - `reports/m13/gate-*-configure-final.log`, `gate-*-build-final.log`, `gate-*-ctest-final.log`: post-commit portability fix and reconfigured build IDs; all six configs 30/30.
