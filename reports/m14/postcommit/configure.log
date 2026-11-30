@@ -1,0 +1,15 @@
+-- The CXX compiler identification is GNU 14.2.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- langc 0.1.0
+-- C++ compiler: GNU 14.2.0
+-- Target: x86_64-unknown-linux-gnu
+-- Build ID: 392368eab82a-dirty
+-- Build type: Debug
+-- ASan: OFF; UBSan: OFF
+-- Configuring done (1.7s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/debianuser/projects/compiler/.tmp/m14-postcommit

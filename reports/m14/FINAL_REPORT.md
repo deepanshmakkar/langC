@@ -32,4 +32,4 @@ Full result: `reports/m14/reviewer-round2.txt` (SHA256 `59cd91f69b074e9714e2d5ab
 
 ## Outcome
 
-M14 is independently accepted. No in-scope findings remain. Post-commit verification is recorded separately under `reports/m14/postcommit/` after the implementation commit.
+M14 is independently accepted. No in-scope findings remain. Implementation was committed as `392368eab82ada52faee59631b5526b63c84d324`. Fresh post-commit Debug configure/build/CTest passed 32/32 in 61.77s (`reports/m14/postcommit/`); no source changed after review.
