@@ -3,7 +3,7 @@
 - Milestone: M13 — scheduling, liveness, linear scan, spill/frame lowering and owner-authorized bounded source-level expansion.
 - Base: `7557cd28facf78419d3fc7b68d15ee40ead56c76`.
 - Owner authorization: `m08061`; scope amendment in `SCOPE.md` §3/§12, D11/D13 in `research/DECISION_LOG.md`.
-- Verdict: independent PASS, 0 critical/major/minor findings (`reports/m13/reviewer-round2.txt`, SHA256 `fdcd1b4cf141550e724b096a8214e9f097a96956dee8bdad6592d86f8b070630`).
+- Verdict: independent PASS, 0 critical/major/minor findings (`reports/m13/reviewer-round2.txt`, SHA256 `fdcd1b4cf141550e724b096a8214e9f097a96956dee8bdad6592d86f8b070630`; round 3 re-PASS after post-commit N4 fix: `reports/m13/reviewer-round3.txt`, SHA256 `22d0cef6c4dcc86e7d269f2c7f7bff44d97a2086d84b0e4d59d51cedea7ccaa4`).
 - Reviewer: fresh read-only `opencode-go/beam-free` xhigh run `del_mx2ux0af_rp3v`.
 
 ## Implementation
@@ -27,6 +27,8 @@
 | Source/backend fixtures | 26 checks, 0 failures | `reports/m13/source-and-backend.log` |
 | Mutation checks | 5 seeded defects all detected; restored tree regreen | `reports/m13/mutations.log`, `reports/m13/postmutation-ctest.log` |
 | Post-review Debug CTest | 30/30 | `reports/m13/postreview-ctest.log` |
+| Post-commit fresh Debug | 30/30 | `reports/m13/postcommit/ctest.log` (initial, exposed N4), `reports/m13/postcommit/ctest-fix.log` (30/30) |
+| Final six-config CTest after N4 | 30/30 each | `reports/m13/gate-{debug,release,asan,ubsan,asan-ubsan,gcc}-ctest-final.log` |
 
 ## Review integrity
 
@@ -35,6 +37,6 @@
 - Live tree matched both artifacts byte-for-byte before the verdict (`TREE_MATCHES_REVIEW_PACKET`).
 - `git diff --check` clean.
 - Round 1 findings and cumulative status: `reports/m13/FINDINGS.md`; all findings independently closed in round 2.
-- No owner-deferred M14+ feature is implemented; M12 is not reopened.
+- - Round 2 PASS covered the original reviewed tree. A fresh post-commit build then exposed M13-N4 (`langc_runtime_abi_tests` assumed `.tmp/` existed); it was root-caused and fixed, and all six configurations were reconfigured/rebuilt with 30/30 CTest. Round 3 fresh independent review returned PASS with zero findings, closing N4.
 
 Post-commit verification is recorded in `reports/m13/postcommit/`.

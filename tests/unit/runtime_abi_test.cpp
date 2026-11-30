@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <limits>
 #include <string>
 #include <sys/wait.h>
@@ -99,6 +100,8 @@ int outputTests() {
 }
 
 int fileTests() {
+    std::filesystem::create_directories(".tmp");
+    CHECK(std::filesystem::is_directory(".tmp"));
     const std::string path = ".tmp/runtime-abi-" + std::to_string(::getpid()) + ".txt";
     const auto* path_bytes = reinterpret_cast<const std::uint8_t*>(path.c_str());
     constexpr std::uint8_t content[] = {'a', 'b', 'c'};

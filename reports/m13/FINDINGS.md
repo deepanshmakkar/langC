@@ -8,6 +8,7 @@ Authoritative register for M13 review findings. One stable ID per defect family.
 | M13-N1 | implementer audit | MAJOR | typed SSA | F32 constant used integer truncation instead of bit-cast | `src/ssa/typed.cpp` bit-casts `float` and `double`; F64 unchanged | `langc_m13_source_backend` scalars check | `reports/m13/source-and-backend.log`, `reports/m13/reviewer-round2.txt` | INDEPENDENTLY_CLOSED |
 | M13-N2 | implementer audit | CRITICAL | emitter | `Param` wrote incoming GP/XMM register to stack home but never moved it into the allocated physical unit | `src/backend/x86_64.cpp` emits direct physical moves for GPR and XMM parameters | `langc_m13_source_backend`, full ABI suite | `reports/m13/source-and-backend.log`, `reports/m13/reviewer-round2.txt` | INDEPENDENTLY_CLOSED |
 | M13-N3 | implementer audit | CRITICAL | allocator frame | Caller/callee saved-register stack slots overlapped compiler scratch homes | reserve 48-byte push area and align saved scratch homes below it | `langc_m13_source_backend`, stack alignment check, full ABI suite | `reports/m13/source-and-backend.log`, `reports/m13/reviewer-round2.txt` | INDEPENDENTLY_CLOSED |
+| M13-N4 | post-commit check | MAJOR | runtime ABI test portability | `fileTests()` assumed `.tmp/` existed in a fresh CTest working directory | create `.tmp/` before opening the test file | `langc_runtime_abi_tests` in all six configs | `reports/m13/postcommit/ctest.log`, `reports/m13/gate-*-ctest-final.log`, `reports/m13/reviewer-round3.txt` | INDEPENDENTLY_CLOSED |
 
 Review rounds and their verdicts are saved under `reports/m13/`. Each finding was mapped to a change, regression test and evidence artifact. Fresh independent review round 2 returned PASS with zero findings.
 
@@ -40,5 +41,6 @@ VERDICT: NEEDS_CHANGES — CRITICAL 5, MAJOR 8, MINOR 4. Full result: `reports/m
 - `reports/m13/gate-asan-ctest.log`, `reports/m13/gate-ubsan-ctest.log`, `reports/m13/gate-asan-ubsan-ctest.log`, `reports/m13/gate-gcc-ctest.log`: 30/30 each.
 - `reports/m13/source-and-backend.log`: 26 source/scheduler/ABI/stack/negative checks, 0 failures.
 - `reports/m13/mutations.log`, `reports/m13/postmutation-ctest.log`: seeded mutation suite and restored-tree 30/30.
-- `reports/m13/reviewer-round1.txt`: original NEEDS_CHANGES verdict; `reports/m13/reviewer-round2.txt`: fresh independent PASS, 0 findings.
+- `reports/m13/reviewer-round1.txt`: original NEEDS_CHANGES verdict; `reports/m13/reviewer-round2.txt`: independent PASS on the implementation tree, 0 findings; `reports/m13/reviewer-round3.txt`: independent PASS on the post-commit N4 fix, 0 findings.
 - `reports/m13/postreview-ctest.log`: final Debug 30/30 after reviewer PASS.
+- `reports/m13/gate-*-configure-final.log`, `gate-*-build-final.log`, `gate-*-ctest-final.log`: post-commit portability fix and reconfigured build IDs; all six configs 30/30.
