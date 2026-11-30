@@ -1,0 +1,20 @@
+$ bash reports/m10b/opt_differential.sh
+reports/m10b/opt_differential.sh: line 15: 12306 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12317 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12328 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12476 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12487 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12498 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12510 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12521 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12532 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12612 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12623 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12634 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12646 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12657 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12668 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12680 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12691 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10b/opt_differential.sh: line 15: 12702 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+differential: all workloads agree at O0/O1/O2

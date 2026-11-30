@@ -1,0 +1,2 @@
+$ bash tests/m9/opt_differential.sh build/debug/langc
+opt differential: all corpus programs agree between O0 and O1

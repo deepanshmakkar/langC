@@ -1,0 +1,1 @@
+$ bash -c mkdir -p build/m10b && build/debug/langc build reports/m9/workloads/const_branch.lang --emit=llvm-ir -o build/m10b/c2.ll --opt=O2 --dump-passes 2>build/m10b/c2.txt && sed -n "s/^;; after \([^ ]* ([^)]*)\).*/\1/p" build/m10b/c2.txt > build/m10b/s2.txt && diff build/m10b/s2.txt reports/m10b/pipeline-O2.txt

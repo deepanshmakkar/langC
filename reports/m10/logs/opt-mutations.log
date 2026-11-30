@@ -1,0 +1,42 @@
+$ bash reports/m10/mutations.sh
+reports/m10/mutations.sh: line 12: 12731 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-edge-tracking red rc=134
+reports/m10/mutations.sh: line 12: 12754 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-preheader red rc=134
+reports/m10/mutations.sh: line 12: 12777 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-licm red rc=134
+reports/m10/mutations.sh: line 12: 12800 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-iv red rc=134
+reports/m10/mutations.sh: line 12: 12823 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-strength-reduce red rc=134
+reports/m10/mutations.sh: line 12: 12846 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-adce red rc=134
+reports/m10/mutations.sh: line 12: 12869 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-inline red rc=134
+reports/m10/mutations.sh: line 12: 12892 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-tail-inline red rc=134
+reports/m10/mutations.sh: line 12: 12915 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-inline-phi-retarget red rc=134
+reports/m10/mutations.sh: line 12: 12938 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-duplicate-name-guard red rc=134
+reports/m10/mutations.sh: line 12: 12961 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-inline-entry-phi-guard red rc=134
+reports/m10/mutations.sh: line 12: 12984 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-refusal-value-rollback red rc=134
+reports/m10/mutations.sh: line 12: 13007 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+sr-self-loop-header red rc=134
+reports/m10/mutations.sh: line 12: 13030 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-eq-ne-range red rc=134
+reports/m10/mutations.sh: line 12: 13053 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-unreachable-callee-guard red rc=134
+reports/m10/mutations.sh: line 12: 13076 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-single-site-tail-requirement red rc=134
+reports/m10/mutations.sh: line 12: 13099 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-iv-header-guard red rc=134
+reports/m10/mutations.sh: line 12: 13122 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-branch-phi-retarget red rc=134
+reports/m10/mutations.sh: line 12: 13145 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-adce-join-phi-guard red rc=134
+reports/m10/mutations.sh: line 12: 13168 Aborted                 ./build/debug/langc_ssa_opt_tests > /dev/null 2>&1
+no-phi-marking-dce red rc=134
+mutations: 0 failure(s)

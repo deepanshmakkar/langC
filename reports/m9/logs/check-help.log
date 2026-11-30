@@ -1,0 +1,11 @@
+$ build/debug/langc check --help
+Usage: langc <command> [options] [inputs...]
+Commands:
+  check <file> [--diagnostic-format=human|json]
+  build <file> [-o PATH] [--emit=exe|llvm-ir] [--backend=llvm]
+  run <file> [--timeout=SECONDS] [--diagnostic-format=human|json]
+  --opt=O0|O1  optimization level for check/build/run (default O0)
+  --dump-passes  print verified IR after every optimization stage
+  --module-root=<dir>  resolve non-bundled module imports under <dir>
+  version, --version
+  --help, -h

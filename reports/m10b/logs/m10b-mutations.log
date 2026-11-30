@@ -1,0 +1,95 @@
+$ bash reports/m10b/mutations.sh
+reports/m10b/mutations.sh: line 43: 13515 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-slot-promote killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2160: void testMemoryIrRoundTrip(): Assertion `countKind(program, SsaInst::K
+reports/m10b/mutations.sh: line 43: 13579 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-store-forward killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2912: void testDeadStoreEliminationSameBlock(): Assertion `countKind(program
+reports/m10b/mutations.sh: line 43: 13643 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-load-cse killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2894: void testLoadCseSameBlock(): Assertion `countKind(program, SsaInst::Ki
+reports/m10b/mutations.sh: line 43: 13707 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-dse killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2877: void testStoreForwardSameBlock(): Assertion `countKind(program, SsaIns
+reports/m10b/mutations.sh: line 43: 13771 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-sroa killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2973: void testSroaSplitsAggregateSlot(): Assertion `result.slots[inst.slot]
+reports/m10b/mutations.sh: line 43: 13835 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-load-licm killed rc=134 :: memory iteration 0: loop load not hoisted
+reports/m10b/mutations.sh: line 43: 13899 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-inline-slot-refusal killed rc=134 :: FAILED testInlineRefusesSlotCallee: SSA alloca outside the entry block
+reports/m10b/mutations.sh: line 43: 13963 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-slot-alloca killed rc=134 :: missing diagnostic: SSA slot has no alloca
+reports/m10b/mutations.sh: line 43: 14027 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-effect-range killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2477: void testVerifierMemoryRules(): Assertion `rejects_with(far, "SSA effe
+reports/m10b/mutations.sh: line 43: 14091 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-effect-duplicate killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2465: void testVerifierMemoryRules(): Assertion `rejects_with(duplicated, "S
+reports/m10b/mutations.sh: line 43: 14155 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-alloca-entry killed rc=134 :: missing diagnostic: alloca outside the entry block
+reports/m10b/mutations.sh: line 43: 14219 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-duplicate-alloca killed rc=134 :: missing diagnostic: duplicate alloca for slot
+reports/m10b/mutations.sh: line 43: 14283 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-address-bind killed rc=134 :: missing diagnostic: address is not an alloca
+reports/m10b/mutations.sh: line 43: 14347 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-width-power killed rc=134 :: missing diagnostic: width is not a power of two
+reports/m10b/mutations.sh: line 43: 14411 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-scalar-whole-slot killed rc=134 :: missing diagnostic: scalar access must cover the whole slot
+reports/m10b/mutations.sh: line 43: 14475 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-load-type killed rc=134 :: missing diagnostic: load result type mismatch
+reports/m10b/mutations.sh: line 43: 14539 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-store-type killed rc=134 :: missing diagnostic: store value type mismatch
+reports/m10b/mutations.sh: line 43: 14603 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-address-return killed rc=134 :: missing diagnostic: address value returned
+reports/m10b/mutations.sh: line 43: 14667 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-store-root killed rc=134 :: memory iteration 0: SSA use of undefined value
+reports/m10b/mutations.sh: line 43: 14731 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT promote-dominance-reversed killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2768: void testSlotPromoteAcrossBlocks(): Assertion `countKind(program, SsaI
+reports/m10b/mutations.sh: line 43: 14795 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT promote-aggregate-allowed killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2801: void testSlotPromoteDeclinesAggregate(): Assertion `countKind(program,
+reports/m10b/mutations.sh: line 43: 14859 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT alias-must-may killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2820: void testAliasModel(): Assertion `opt::aliasOf(first, loadInst(5, Type
+reports/m10b/mutations.sh: line 43: 14923 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT alias-default killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2808: void testAliasModel(): Assertion `opt::aliasOf(first, second) == opt::
+reports/m10b/mutations.sh: line 43: 14987 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT load-cse-call-barrier killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2997: void testLoadCseRespectsCall(): Assertion `countKind(program, SsaInst:
+reports/m10b/mutations.sh: line 43: 15051 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT store-forward-barrier killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2879: void testStoreForwardSameBlock(): Assertion `countKind(program, SsaIns
+reports/m10b/mutations.sh: line 43: 15115 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT dse-call-barrier killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2931: void testDeadStoreRespectsCall(): Assertion `countKind(program, SsaIns
+reports/m10b/mutations.sh: line 43: 15179 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT load-licm-call-sentinel killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:3072: void testLoadLicmRespectsCall(): Assertion `result.blocks[block.termin
+reports/m10b/mutations.sh: line 43: 15243 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT load-licm-store-barrier killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:3033: void testLoadLicmRespectsStore(): Assertion `result.blocks[block.termi
+reports/m10b/mutations.sh: line 43: 15307 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT bool-slot-typed killed rc=134 :: FAILED testTypedProjectionBoolAndMixed: SSA store malformed
+reports/m10b/mutations.sh: line 43: 15371 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT bool-slot-llvm killed rc=134 :: langc_llvm_memory_tests: /home/debianuser/projects/compiler/tests/unit/llvm_memory_test.cpp:258: int main(int, char **): Assertion `text.find("alloca i1") != st
+reports/m10b/mutations.sh: line 43: 15435 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT store-projection-unit killed rc=134 :: FAILED testTypedProjectionAcceptsMemory: SSA store malformed
+reports/m10b/mutations.sh: line 43: 15499 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT alloca-dest-range killed rc=134 :: missing diagnostic: alloca destination out of range
+reports/m10b/mutations.sh: line 43: 15563 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT sccp-load-overdefined killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2735: void testLoadValueIsNotFolded(): Assertion `countKind(program, SsaInst
+reports/m10b/mutations.sh: line 43: 15627 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT dce-erases-alloca killed rc=134 :: memory iteration 0: SSA slot has no alloca
+reports/m10b/mutations.sh: line 43: 15691 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-zero-init killed rc=134 :: langc_llvm_memory_tests: /home/debianuser/projects/compiler/tests/unit/llvm_memory_test.cpp:256: int main(int, char **): Assertion `count(text, "zeroinitializer
+reports/m10b/mutations.sh: line 43: 15755 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-effect-equality killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2401: void testVerifierMemoryRules(): Assertion `rejected' failed.
+reports/m10b/mutations.sh: line 43: 15819 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-class-table killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2315: void testVerifierMemoryRules(): Assertion `rejected' failed.
+reports/m10b/mutations.sh: line 43: 15883 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-canonical-layout killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2329: auto testVerifierMemoryRules()::(anonymous class)::operator()(const st
+reports/m10b/mutations.sh: line 43: 15947 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-field-exact killed rc=134 :: got instead: SSA load result type mismatch
+reports/m10b/mutations.sh: line 43: 16011 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-scalar-slot-size killed rc=134 :: missing diagnostic: scalar slot size mismatch
+reports/m10b/mutations.sh: line 43: 16075 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-class-closure killed rc=134 :: missing diagnostic: address values must be alloca results
+reports/m10b/mutations.sh: line 43: 16139 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT no-address-phi killed rc=134 :: missing diagnostic: phi operand is an address
+reports/m10b/mutations.sh: line 43: 16203 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT gvn-merges-memory killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2535: void testGvnDoesNotMergeMemory(): Assertion `count_occurrences(after,
+reports/m10b/mutations.sh: line 43: 16267 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT inline-drops-class-copy killed rc=134 :: FAILED testInliningClonesCall: SSA value class table size mismatch
+reports/m10b/mutations.sh: line 43: 16331 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT printer-hides-slot killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2154: void testMemoryIrRoundTrip(): Assertion `text.find("alloca slot0 i32")
+reports/m10b/mutations.sh: line 43: 16395 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT call-unknown-not-thrown killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2459: void testVerifierMemoryRules(): Assertion `threw' failed.
+reports/m10b/mutations.sh: line 43: 16459 Aborted                 "$binary" > "$SCRATCH/test.log" 2>&1
+MUTANT call-missing-not-thrown killed rc=134 :: langc_ssa_opt_tests: /home/debianuser/projects/compiler/tests/unit/ssa_opt_test.cpp:2471: void testVerifierMemoryRules(): Assertion `rejects_with(missing, "SSA

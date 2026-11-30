@@ -1,0 +1,2 @@
+$ build/debug/langc_closure_tests
+langc_closure_tests: 24 tests passed

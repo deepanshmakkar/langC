@@ -1,0 +1,1 @@
+$ bash -c git diff HEAD -- . ":(exclude)reports/m9/M9.diff" ":(exclude)reports/m9/M9.diff.sha256" ":(exclude)reports/m9/checks.tsv" ":(exclude)reports/m9/test_counts.tsv" ":(exclude)reports/m9/gate.out" ":(exclude)reports/m9/logs" | cmp - reports/m9/M9.diff

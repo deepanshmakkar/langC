@@ -1,0 +1,1 @@
+$ bash -c mkdir -p build/m10 && build/debug/langc build reports/m9/workloads/const_branch.lang --emit=llvm-ir -o build/m10/c.ll --opt=O2 --dump-passes 2>build/m10/c.txt && grep -q ";; after sccp (m10.sccp.2)" build/m10/c.txt && grep -q ";; after inline (m10.inline.1)" build/m10/c.txt && test $(grep -c ";; after" build/m10/c.txt) -eq 18

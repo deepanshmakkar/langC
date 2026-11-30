@@ -1,0 +1,20 @@
+$ bash reports/m10/opt_differential.sh
+reports/m10/opt_differential.sh: line 15: 12190 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12201 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12212 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12360 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12371 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12382 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12394 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12405 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12416 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12496 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12507 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12518 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12530 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12541 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12552 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12564 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12575 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+reports/m10/opt_differential.sh: line 15: 12586 Illegal instruction     timeout 30 "$bin" > /dev/null 2>&1
+differential: all workloads agree at O0/O1/O2

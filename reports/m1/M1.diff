@@ -1,0 +1,1746 @@
+diff --git a/.clang-tidy b/.clang-tidy
+index 30e6b2d..45f6fcf 100644
+--- a/.clang-tidy
++++ b/.clang-tidy
+@@ -3,6 +3,6 @@ Checks: >
+   clang-analyzer-*,
+   bugprone-*,
+   performance-*
+-WarningsAsErrors: ''
++WarningsAsErrors: '*'
+ HeaderFilterRegex: 'include/langc/.*'
+ FormatStyle: file
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index ac7a9d2..0b086cb 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -4,10 +4,12 @@ on:
+   push:
+   pull_request:
+ 
++permissions:
++  contents: read
++
+ jobs:
+   build-and-test:
+     runs-on: ubuntu-24.04
+-    container: debian:bookworm
+     strategy:
+       fail-fast: false
+       matrix:
+@@ -17,8 +19,11 @@ jobs:
+       - uses: actions/checkout@v4
+       - name: Install build tools
+         run: |
+-          apt-get update
+-          apt-get install -y --no-install-recommends cmake ninja-build g++ clang
++          sudo apt-get update
++          sudo apt-get install -y --no-install-recommends \
++            cmake ninja-build g++ clang git
++      - name: Check presets
++        run: cmake --list-presets
+       - name: Configure
+         env:
+           CXX: ${{ matrix.compiler }}
+@@ -30,37 +35,34 @@ jobs:
+ 
+   sanitizers:
+     runs-on: ubuntu-24.04
+-    container: debian:bookworm
++    strategy:
++      fail-fast: false
++      matrix:
++        preset: [asan, ubsan, asan-ubsan]
+     steps:
+       - uses: actions/checkout@v4
+       - name: Install build tools
+         run: |
+-          apt-get update
+-          apt-get install -y --no-install-recommends cmake ninja-build clang
+-      - name: Configure, build and test ASan
++          sudo apt-get update
++          sudo apt-get install -y --no-install-recommends \
++            cmake ninja-build clang git
++      - name: Configure, build and test ${{ matrix.preset }}
+         env:
+           CXX: clang++
+         run: |
+-          cmake --preset asan
+-          cmake --build --preset asan
+-          ctest --preset asan
+-      - name: Configure, build and test UBSan
+-        env:
+-          CXX: clang++
+-        run: |
+-          cmake --preset ubsan
+-          cmake --build --preset ubsan
+-          ctest --preset ubsan
++          cmake --preset "${{ matrix.preset }}"
++          cmake --build --preset "${{ matrix.preset }}"
++          ctest --preset "${{ matrix.preset }}"
+ 
+   quality:
+     runs-on: ubuntu-24.04
+-    container: debian:bookworm
+     steps:
+       - uses: actions/checkout@v4
+       - name: Install quality tools
+         run: |
+-          apt-get update
+-          apt-get install -y --no-install-recommends cmake ninja-build clang clang-format clang-tidy
++          sudo apt-get update
++          sudo apt-get install -y --no-install-recommends \
++            cmake ninja-build clang clang-format clang-tidy git
+       - name: Configure compile database
+         env:
+           CXX: clang++
+@@ -72,4 +74,8 @@ jobs:
+           mapfile -t files < <(git ls-files '*.cpp' '*.h' '*.hpp')
+           clang-format --dry-run --Werror "${files[@]}"
+       - name: Static analysis
+-        run: clang-tidy -p build/debug src/support/error.cpp src/driver/main.cpp runtime/src/runtime_anchor.cpp tests/unit/support_test.cpp
++        run: |
++          mapfile -t files < <(git ls-files '*.cpp')
++          clang-tidy -p build/debug "${files[@]}"
++      - name: Version contract
++        run: bash tests/version/version_contract_test.sh build/debug/langc
+diff --git a/.gitignore b/.gitignore
+index 2a8e93a..ec21032 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -33,3 +33,4 @@ Thumbs.db
+ .env
+ *:Zone.Identifier
+ .tmp/
++*.__old/
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1bea9b2..0a8bb7c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -17,6 +17,10 @@ option(LANGC_ENABLE_UBSAN "Enable UndefinedBehaviorSanitizer" OFF)
+ option(LANGC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
+ 
+ set(LANGC_TARGET_TRIPLE "x86_64-unknown-linux-gnu")
++set(LANGC_LLVM_STATUS "unavailable (LLVM support not built)")
++
++# Build ID is the commit being built, plus -dirty when the worktree differs.
++# No timestamp, so a clean build of one commit is reproducible.
+ set(LANGC_BUILD_ID "unversioned")
+ find_package(Git QUIET)
+ if(GIT_FOUND)
+@@ -29,7 +33,18 @@ if(GIT_FOUND)
+         ERROR_QUIET
+     )
+     if(LANGC_GIT_RESULT EQUAL 0 AND NOT LANGC_GIT_COMMIT STREQUAL "")
++        execute_process(
++            COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=normal
++            WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
++            RESULT_VARIABLE LANGC_GIT_STATUS_RESULT
++            OUTPUT_VARIABLE LANGC_GIT_STATUS
++            OUTPUT_STRIP_TRAILING_WHITESPACE
++            ERROR_QUIET
++        )
+         set(LANGC_BUILD_ID "${LANGC_GIT_COMMIT}")
++        if(NOT LANGC_GIT_STATUS_RESULT EQUAL 0 OR NOT LANGC_GIT_STATUS STREQUAL "")
++            string(APPEND LANGC_BUILD_ID "-dirty")
++        endif()
+     endif()
+ endif()
+ 
+@@ -60,7 +75,8 @@ if(LANGC_ENABLE_ASAN)
+     list(APPEND LANGC_SANITIZER_FLAGS -fsanitize=address -fno-omit-frame-pointer)
+ endif()
+ if(LANGC_ENABLE_UBSAN)
+-    list(APPEND LANGC_SANITIZER_FLAGS -fsanitize=undefined -fno-omit-frame-pointer)
++    list(APPEND LANGC_SANITIZER_FLAGS -fsanitize=undefined -fno-sanitize-recover=all
++         -fno-omit-frame-pointer)
+ endif()
+ if(LANGC_SANITIZER_FLAGS)
+     target_compile_options(langc_options INTERFACE ${LANGC_SANITIZER_FLAGS})
+@@ -81,6 +97,7 @@ target_compile_definitions(langc PRIVATE
+     LANGC_VERSION="${PROJECT_VERSION}"
+     LANGC_BUILD_ID="${LANGC_BUILD_ID}"
+     LANGC_TARGET_TRIPLE="${LANGC_TARGET_TRIPLE}"
++    LANGC_LLVM_STATUS="${LANGC_LLVM_STATUS}"
+ )
+ 
+ add_subdirectory(runtime)
+@@ -92,9 +109,21 @@ if(BUILD_TESTING)
+     target_link_libraries(langc_support_tests PRIVATE langc::core)
+     add_test(NAME langc_support_tests COMMAND langc_support_tests)
+ 
+-    add_test(NAME langc_version COMMAND langc version)
+-    set_tests_properties(langc_version PROPERTIES
+-        PASS_REGULAR_EXPRESSION "target: ${LANGC_TARGET_TRIPLE}"
++    add_executable(langc_runtime_tests
++        tests/unit/runtime_link_test.cpp
++    )
++    target_link_libraries(langc_runtime_tests PRIVATE langc::runtime langc_options)
++    add_test(NAME langc_runtime_tests COMMAND langc_runtime_tests)
++
++    add_test(NAME langc_help COMMAND langc --help)
++    set_tests_properties(langc_help PROPERTIES
++        PASS_REGULAR_EXPRESSION "Usage: langc"
++    )
++
++    add_test(
++        NAME langc_version_contract
++        COMMAND bash "${PROJECT_SOURCE_DIR}/tests/version/version_contract_test.sh"
++                "$<TARGET_FILE:langc>"
+     )
+ endif()
+ 
+diff --git a/PROJECT_LEDGER.md b/PROJECT_LEDGER.md
+index e33445e..6ba6e2c 100755
+--- a/PROJECT_LEDGER.md
++++ b/PROJECT_LEDGER.md
+@@ -6,10 +6,11 @@
+ - Normative contract: `spec/compiler_toolchain_spec_v2_1/` (v2.1, read-only).
+ - Objective: four-day executable MVP, then incremental expansion to the full flagship.
+ - MVP: **APPROVED 2026-11-13**; root `SCOPE.md` is authoritative.
+-- Stage: setup / orchestration verification — **IN PROGRESS**.
+-- Host: Windows + Debian WSL 2; shell access confirmed. M1 acceptance remains pending its full gate.
+-- Next: apply local Pi/Bili settings, start a fresh Pi session, verify delegate/model routing and reviewer permissions; then start M1.
+-- Last accepted commit: none.
++- Stage: M1 implementation and owner-environment local gate checks complete; independent review pending.
++- Host: Debian GNU/Linux 13 (trixie) under WSL 2, 14 CPUs, 7.5 GiB RAM; `/tmp` read-only, so builds use `.tmp/`.
++- Toolchain: CMake 3.31.6, Ninja 1.12.1, GCC 14.2.0, Clang/LLVM 19.1.7, clang-format 19.1.7, clang-tidy 19.1.7, Git 2.47.3, Python 3.13.5, binutils 2.44, bubblewrap 0.12.0.
++- Next: independent reviewer on the M1 diff from `d8e98929366f`; fix findings; on `PASS` update this ledger and commit M1.
++- Last accepted commit: `d8e98929366f` (`chore: import approved scaffold baseline`). M1 commit pending.
+ 
+ ## Decisions
+ | ID | Decision | Status |
+@@ -19,29 +20,37 @@
+ | D03 | LLVM initially; project-owned typed IR, optimizer and final x86-64 backend. | APPROVED |
+ | D04 | Restricted executable MVP; exclusions deferred, not removed. | APPROVED 2026-11-13; see `SCOPE.md`. |
+ | D05 | One implementer with full repo write/terminal access. | APPROVED |
+-| D06 | Fresh-context reviewer with verified read-only isolation. | PROPOSED; reviewer Bash allowlist is a soft guardrail, not a security boundary. |
++| D06 | Fresh-context reviewer with verified read-only isolation. | APPROVED 2026-11-13; owner-verified bubblewrap read-only repository; reviewer Bash remains a soft allowlist for read/execute, not a confidentiality boundary. Evidence: `reports/setup/ORCHESTRATION_AND_SANDBOX_VERIFICATION.md`. |
+ | D07 | Status-only chat; ledger/reports hold durable detail. | APPROVED |
+ | D08 | Automatic implementer ↔ reviewer loop until `PASS` or genuine `OWNER_BLOCKER`; no fixed retry limit. | APPROVED |
+-| D09 | Implementer: `deepseek/deepseek-flash` / `high`; reviewer: same model / `max` in fresh `reviewer` delegates. | APPROVED; local runtime verification pending. |
++| D09 | Implementer: `deepseek/deepseek-flash` / `high`; reviewer: same model / `max` in fresh `reviewer` delegates. | APPROVED; owner-verified routing and model settings. |
+ | D10 | One delegate at a time; delegate depth 1. | APPROVED |
+ 
+-## Configuration Target (not yet applied/verified)
+-- Project Pi defaults: `.pi/settings.json` → `defaultProvider: deepseek`, `defaultModel: deepseek-flash`, `defaultThinkingLevel: high`.
+-- Bili config: `~/.config/billion-context/billion-context.json` → preserve existing `compress`; replace `pi.subagents: false` with enabled object, `maxDepth: 1`, `maxConcurrent: 1`, delegate `thinkingLevel: high`, reviewer role `deepseek/deepseek-flash` / `max`.
+-- New Pi session required for delegate-tool registration.
+-- Reviewer role has `read/bash/grep/find/ls` plus ACP tools. Bash can bypass the tool allowlist; hard read-only isolation remains unverified.
++## Configuration Verified
++- `.pi/settings.json`: `defaultProvider: deepseek`, `defaultModel: deepseek-flash`, `defaultThinkingLevel: high`.
++- `.pi/sandbox.json`: enabled, sandbox user shell, `allowRead: ["."]`, `allowWrite: []`.
++- Bili/billion-context: `pi.subagents` enabled, `maxDepth: 1`, `maxConcurrent: 1`, reviewer role `deepseek/deepseek-flash` with thinking `max`.
++- Fresh Pi session, ACP delegation, reviewer filesystem write isolation and bubblewrap operation verified by the owner in this session.
++- Isolation caveat: reviewer tools are a soft allowlist (`read`, `bash`, `grep`, `find`, `ls` plus ACP). Bash can read and execute; write isolation is enforced, full confidentiality is not claimed.
+ 
+ ## Event Log — Append Only
+ `date | ID/stage | event/result | evidence/commit`
+ 
+ | 2026-11-13 | D04 | Owner approved the root `SCOPE.md`; MVP implementation authorized within its boundaries. | `SCOPE.md` |
+-| 2026-11-13 | D08–D10 | Owner selected automatic milestone review from project start: Flash High implementer, Flash Max fresh-context reviewer, serial/non-recursive delegation. | `AGENTS.md`; config target above |
++| 2026-11-13 | D08–D10 | Owner selected automatic milestone review from project start: Flash High implementer, Flash Max fresh-context reviewer, serial/non-recursive delegation. | `AGENTS.md`; config above |
++| 2026-11-13 | Setup | Orchestration/sandbox verification recorded: reviewer write isolation PASS, bubblewrap operational, ACP delegation and model routing verified. | `reports/setup/ORCHESTRATION_AND_SANDBOX_VERIFICATION.md` |
++| 2026-11-13 | D06/B01 | Local bubblewrap probe returned exit 1 with `Read-only file system` and created no file; B01 resolved on the owner-verified filesystem boundary, with the Bash confidentiality caveat retained. | `reports/setup/ORCHESTRATION_AND_SANDBOX_VERIFICATION.md` |
++| 2026-11-13 | M1 | Owner Debian WSL environment and required tools recorded. | `reports/m1/environment.txt` |
++| 2026-11-13 | M1 | GCC/Clang × Debug/Release/ASan/UBSan, plus Clang ASan+UBSan: configure/build/test pass, 4/4 tests each; clang-format, clang-tidy, version contract, help/exit codes, CMake presets, CI YAML parse, ELF64 PIE and sanitizer-instrumentation checks pass. | `reports/m1/checks.tsv`; `reports/m1/test_counts.tsv`; `reports/m1/logs/` |
++| 2026-11-13 | M1 review 1 | Independent reviewer returned `NEEDS_CHANGES` (0 critical, 0 major, 5 minor). Fixed all five: self-contained test scratch space, runtime-test warning/sanitizer flags, reproducible `diff-check`, dirty build-ID marker plus tightened version contract, and non-copyable/non-movable `IdGenerator`. | `reports/m1/REVIEW_ROUND_1.md`; `reports/m1/FIXES_ROUND_1.md` |
++| 2026-11-13 | M1 | Full checks rerun after fixes: 0 failures; all nine configurations 4/4, clean-shell CTest 4/4, driver and runtime-test sanitizer instrumentation confirmed. | `reports/m1/checks.tsv`; `reports/m1/logs/` |
++| 2026-11-13 | D04 | Corrected the stale root `SCOPE.md` status line from `PENDING OWNER APPROVAL` to `APPROVED 2026-11-13` to match the recorded owner approval; no scope or semantic change. | `SCOPE.md` |
+ 
+ ## Milestone Ledger
+ | Stage | Status | Evidence / next gate | Commit |
+ |---|---|---|---|
+-| Setup / orchestration | IN PROGRESS | Pi, Bili, billion-context and Ponytail installed. Current Bili config has `pi.subagents: false`; reviewer role and isolation unverified. | — |
+-| M1 — Build/repository foundation | NOT STARTED | — | — |
++| Setup / orchestration | VERIFIED | Pi, Bili, billion-context and Ponytail installed; model routing, ACP delegation, reviewer write isolation and bubblewrap verified. | — |
++| M1 — Build/repository foundation | IN PROGRESS — implementation and local gate checks complete; independent review pending | `reports/m1/`; reviewer must PASS the exact diff from `d8e98929366f` before commit. | pending |
+ | M2 — Frontend | NOT STARTED | — | — |
+ | M3 — Semantic analysis, HIR, evaluator | NOT STARTED | — | — |
+ | M4 — MIR, SSA, LLVM and executable | NOT STARTED | — | — |
+@@ -49,7 +58,7 @@
+ ## Blockers
+ | ID | Stage | Symptom → cause → fix | Evidence | Status |
+ |---|---|---|---|---|
+-| B01 | Setup | Reviewer is not an enforced read-only principal → reviewer allowlist includes Bash → verify/establish OS/filesystem read-only isolation before approving D06. | Isolation test pending. | OPEN |
++| B01 | Setup | Reviewer is not an enforced read-only principal → reviewer allowlist includes Bash → owner-verified bubblewrap read-only repository; write isolation PASS. Bash remains a soft allowlist, so no confidentiality claim is made. | `reports/setup/ORCHESTRATION_AND_SANDBOX_VERIFICATION.md` | RESOLVED 2026-11-13 |
+ 
+ ## Evidence Rules
+ - Store milestone logs, exact diffs, test results and full review rounds in `reports/<milestone>/`.
+@@ -58,6 +67,7 @@
+ - Record blockers as `symptom → root cause → fix → regression evidence`.
+ - Milestone passes only when all specified checks pass and an independent reviewer returns `PASS` on the exact resulting diff/evidence.
+ - Commit after each passed milestone. Final MVP acceptance/tag requires owner approval.
++- GitHub-hosted CI was not executed in this session; the workflow YAML parses and the equivalent local quality/build matrix passes in the owner environment.
+ 
+ ## Specification Archive
+ - Corrected merged v2.1 archive SHA-256: `f3bc52d1966e9385ac34618e0494a1fcc7a9752f98804970837bae212588c002`.
+diff --git a/README.md b/README.md
+index 4d1587c..7e437cb 100644
+--- a/README.md
++++ b/README.md
+@@ -5,11 +5,11 @@ An independent C++20 compiler for a statically typed systems language targeting
+ 
+ ## Project authority
+ 
++- `SCOPE.md`: owner-approved bounded executable MVP; this is the only MVP scope authority.
+ - `AGENTS.md`: implementation and independent-review operating rules.
+ - `PROJECT_LEDGER.md`: current state, decisions, blockers and milestone evidence.
+ - `spec/compiler_toolchain_spec_v2_1/`: normative long-term specification; treat as read-only.
+-- `docs/MVP_SCOPE.md`: bounded executable MVP proposal; implementation remains blocked until
+-  the project owner changes its status to `APPROVED`.
++- `docs/MVP_SCOPE.md`: retained historical draft; superseded by root `SCOPE.md`.
+ 
+ ## Development environment
+ 
+@@ -21,7 +21,8 @@ cd ~/projects/compiler
+ 
+ Requirements: CMake 3.25+, Ninja, and GCC or Clang with C++20 support. CMake presets
+ provide Debug, Release, separate ASan and UBSan configurations, and a combined sanitizer
+-configuration. The M1 CI workflow uses Debian Bookworm and tests GCC and Clang builds.
++configuration. CI runs GCC and Clang builds plus the sanitizer and quality jobs on an
++Ubuntu 24.04 runner; owner-environment acceptance is executed in Debian under WSL 2.
+ 
+ ## M1 starter commands
+ 
+diff --git a/SCOPE.md b/SCOPE.md
+index de6482a..88b9bde 100644
+--- a/SCOPE.md
++++ b/SCOPE.md
+@@ -1,6 +1,6 @@
+ # langc Project Scope and Executable MVP Authorization
+ 
+-**Status: PENDING OWNER APPROVAL — implementation must not start.**
++**Status: APPROVED 2026-11-13 — implementation authorized within this bounded MVP scope; approval recorded in `PROJECT_LEDGER.md` (D04).**
+ 
+ ## 1. Objective and authority
+ 
+diff --git a/docs/MVP_SCOPE.md b/docs/MVP_SCOPE.md
+index bf2f2da..7ae0f80 100644
+--- a/docs/MVP_SCOPE.md
++++ b/docs/MVP_SCOPE.md
+@@ -1,6 +1,9 @@
++> **SUPERSEDED:** The owner-approved MVP boundary is root `SCOPE.md` (approved
++> 2026-11-13). This file is retained for history and is not authoritative.
++
+ # langc Executable MVP Scope
+ 
+-**Status: PENDING OWNER APPROVAL — implementation must not start.**
++**Status: ARCHIVED — superseded by root `SCOPE.md`; not authoritative.**
+ 
+ ## 1. Objective
+ 
+diff --git a/include/langc/support/error.h b/include/langc/support/error.h
+index f8c6e15..a6fab4f 100644
+--- a/include/langc/support/error.h
++++ b/include/langc/support/error.h
+@@ -1,11 +1,12 @@
+ #pragma once
+ 
++#include <cstdint>
+ #include <string>
+ #include <string_view>
+ 
+ namespace langc::support {
+ 
+-enum class ErrorKind {
++enum class ErrorKind : std::uint8_t {
+     source,
+     configuration,
+     toolchain,
+diff --git a/include/langc/support/id.h b/include/langc/support/id.h
+index cb3d2a8..d62c484 100644
+--- a/include/langc/support/id.h
++++ b/include/langc/support/id.h
+@@ -7,9 +7,8 @@
+ 
+ namespace langc::support {
+ 
+-template <typename Tag>
+-class Id final {
+-public:
++template <typename Tag> class Id final {
++  public:
+     using value_type = std::uint32_t;
+     static constexpr value_type invalid_value = std::numeric_limits<value_type>::max();
+ 
+@@ -30,16 +29,21 @@ public:
+     friend constexpr bool operator==(Id, Id) noexcept = default;
+     friend constexpr auto operator<=>(Id, Id) noexcept = default;
+ 
+-private:
++  private:
+     explicit constexpr Id(const value_type value) noexcept : value_(value) {}
+     value_type value_ = invalid_value;
+ };
+ 
+ // Assign IDs in deterministic traversal order within one compiler context.
+ // The reserved invalid value is never issued; exhaustion is reported explicitly.
+-template <typename IdType>
+-class IdGenerator final {
+-public:
++template <typename IdType> class IdGenerator final {
++  public:
++    IdGenerator() = default;
++    IdGenerator(const IdGenerator&) = delete;
++    IdGenerator& operator=(const IdGenerator&) = delete;
++    IdGenerator(IdGenerator&&) = delete;
++    IdGenerator& operator=(IdGenerator&&) = delete;
++
+     [[nodiscard]] std::optional<IdType> next() noexcept {
+         if (next_value_ == IdType::invalid_value) {
+             return std::nullopt;
+@@ -47,7 +51,7 @@ public:
+         return IdType::from_raw(next_value_++);
+     }
+ 
+-private:
++  private:
+     typename IdType::value_type next_value_ = 0;
+ };
+ 
+diff --git a/include/langc/support/result.h b/include/langc/support/result.h
+index 16b77cc..db4a55b 100644
+--- a/include/langc/support/result.h
++++ b/include/langc/support/result.h
+@@ -8,12 +8,11 @@
+ 
+ namespace langc::support {
+ 
+-template <typename T>
+-class Result final {
++template <typename T> class Result final {
+     static_assert(!std::is_void_v<T> && !std::is_reference_v<T>,
+                   "Result<T> requires a non-void, non-reference value type");
+ 
+-public:
++  public:
+     [[nodiscard]] static Result ok(T value) {
+         return Result(std::in_place_index<0>, std::move(value));
+     }
+@@ -50,7 +49,7 @@ public:
+         return std::get<1>(storage_);
+     }
+ 
+-private:
++  private:
+     template <typename... Args>
+     explicit Result(std::in_place_index_t<0> index, Args&&... args)
+         : storage_(index, std::forward<Args>(args)...) {}
+@@ -62,9 +61,8 @@ private:
+     std::variant<T, Error> storage_;
+ };
+ 
+-template <>
+-class Result<void> final {
+-public:
++template <> class Result<void> final {
++  public:
+     [[nodiscard]] static Result ok() {
+         return Result(std::in_place_index<0>);
+     }
+@@ -89,7 +87,7 @@ public:
+         return std::get<1>(storage_);
+     }
+ 
+-private:
++  private:
+     explicit Result(std::in_place_index_t<0> index) : storage_(index) {}
+ 
+     explicit Result(std::in_place_index_t<1> index, Error error)
+diff --git a/reports/m1/FIXES_ROUND_1.md b/reports/m1/FIXES_ROUND_1.md
+new file mode 100644
+index 0000000..3a7998d
+--- /dev/null
++++ b/reports/m1/FIXES_ROUND_1.md
+@@ -0,0 +1,20 @@
++# M1 Review Round 1 — Fixes Applied
++
++**Review result:** `NEEDS_CHANGES`, 0 critical, 0 major, 5 minor.
++**Full result:** `reports/m1/REVIEW_ROUND_1.md`.
++
++| Finding | Fix | Verification |
++|---|---|---|
++| F1: README `ctest --preset debug` failed because `/tmp` is read-only and the version test used `mktemp` there. | `tests/version/version_contract_test.sh` now creates scratch space under `${PWD}/.tmp` and cleans it on exit. | `env -u TMPDIR ctest --preset debug` passes 4/4; saved as `logs/ctest-debug-no-tmpdir.log`. |
++| F2: `langc_runtime_tests` did not inherit warnings/sanitizer flags. | `CMakeLists.txt` links `langc_options` into `langc_runtime_tests`. | `build/asan/build.ninja` test flags include `-Wall ... -Werror -fsanitize=address`; `nm` checks now cover `langc_runtime_tests`; ASan and UBSan tests pass. |
++| F3: `diff-check` was manually appended, not emitted by `run_checks.sh`. | `run_checks.sh` now normalizes captured log whitespace and runs `git diff --check` as a recorded check. | `checks.tsv` is regenerated by the script and includes `diff-check 0 0 PASS` with `logs/diff-check.log`. |
++| F4: build ID was configure-time HEAD without dirty state; version test accepted `unversioned` and any LLVM string. | CMake appends `-dirty` when `git status --porcelain` is non-empty; the version contract compares the build ID to `git rev-parse --short=12 HEAD` with optional `-dirty`, and requires either an LLVM version or the exact unavailable marker. | Current evidence reports `build: d8e98929366f-dirty`; `version-contract` passes. A clean post-commit build must report the M1 commit without `-dirty`. |
++| F5: `IdGenerator` was implicitly copyable/movable, allowing duplicate IDs. | Copy and move construction/assignment are deleted. | `static_assert` checks in `tests/unit/support_test.cpp` cover all four operations; build passes. |
++
++## Rerun
++
++`reports/m1/run_checks.sh` was rerun after all fixes:
++
++- GCC/Clang × Debug/Release/ASan/UBSan + Clang ASan+UBSan: 4/4 tests each.
++- `clang-format`, `clang-tidy`, version contract, help/exit codes, CMake presets, CI YAML parse, ELF64 PIE, driver and runtime-test sanitizer instrumentation, release uninstrumented, clean-shell CTest and `git diff --check`: all pass.
++- `checks.tsv`: 0 failures.
+diff --git a/reports/m1/REVIEW_REQUEST.md b/reports/m1/REVIEW_REQUEST.md
+new file mode 100644
+index 0000000..7c246b7
+--- /dev/null
++++ b/reports/m1/REVIEW_REQUEST.md
+@@ -0,0 +1,70 @@
++# M1 Independent Review Request — Round 2
++
++**Milestone:** M1 — Build and repository foundation
++**Gate:** `SCOPE.md` §8 M1
++**Base commit:** `d8e98929366f` (`chore: import approved scaffold baseline`)
++**Diff:** `reports/m1/M1.diff` (working tree against base; includes untracked new files)
++**Previous review:** `reports/m1/REVIEW_ROUND_1.md` — `NEEDS_CHANGES`, 5 minor.
++**Fix record:** `reports/m1/FIXES_ROUND_1.md`.
++**Evidence:** `reports/m1/environment.txt`, `reports/m1/checks.tsv`,
++`reports/m1/test_counts.tsv`, `reports/m1/logs/`, and
++`reports/setup/ORCHESTRATION_AND_SANDBOX_VERIFICATION.md`.
++
++## Required M1 scope
++
++- CMake/Ninja C++20 compiler foundation.
++- C++20 runtime build target.
++- CI/build configuration.
++- `clang-format`, `clang-tidy`, compiler warnings and static analysis.
++- Separate Debug, Release, ASan and UBSan configurations.
++- Stable typed IDs.
++- Typed `Error`/`Result` infrastructure distinguishing source errors from internal errors.
++- Unit-test harness.
++- Deterministic `langc version` with compiler version, git/build ID, target triple and
++  LLVM version or an explicit unavailable marker.
++
++`SCOPE.md` and the normative `spec/compiler_toolchain_spec_v2_1/` are authoritative.
++Reject any unsupported scope creep or weakened acceptance criterion.
++
++## What to inspect independently
++
++- The exact diff, not only this summary.
++- `CMakeLists.txt`, `CMakePresets.json`, runtime target, headers, driver, tests and CI.
++- Whether every gate is evidenced by saved commands and results.
++- Whether sanitizer builds are genuinely instrumented and tests actually execute.
++- Whether `langc version` is deterministic and contains all required fields.
++- Whether typed IDs are stable/distinct and `Error`/`Result` preserves source vs internal
++  error categories.
++- Whether formatting and static analysis cover the source tree.
++- Whether the ledger/setup records match the evidence.
++
++## Notes for the reviewer
++
++- The owner reported orchestration/sandbox verification complete; the local read-only
++  bubblewrap probe is recorded in `reports/setup/`.
++- The root `SCOPE.md` status line said `PENDING OWNER APPROVAL`; the owner approval was
++  already recorded in `PROJECT_LEDGER.md` D04 (2026-11-13), so the stale status line was
++  corrected to `APPROVED` without changing scope or semantics. Review this as a
++  documentation consistency fix.
++- GitHub-hosted CI was not available in this session. The workflow YAML parses and the
++  equivalent local matrix/quality checks pass; this limitation is stated in the ledger.
++- The version build ID in the current evidence is `d8e98929366f-dirty` because M1 is not
++  yet committed. The contract compares it to `git rev-parse --short=12 HEAD` and allows
++  the `-dirty` suffix. After `PASS`, the same source is committed, a clean build is made,
++  and the version evidence is regenerated against the M1 commit without `-dirty`.
++- The baseline scaffold was imported from files owned by an unmapped UID; writable
++  directories were recreated by the implementer. Old `*.__old` directories remain at
++  repository root but are ignored by `.gitignore` and are not part of the diff.
++- `docs/MVP_SCOPE.md` is retained historical material and is explicitly marked
++  superseded by root `SCOPE.md`.
++- Round 2 must verify that F1–F5 are closed, not merely described as fixed.
++
++## Review constraints
++
++- Read-only: do not edit or write to the repository.
++- Independent: do not trust implementer claims; run or inspect checks yourself.
++- Return exactly one verdict in the `AGENTS.md` format: `PASS`, `NEEDS_CHANGES` or
++  `OWNER_BLOCKER`.
++- `NEEDS_CHANGES` findings must give severity, file:line, spec reference, evidence,
++  correction and acceptance check.
++- Ordinary defects are not owner blockers.
+diff --git a/reports/m1/REVIEW_ROUND_1.md b/reports/m1/REVIEW_ROUND_1.md
+new file mode 100644
+index 0000000..72d3dce
+--- /dev/null
++++ b/reports/m1/REVIEW_ROUND_1.md
+@@ -0,0 +1,47 @@
++MILESTONE: M1
++VERDICT: NEEDS_CHANGES
++CRITICAL: 0  MAJOR: 0  MINOR: 5
++FINDINGS: F1 README.md:29-32; F2 CMakeLists.txt:101-105; F3 reports/m1/checks.tsv:41; F4 CMakeLists.txt:22-23; F5 include/langc/support/id.h:39-50
++EVIDENCE: reports/m1/M1.diff; reports/m1/checks.tsv; reports/m1/test_counts.tsv; reports/m1/logs/; reports/m1/environment.txt; reports/m1/REVIEW_REQUEST.md; PROJECT_LEDGER.md; SCOPE.md
++
++### F1 — MINOR — README’s documented CTest invocation fails in the owner environment
++- **File:line:** `README.md:29-32`; `tests/version/version_contract_test.sh:7`
++- **Spec:** `SCOPE.md:314-317` (documented Linux toolchain; clean test runs); `spec/compiler_toolchain_spec_v2_1/08_EXECUTION_PLAN_AND_QUALITY_GATES.md:26`
++- **Evidence:** `/tmp` is mounted read-only (`reports/m1/environment.txt`; `findmnt /tmp`). `tests/version/version_contract_test.sh:7` calls `mktemp -d`, which uses `/tmp`; `env -u TMPDIR mktemp -d` returns rc 1 with `Read-only file system`. Only `reports/m1/run_checks.sh:8` exports `TMPDIR="$ROOT/.tmp"`; the README command sequence does not. A fresh owner shell running `ctest --preset debug` therefore fails `langc_version_contract`, despite the saved evidence passing.
++- **Correction:** make the test self-contained, e.g. `tmp_root="${TMPDIR:-${PWD}/.tmp}"; mkdir -p "$tmp_root"; tmpdir="$(mktemp -d "$tmp_root/langc-version.XXXXXX")"`, or set a CTest `ENVIRONMENT "TMPDIR=..."` property; document it in `README.md`.
++- **Acceptance:** from a clean shell with `TMPDIR` unset, `ctest --preset debug` passes 4/4 in the owner environment without writing to `/tmp`.
++
++### F2 — MINOR — runtime link test escapes warnings and sanitizer instrumentation
++- **File:line:** `CMakeLists.txt:101-105`; `tests/unit/runtime_link_test.cpp:9-12`; `build/asan/build.ninja:334`; `build/ubsan/build.ninja:334`; `reports/m1/checks.tsv:38-40`
++- **Spec:** `SCOPE.md:306-308, 314-316`; `spec/compiler_toolchain_spec_v2_1/08_EXECUTION_PLAN_AND_QUALITY_GATES.md:24-26, 126-127, 137`
++- **Evidence:** `langc_runtime_tests` links only `langc::runtime`; `runtime/CMakeLists.txt:9` attaches `langc_options` as `PRIVATE`, so compile options do not propagate. The runtime test object has `FLAGS = -g -std=c++20`, while `langc_support_tests` (`build/asan/build.ninja:296`) and `langc_runtime` (`build/asan/build.ninja:635`) carry `-Wall ... -Werror -fsanitize=...`. The test executable links with `-fsanitize=address`/`undefined`, but its own translation unit is not instrumented. `checks.tsv:38-40` only inspects the `langc` driver binary, so this gap is not caught by the evidence.
++- **Correction:** add `langc_options` to `langc_runtime_tests` (for example `target_link_libraries(langc_runtime_tests PRIVATE langc::runtime langc_options)`), or apply the warning/sanitizer options directly; extend the instrumentation checks to the runtime test or runtime library.
++- **Acceptance:** `build/asan/build.ninja` and `build/ubsan/build.ninja` runtime-test `FLAGS` include warnings and sanitizer flags; `nm build/asan/langc_runtime_tests | grep __asan_report` and the UBSan equivalent succeed; `ctest --preset asan` and `--preset ubsan` remain 4/4.
++
++### F3 — MINOR — `diff-check` is claimed but not produced by the reproducible gate script
++- **File:line:** `reports/m1/checks.tsv:41`; `reports/m1/run_checks.sh:13, 64-79`
++- **Spec:** `AGENTS.md:19` (save commands, exit codes, counts and logs); `SCOPE.md:316`
++- **Evidence:** `checks.tsv:41` records `diff-check 0 0 PASS git diff --check`, but `run_checks.sh` rewrites `checks.tsv` at line 13 and never invokes `diff-check`. The log mtime is `06:00:08`, after `checks.tsv` (`06:00:02`), indicating a manual append. Rerunning the documented script drops the row, so the claimed evidence set is not reproducible.
++- **Correction:** add `run diff-check 0 git diff --check` before the summary and regenerate `checks.tsv`/logs.
++- **Acceptance:** rerun `reports/m1/run_checks.sh`; every `checks.tsv` row is emitted by the script, `diff-check` has a matching log, and no manual edits are required.
++
++### F4 — MINOR — version build ID is configure-time HEAD; the test accepts `unversioned` and any LLVM string
++- **File:line:** `CMakeLists.txt:22-38`; `tests/version/version_contract_test.sh:18-20`
++- **Spec:** `SCOPE.md:310-312` (deterministic version with git/build ID and LLVM version/marker); `spec/compiler_toolchain_spec_v2_1/08_EXECUTION_PLAN_AND_QUALITY_GATES.md:26`
++- **Evidence:** `LANGC_BUILD_ID` is captured at configure time from `git rev-parse --short=12 HEAD`; a dirty tree reports the base commit, and the current M1 evidence reports `d8e98929366f` while the tree contains M1 changes. The comment at `CMakeLists.txt:22-23` says “exact commit being built, never … working-tree status,” which is false. The contract test accepts `^build: ([0-9a-f]{7,40}|unversioned)$`, so a Git checkout can pass with no git ID, and `^LLVM: .+$` accepts any non-empty string rather than requiring a version or the explicit unavailable marker.
++- **Correction:** mark dirty builds (for example append `-dirty` when `git diff-index --quiet HEAD --` fails) or reject dirty configure; update the comment; tighten the test to require a hex build ID in a Git checkout, optionally compare to `git rev-parse --short=12 HEAD`, and require either an LLVM version or the exact unavailable marker.
++- **Acceptance:** a dirty build reports `<hash>-dirty`; a clean build matches HEAD; the version contract fails if `unversioned` appears in a Git checkout; after the M1 commit the regenerated version evidence matches the M1 commit and `ctest --preset debug` remains 4/4.
++
++### F5 — MINOR — `IdGenerator` is implicitly copyable/movable and can issue duplicate IDs
++- **File:line:** `include/langc/support/id.h:39-50`
++- **Spec:** `SCOPE.md:308` (stable typed IDs); `spec/compiler_toolchain_spec_v2_1/08_EXECUTION_PLAN_AND_QUALITY_GATES.md:122`
++- **Evidence:** `IdGenerator` declares no copy/move operations, so `auto copy = generator;` copies `next_value_`; both generators then return the same first ID. `tests/unit/support_test.cpp:41-51` only uses separate generators and does not cover copy/move. This is pre-existing scaffold code, but it is part of the M1 stable-ID infrastructure.
++- **Correction:** delete the copy constructor/assignment and either delete move or define move to invalidate the source; add a `static_assert` and a duplicate-ID regression test.
++- **Acceptance:** `static_assert(!std::is_copy_constructible_v<IdGenerator<SymbolId>>)` holds; attempting a copy fails to compile; a move test cannot produce two generators that issue the same ID.
++
++### Assessment notes
++- The exact diff is verified: `git apply --check --reverse reports/m1/M1.diff` succeeds and the working tree matches. The 61-file diff contains no M2+ implementation; the driver only supports `version`/`help`, and the runtime target is a link anchor.
++- All nine saved configurations report 4/4 tests, and the `langc` driver is genuinely ASan/UBSan instrumented. The runtime library and support tests are also instrumented; only the runtime link test escapes the flags (F2).
++- Stable typed IDs, distinct ID domains, and `ErrorKind::source` versus `internal` are present and tested. Version output contains all four required fields. The current base-commit build ID is acknowledged and should be regenerated after the M1 commit; F4 covers the dirty-build behavior.
++- **SCOPE status edit:** acceptable documentation consistency fix, not an unauthorized scope change. Only the status line changed; D04 approval was already recorded in the baseline ledger. The edit was made by the implementer rather than the owner, so owner countersignature would be cleaner, but it does not change scope or semantics.
++- **CI:** the workflow YAML parses and the job matrix is valid, but GitHub-hosted CI was not executed. The ledger states this explicitly and does not claim a hosted CI pass; the local owner-environment matrix is the available acceptance evidence. Literal hosted-CI execution remains an environment limitation, not an implementer-fixable code defect.
+\ No newline at end of file
+diff --git a/reports/m1/checks.tsv b/reports/m1/checks.tsv
+new file mode 100644
+index 0000000..ff28c3e
+--- /dev/null
++++ b/reports/m1/checks.tsv
+@@ -0,0 +1,44 @@
++check	expected	actual	status	command
++configure-gcc-debug	0	0	PASS	env CXX=g++ cmake --preset debug
++build-gcc-debug	0	0	PASS	cmake --build --preset debug
++ctest-gcc-debug	0	0	PASS	ctest --preset debug
++configure-gcc-release	0	0	PASS	env CXX=g++ cmake --preset release
++build-gcc-release	0	0	PASS	cmake --build --preset release
++ctest-gcc-release	0	0	PASS	ctest --preset release
++configure-gcc-asan	0	0	PASS	env CXX=g++ cmake --preset asan
++build-gcc-asan	0	0	PASS	cmake --build --preset asan
++ctest-gcc-asan	0	0	PASS	ctest --preset asan
++configure-gcc-ubsan	0	0	PASS	env CXX=g++ cmake --preset ubsan
++build-gcc-ubsan	0	0	PASS	cmake --build --preset ubsan
++ctest-gcc-ubsan	0	0	PASS	ctest --preset ubsan
++configure-clang-debug	0	0	PASS	env CXX=clang++ cmake --preset debug
++build-clang-debug	0	0	PASS	cmake --build --preset debug
++ctest-clang-debug	0	0	PASS	ctest --preset debug
++configure-clang-release	0	0	PASS	env CXX=clang++ cmake --preset release
++build-clang-release	0	0	PASS	cmake --build --preset release
++ctest-clang-release	0	0	PASS	ctest --preset release
++configure-clang-asan	0	0	PASS	env CXX=clang++ cmake --preset asan
++build-clang-asan	0	0	PASS	cmake --build --preset asan
++ctest-clang-asan	0	0	PASS	ctest --preset asan
++configure-clang-ubsan	0	0	PASS	env CXX=clang++ cmake --preset ubsan
++build-clang-ubsan	0	0	PASS	cmake --build --preset ubsan
++ctest-clang-ubsan	0	0	PASS	ctest --preset ubsan
++configure-clang-asan-ubsan	0	0	PASS	env CXX=clang++ cmake --preset asan-ubsan
++build-clang-asan-ubsan	0	0	PASS	cmake --build --preset asan-ubsan
++ctest-clang-asan-ubsan	0	0	PASS	ctest --preset asan-ubsan
++format-check	0	0	PASS	clang-format --dry-run --Werror include/langc/support/error.h include/langc/support/id.h include/langc/support/result.h runtime/src/runtime_anchor.cpp src/driver/main.cpp src/support/error.cpp tests/unit/runtime_link_test.cpp tests/unit/support_test.cpp
++clang-tidy	0	0	PASS	clang-tidy -p build/debug runtime/src/runtime_anchor.cpp src/driver/main.cpp src/support/error.cpp tests/unit/runtime_link_test.cpp tests/unit/support_test.cpp
++version-output	0	0	PASS	build/debug/langc version
++version-contract	0	0	PASS	bash tests/version/version_contract_test.sh build/debug/langc
++help	0	0	PASS	build/debug/langc --help
++unknown-command	2	2	PASS	build/debug/langc bogus
++cmake-presets	0	0	PASS	cmake --list-presets
++ci-yaml	0	0	PASS	python3 -c import yaml; yaml.safe_load(open(".github/workflows/ci.yml"))
++elf-header	0	0	PASS	readelf -h build/debug/langc
++asan-instrumentation	0	0	PASS	bash -c nm -a build/asan/langc | grep -q __asan_report
++ubsan-instrumentation	0	0	PASS	bash -c nm -a build/ubsan/langc | grep -q __ubsan_handle
++asan-runtime-instrumentation	0	0	PASS	bash -c nm -a build/asan/langc_runtime_tests | grep -q __asan_report
++ubsan-runtime-instrumentation	0	0	PASS	bash -c nm -a build/ubsan/langc_runtime_tests | grep -q __ubsan_handle
++release-uninstrumented	0	0	PASS	bash -c ! nm -a build/release/langc | grep -q __asan_report
++ctest-debug-no-tmpdir	0	0	PASS	env -u TMPDIR ctest --preset debug
++diff-check	0	0	PASS	git diff --check
+diff --git a/reports/m1/environment.txt b/reports/m1/environment.txt
+new file mode 100644
+index 0000000..d6b5941
+--- /dev/null
++++ b/reports/m1/environment.txt
+@@ -0,0 +1,59 @@
++langc M1 environment verification
++UTC: 2026-11-13T06:00:08Z
++
++## Host
++Linux LPT7787 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
++
++PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
++NAME="Debian GNU/Linux"
++VERSION_ID="13"
++VERSION="13 (trixie)"
++VERSION_CODENAME=trixie
++DEBIAN_VERSION_FULL=13.5
++ID=debian
++HOME_URL="https://www.debian.org/"
++SUPPORT_URL="https://www.debian.org/support"
++BUG_REPORT_URL="https://bugs.debian.org/"
++
++CPUs: 14
++               total        used        free      shared  buff/cache   available
++Mem:           7.5Gi       1.3Gi       5.6Gi        19Mi       853Mi       6.2Gi
++
++## Tools
++cmake: cmake version 3.31.6
++ninja: 1.12.1
++g++: g++ (Debian 14.2.0-19) 14.2.0
++clang: Debian clang version 19.1.7 (3+b1)
++clang++: Debian clang version 19.1.7 (3+b1)
++clang-format: Debian clang-format version 19.1.7 (3+b1)
++clang-tidy: Debian LLVM version 19.1.7   Optimized build.
++llvm-config: 19.1.7
++git: git version 2.47.3
++python3: Python 3.13.5
++readelf: GNU readelf (GNU Binutils for Debian) 2.44
++nm: GNU nm (GNU Binutils for Debian) 2.44
++bubblewrap: bubblewrap 0.12.0
++
++## CMake presets
++Available configure presets:
++
++  "debug"      - Debug (Ninja)
++  "release"    - Release (Ninja)
++  "asan"       - Debug + AddressSanitizer (Ninja)
++  "ubsan"      - Debug + UndefinedBehaviorSanitizer (Ninja)
++  "asan-ubsan" - Debug + ASan + UBSan (Ninja)
++
++## Paths
++cmake          /usr/bin/cmake
++ninja          /usr/bin/ninja
++g++            /usr/bin/g++
++clang          /usr/bin/clang
++clang++        /usr/bin/clang++
++clang-format   /usr/bin/clang-format
++clang-tidy     /usr/bin/clang-tidy
++llvm-config    /usr/bin/llvm-config
++git            /usr/bin/git
++python3        /usr/bin/python3
++readelf        /usr/bin/readelf
++nm             /usr/bin/nm
++bwrap          /usr/bin/bwrap
+diff --git a/reports/m1/logs/asan-instrumentation.log b/reports/m1/logs/asan-instrumentation.log
+new file mode 100644
+index 0000000..9e9c2c3
+--- /dev/null
++++ b/reports/m1/logs/asan-instrumentation.log
+@@ -0,0 +1 @@
++$ bash -c nm -a build/asan/langc | grep -q __asan_report
+diff --git a/reports/m1/logs/asan-runtime-instrumentation.log b/reports/m1/logs/asan-runtime-instrumentation.log
+new file mode 100644
+index 0000000..63e7950
+--- /dev/null
++++ b/reports/m1/logs/asan-runtime-instrumentation.log
+@@ -0,0 +1 @@
++$ bash -c nm -a build/asan/langc_runtime_tests | grep -q __asan_report
+diff --git a/reports/m1/logs/build-clang-asan-ubsan.log b/reports/m1/logs/build-clang-asan-ubsan.log
+new file mode 100644
+index 0000000..60fa9ce
+--- /dev/null
++++ b/reports/m1/logs/build-clang-asan-ubsan.log
+@@ -0,0 +1,11 @@
++$ cmake --build --preset asan-ubsan
++[1/10] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_anchor.cpp.o
++[2/10] Building CXX object CMakeFiles/langc_runtime_tests.dir/tests/unit/runtime_link_test.cpp.o
++[3/10] Linking CXX static library runtime/liblangc_runtime.a
++[4/10] Building CXX object CMakeFiles/langc_core.dir/src/support/error.cpp.o
++[5/10] Linking CXX executable langc_runtime_tests
++[6/10] Linking CXX static library liblangc_core.a
++[7/10] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
++[8/10] Building CXX object CMakeFiles/langc_support_tests.dir/tests/unit/support_test.cpp.o
++[9/10] Linking CXX executable langc
++[10/10] Linking CXX executable langc_support_tests
+diff --git a/reports/m1/logs/build-clang-asan.log b/reports/m1/logs/build-clang-asan.log
+new file mode 100644
+index 0000000..562464e
+--- /dev/null
++++ b/reports/m1/logs/build-clang-asan.log
+@@ -0,0 +1,11 @@
++$ cmake --build --preset asan
++[1/10] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_anchor.cpp.o
++[2/10] Building CXX object CMakeFiles/langc_runtime_tests.dir/tests/unit/runtime_link_test.cpp.o
++[3/10] Linking CXX static library runtime/liblangc_runtime.a
++[4/10] Linking CXX executable langc_runtime_tests
++[5/10] Building CXX object CMakeFiles/langc_core.dir/src/support/error.cpp.o
++[6/10] Linking CXX static library liblangc_core.a
++[7/10] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
++[8/10] Building CXX object CMakeFiles/langc_support_tests.dir/tests/unit/support_test.cpp.o
++[9/10] Linking CXX executable langc
++[10/10] Linking CXX executable langc_support_tests
+diff --git a/reports/m1/logs/build-clang-debug.log b/reports/m1/logs/build-clang-debug.log
+new file mode 100644
+index 0000000..90a2135
+--- /dev/null
++++ b/reports/m1/logs/build-clang-debug.log
+@@ -0,0 +1,11 @@
++$ cmake --build --preset debug
++[1/10] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_anchor.cpp.o
++[2/10] Building CXX object CMakeFiles/langc_runtime_tests.dir/tests/unit/runtime_link_test.cpp.o
++[3/10] Linking CXX static library runtime/liblangc_runtime.a
++[4/10] Linking CXX executable langc_runtime_tests
++[5/10] Building CXX object CMakeFiles/langc_core.dir/src/support/error.cpp.o
++[6/10] Linking CXX static library liblangc_core.a
++[7/10] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
++[8/10] Building CXX object CMakeFiles/langc_support_tests.dir/tests/unit/support_test.cpp.o
++[9/10] Linking CXX executable langc
++[10/10] Linking CXX executable langc_support_tests
+diff --git a/reports/m1/logs/build-clang-release.log b/reports/m1/logs/build-clang-release.log
+new file mode 100644
+index 0000000..519f248
+--- /dev/null
++++ b/reports/m1/logs/build-clang-release.log
+@@ -0,0 +1,11 @@
++$ cmake --build --preset release
++[1/10] Building CXX object CMakeFiles/langc_runtime_tests.dir/tests/unit/runtime_link_test.cpp.o
++[2/10] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_anchor.cpp.o
++[3/10] Linking CXX static library runtime/liblangc_runtime.a
++[4/10] Linking CXX executable langc_runtime_tests
++[5/10] Building CXX object CMakeFiles/langc_core.dir/src/support/error.cpp.o
++[6/10] Linking CXX static library liblangc_core.a
++[7/10] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
++[8/10] Building CXX object CMakeFiles/langc_support_tests.dir/tests/unit/support_test.cpp.o
++[9/10] Linking CXX executable langc
++[10/10] Linking CXX executable langc_support_tests
+diff --git a/reports/m1/logs/build-clang-ubsan.log b/reports/m1/logs/build-clang-ubsan.log
+new file mode 100644
+index 0000000..01372a6
+--- /dev/null
++++ b/reports/m1/logs/build-clang-ubsan.log
+@@ -0,0 +1,11 @@
++$ cmake --build --preset ubsan
++[1/10] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_anchor.cpp.o
++[2/10] Building CXX object CMakeFiles/langc_runtime_tests.dir/tests/unit/runtime_link_test.cpp.o
++[3/10] Linking CXX static library runtime/liblangc_runtime.a
++[4/10] Linking CXX executable langc_runtime_tests
++[5/10] Building CXX object CMakeFiles/langc_core.dir/src/support/error.cpp.o
++[6/10] Linking CXX static library liblangc_core.a
++[7/10] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
++[8/10] Building CXX object CMakeFiles/langc_support_tests.dir/tests/unit/support_test.cpp.o
++[9/10] Linking CXX executable langc
++[10/10] Linking CXX executable langc_support_tests
+diff --git a/reports/m1/logs/build-gcc-asan.log b/reports/m1/logs/build-gcc-asan.log
+new file mode 100644
+index 0000000..562464e
+--- /dev/null
++++ b/reports/m1/logs/build-gcc-asan.log
+@@ -0,0 +1,11 @@
++$ cmake --build --preset asan
++[1/10] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_anchor.cpp.o
++[2/10] Building CXX object CMakeFiles/langc_runtime_tests.dir/tests/unit/runtime_link_test.cpp.o
++[3/10] Linking CXX static library runtime/liblangc_runtime.a
++[4/10] Linking CXX executable langc_runtime_tests
++[5/10] Building CXX object CMakeFiles/langc_core.dir/src/support/error.cpp.o
++[6/10] Linking CXX static library liblangc_core.a
++[7/10] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
++[8/10] Building CXX object CMakeFiles/langc_support_tests.dir/tests/unit/support_test.cpp.o
++[9/10] Linking CXX executable langc
++[10/10] Linking CXX executable langc_support_tests
+diff --git a/reports/m1/logs/build-gcc-debug.log b/reports/m1/logs/build-gcc-debug.log
+new file mode 100644
+index 0000000..90a2135
+--- /dev/null
++++ b/reports/m1/logs/build-gcc-debug.log
+@@ -0,0 +1,11 @@
++$ cmake --build --preset debug
++[1/10] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_anchor.cpp.o
++[2/10] Building CXX object CMakeFiles/langc_runtime_tests.dir/tests/unit/runtime_link_test.cpp.o
++[3/10] Linking CXX static library runtime/liblangc_runtime.a
++[4/10] Linking CXX executable langc_runtime_tests
++[5/10] Building CXX object CMakeFiles/langc_core.dir/src/support/error.cpp.o
++[6/10] Linking CXX static library liblangc_core.a
++[7/10] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
++[8/10] Building CXX object CMakeFiles/langc_support_tests.dir/tests/unit/support_test.cpp.o
++[9/10] Linking CXX executable langc
++[10/10] Linking CXX executable langc_support_tests
+diff --git a/reports/m1/logs/build-gcc-release.log b/reports/m1/logs/build-gcc-release.log
+new file mode 100644
+index 0000000..0302c37
+--- /dev/null
++++ b/reports/m1/logs/build-gcc-release.log
+@@ -0,0 +1,11 @@
++$ cmake --build --preset release
++[1/10] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_anchor.cpp.o
++[2/10] Building CXX object CMakeFiles/langc_runtime_tests.dir/tests/unit/runtime_link_test.cpp.o
++[3/10] Linking CXX static library runtime/liblangc_runtime.a
++[4/10] Building CXX object CMakeFiles/langc_core.dir/src/support/error.cpp.o
++[5/10] Linking CXX executable langc_runtime_tests
++[6/10] Linking CXX static library liblangc_core.a
++[7/10] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
++[8/10] Building CXX object CMakeFiles/langc_support_tests.dir/tests/unit/support_test.cpp.o
++[9/10] Linking CXX executable langc
++[10/10] Linking CXX executable langc_support_tests
+diff --git a/reports/m1/logs/build-gcc-ubsan.log b/reports/m1/logs/build-gcc-ubsan.log
+new file mode 100644
+index 0000000..c692cc0
+--- /dev/null
++++ b/reports/m1/logs/build-gcc-ubsan.log
+@@ -0,0 +1,11 @@
++$ cmake --build --preset ubsan
++[1/10] Building CXX object runtime/CMakeFiles/langc_runtime.dir/src/runtime_anchor.cpp.o
++[2/10] Building CXX object CMakeFiles/langc_runtime_tests.dir/tests/unit/runtime_link_test.cpp.o
++[3/10] Linking CXX static library runtime/liblangc_runtime.a
++[4/10] Building CXX object CMakeFiles/langc_core.dir/src/support/error.cpp.o
++[5/10] Linking CXX executable langc_runtime_tests
++[6/10] Linking CXX static library liblangc_core.a
++[7/10] Building CXX object CMakeFiles/langc.dir/src/driver/main.cpp.o
++[8/10] Building CXX object CMakeFiles/langc_support_tests.dir/tests/unit/support_test.cpp.o
++[9/10] Linking CXX executable langc
++[10/10] Linking CXX executable langc_support_tests
+diff --git a/reports/m1/logs/ci-yaml.log b/reports/m1/logs/ci-yaml.log
+new file mode 100644
+index 0000000..250af01
+--- /dev/null
++++ b/reports/m1/logs/ci-yaml.log
+@@ -0,0 +1 @@
++$ python3 -c import yaml; yaml.safe_load(open(".github/workflows/ci.yml"))
+diff --git a/reports/m1/logs/clang-tidy.log b/reports/m1/logs/clang-tidy.log
+new file mode 100644
+index 0000000..8d71047
+--- /dev/null
++++ b/reports/m1/logs/clang-tidy.log
+@@ -0,0 +1,12 @@
++$ clang-tidy -p build/debug runtime/src/runtime_anchor.cpp src/driver/main.cpp src/support/error.cpp tests/unit/runtime_link_test.cpp tests/unit/support_test.cpp
++[1/5] Processing file /home/debianuser/projects/compiler/runtime/src/runtime_anchor.cpp.
++[2/5] Processing file /home/debianuser/projects/compiler/src/driver/main.cpp.
++15222 warnings generated.
++[3/5] Processing file /home/debianuser/projects/compiler/src/support/error.cpp.
++27109 warnings generated.
++[4/5] Processing file /home/debianuser/projects/compiler/tests/unit/runtime_link_test.cpp.
++27109 warnings generated.
++[5/5] Processing file /home/debianuser/projects/compiler/tests/unit/support_test.cpp.
++43658 warnings generated.
++Suppressed 43658 warnings (43658 in non-user code).
++Use -header-filter=.* to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+diff --git a/reports/m1/logs/cmake-presets.log b/reports/m1/logs/cmake-presets.log
+new file mode 100644
+index 0000000..2f370c3
+--- /dev/null
++++ b/reports/m1/logs/cmake-presets.log
+@@ -0,0 +1,8 @@
++$ cmake --list-presets
++Available configure presets:
++
++  "debug"      - Debug (Ninja)
++  "release"    - Release (Ninja)
++  "asan"       - Debug + AddressSanitizer (Ninja)
++  "ubsan"      - Debug + UndefinedBehaviorSanitizer (Ninja)
++  "asan-ubsan" - Debug + ASan + UBSan (Ninja)
+diff --git a/reports/m1/logs/configure-clang-asan-ubsan.log b/reports/m1/logs/configure-clang-asan-ubsan.log
+new file mode 100644
+index 0000000..6fc1caf
+--- /dev/null
++++ b/reports/m1/logs/configure-clang-asan-ubsan.log
+@@ -0,0 +1,23 @@
++$ env CXX=clang++ cmake --preset asan-ubsan
++Preset CMake variables:
++
++  CMAKE_BUILD_TYPE="Debug"
++  CMAKE_EXPORT_COMPILE_COMMANDS="ON"
++  LANGC_ENABLE_ASAN="ON"
++  LANGC_ENABLE_UBSAN="ON"
++
++-- The CXX compiler identification is Clang 19.1.7
++-- Detecting CXX compiler ABI info
++-- Detecting CXX compiler ABI info - done
++-- Check for working CXX compiler: /usr/bin/clang++ - skipped
++-- Detecting CXX compile features
++-- Detecting CXX compile features - done
++-- langc 0.1.0
++-- C++ compiler: Clang 19.1.7
++-- Target: x86_64-unknown-linux-gnu
++-- Build ID: d8e98929366f-dirty
++-- Build type: Debug
++-- ASan: ON; UBSan: ON
++-- Configuring done (1.9s)
++-- Generating done (0.0s)
++-- Build files have been written to: /home/debianuser/projects/compiler/build/asan-ubsan
+diff --git a/reports/m1/logs/configure-clang-asan.log b/reports/m1/logs/configure-clang-asan.log
+new file mode 100644
+index 0000000..5778d90
+--- /dev/null
++++ b/reports/m1/logs/configure-clang-asan.log
+@@ -0,0 +1,22 @@
++$ env CXX=clang++ cmake --preset asan
++Preset CMake variables:
++
++  CMAKE_BUILD_TYPE="Debug"
++  CMAKE_EXPORT_COMPILE_COMMANDS="ON"
++  LANGC_ENABLE_ASAN="ON"
++
++-- The CXX compiler identification is Clang 19.1.7
++-- Detecting CXX compiler ABI info
++-- Detecting CXX compiler ABI info - done
++-- Check for working CXX compiler: /usr/bin/clang++ - skipped
++-- Detecting CXX compile features
++-- Detecting CXX compile features - done
++-- langc 0.1.0
++-- C++ compiler: Clang 19.1.7
++-- Target: x86_64-unknown-linux-gnu
++-- Build ID: d8e98929366f-dirty
++-- Build type: Debug
++-- ASan: ON; UBSan: OFF
++-- Configuring done (2.6s)
++-- Generating done (0.0s)
++-- Build files have been written to: /home/debianuser/projects/compiler/build/asan
+diff --git a/reports/m1/logs/configure-clang-debug.log b/reports/m1/logs/configure-clang-debug.log
+new file mode 100644
+index 0000000..6e18662
+--- /dev/null
++++ b/reports/m1/logs/configure-clang-debug.log
+@@ -0,0 +1,21 @@
++$ env CXX=clang++ cmake --preset debug
++Preset CMake variables:
++
++  CMAKE_BUILD_TYPE="Debug"
++  CMAKE_EXPORT_COMPILE_COMMANDS="ON"
++
++-- The CXX compiler identification is Clang 19.1.7
++-- Detecting CXX compiler ABI info
++-- Detecting CXX compiler ABI info - done
++-- Check for working CXX compiler: /usr/bin/clang++ - skipped
++-- Detecting CXX compile features
++-- Detecting CXX compile features - done
++-- langc 0.1.0
++-- C++ compiler: Clang 19.1.7
++-- Target: x86_64-unknown-linux-gnu
++-- Build ID: d8e98929366f-dirty
++-- Build type: Debug
++-- ASan: OFF; UBSan: OFF
++-- Configuring done (3.1s)
++-- Generating done (0.0s)
++-- Build files have been written to: /home/debianuser/projects/compiler/build/debug
+diff --git a/reports/m1/logs/configure-clang-release.log b/reports/m1/logs/configure-clang-release.log
+new file mode 100644
+index 0000000..553c058
+--- /dev/null
++++ b/reports/m1/logs/configure-clang-release.log
+@@ -0,0 +1,21 @@
++$ env CXX=clang++ cmake --preset release
++Preset CMake variables:
++
++  CMAKE_BUILD_TYPE="Release"
++  CMAKE_EXPORT_COMPILE_COMMANDS="ON"
++
++-- The CXX compiler identification is Clang 19.1.7
++-- Detecting CXX compiler ABI info
++-- Detecting CXX compiler ABI info - done
++-- Check for working CXX compiler: /usr/bin/clang++ - skipped
++-- Detecting CXX compile features
++-- Detecting CXX compile features - done
++-- langc 0.1.0
++-- C++ compiler: Clang 19.1.7
++-- Target: x86_64-unknown-linux-gnu
++-- Build ID: d8e98929366f-dirty
++-- Build type: Release
++-- ASan: OFF; UBSan: OFF
++-- Configuring done (2.7s)
++-- Generating done (0.0s)
++-- Build files have been written to: /home/debianuser/projects/compiler/build/release
+diff --git a/reports/m1/logs/configure-clang-ubsan.log b/reports/m1/logs/configure-clang-ubsan.log
+new file mode 100644
+index 0000000..db7e923
+--- /dev/null
++++ b/reports/m1/logs/configure-clang-ubsan.log
+@@ -0,0 +1,22 @@
++$ env CXX=clang++ cmake --preset ubsan
++Preset CMake variables:
++
++  CMAKE_BUILD_TYPE="Debug"
++  CMAKE_EXPORT_COMPILE_COMMANDS="ON"
++  LANGC_ENABLE_UBSAN="ON"
++
++-- The CXX compiler identification is Clang 19.1.7
++-- Detecting CXX compiler ABI info
++-- Detecting CXX compiler ABI info - done
++-- Check for working CXX compiler: /usr/bin/clang++ - skipped
++-- Detecting CXX compile features
++-- Detecting CXX compile features - done
++-- langc 0.1.0
++-- C++ compiler: Clang 19.1.7
++-- Target: x86_64-unknown-linux-gnu
++-- Build ID: d8e98929366f-dirty
++-- Build type: Debug
++-- ASan: OFF; UBSan: ON
++-- Configuring done (2.7s)
++-- Generating done (0.0s)
++-- Build files have been written to: /home/debianuser/projects/compiler/build/ubsan
+diff --git a/reports/m1/logs/configure-gcc-asan.log b/reports/m1/logs/configure-gcc-asan.log
+new file mode 100644
+index 0000000..a183a22
+--- /dev/null
++++ b/reports/m1/logs/configure-gcc-asan.log
+@@ -0,0 +1,22 @@
++$ env CXX=g++ cmake --preset asan
++Preset CMake variables:
++
++  CMAKE_BUILD_TYPE="Debug"
++  CMAKE_EXPORT_COMPILE_COMMANDS="ON"
++  LANGC_ENABLE_ASAN="ON"
++
++-- The CXX compiler identification is GNU 14.2.0
++-- Detecting CXX compiler ABI info
++-- Detecting CXX compiler ABI info - done
++-- Check for working CXX compiler: /usr/bin/g++ - skipped
++-- Detecting CXX compile features
++-- Detecting CXX compile features - done
++-- langc 0.1.0
++-- C++ compiler: GNU 14.2.0
++-- Target: x86_64-unknown-linux-gnu
++-- Build ID: d8e98929366f-dirty
++-- Build type: Debug
++-- ASan: ON; UBSan: OFF
++-- Configuring done (1.4s)
++-- Generating done (0.0s)
++-- Build files have been written to: /home/debianuser/projects/compiler/build/asan
+diff --git a/reports/m1/logs/configure-gcc-debug.log b/reports/m1/logs/configure-gcc-debug.log
+new file mode 100644
+index 0000000..e742f5c
+--- /dev/null
++++ b/reports/m1/logs/configure-gcc-debug.log
+@@ -0,0 +1,21 @@
++$ env CXX=g++ cmake --preset debug
++Preset CMake variables:
++
++  CMAKE_BUILD_TYPE="Debug"
++  CMAKE_EXPORT_COMPILE_COMMANDS="ON"
++
++-- The CXX compiler identification is GNU 14.2.0
++-- Detecting CXX compiler ABI info
++-- Detecting CXX compiler ABI info - done
++-- Check for working CXX compiler: /usr/bin/g++ - skipped
++-- Detecting CXX compile features
++-- Detecting CXX compile features - done
++-- langc 0.1.0
++-- C++ compiler: GNU 14.2.0
++-- Target: x86_64-unknown-linux-gnu
++-- Build ID: d8e98929366f-dirty
++-- Build type: Debug
++-- ASan: OFF; UBSan: OFF
++-- Configuring done (2.7s)
++-- Generating done (0.0s)
++-- Build files have been written to: /home/debianuser/projects/compiler/build/debug
+diff --git a/reports/m1/logs/configure-gcc-release.log b/reports/m1/logs/configure-gcc-release.log
+new file mode 100644
+index 0000000..64fc12c
+--- /dev/null
++++ b/reports/m1/logs/configure-gcc-release.log
+@@ -0,0 +1,21 @@
++$ env CXX=g++ cmake --preset release
++Preset CMake variables:
++
++  CMAKE_BUILD_TYPE="Release"
++  CMAKE_EXPORT_COMPILE_COMMANDS="ON"
++
++-- The CXX compiler identification is GNU 14.2.0
++-- Detecting CXX compiler ABI info
++-- Detecting CXX compiler ABI info - done
++-- Check for working CXX compiler: /usr/bin/g++ - skipped
++-- Detecting CXX compile features
++-- Detecting CXX compile features - done
++-- langc 0.1.0
++-- C++ compiler: GNU 14.2.0
++-- Target: x86_64-unknown-linux-gnu
++-- Build ID: d8e98929366f-dirty
++-- Build type: Release
++-- ASan: OFF; UBSan: OFF
++-- Configuring done (1.4s)
++-- Generating done (0.0s)
++-- Build files have been written to: /home/debianuser/projects/compiler/build/release
+diff --git a/reports/m1/logs/configure-gcc-ubsan.log b/reports/m1/logs/configure-gcc-ubsan.log
+new file mode 100644
+index 0000000..dfff89d
+--- /dev/null
++++ b/reports/m1/logs/configure-gcc-ubsan.log
+@@ -0,0 +1,22 @@
++$ env CXX=g++ cmake --preset ubsan
++Preset CMake variables:
++
++  CMAKE_BUILD_TYPE="Debug"
++  CMAKE_EXPORT_COMPILE_COMMANDS="ON"
++  LANGC_ENABLE_UBSAN="ON"
++
++-- The CXX compiler identification is GNU 14.2.0
++-- Detecting CXX compiler ABI info
++-- Detecting CXX compiler ABI info - done
++-- Check for working CXX compiler: /usr/bin/g++ - skipped
++-- Detecting CXX compile features
++-- Detecting CXX compile features - done
++-- langc 0.1.0
++-- C++ compiler: GNU 14.2.0
++-- Target: x86_64-unknown-linux-gnu
++-- Build ID: d8e98929366f-dirty
++-- Build type: Debug
++-- ASan: OFF; UBSan: ON
++-- Configuring done (1.5s)
++-- Generating done (0.0s)
++-- Build files have been written to: /home/debianuser/projects/compiler/build/ubsan
+diff --git a/reports/m1/logs/ctest-clang-asan-ubsan.log b/reports/m1/logs/ctest-clang-asan-ubsan.log
+new file mode 100644
+index 0000000..267ea79
+--- /dev/null
++++ b/reports/m1/logs/ctest-clang-asan-ubsan.log
+@@ -0,0 +1,14 @@
++$ ctest --preset asan-ubsan
++Test project /home/debianuser/projects/compiler/build/asan-ubsan
++    Start 1: langc_support_tests
++1/4 Test #1: langc_support_tests ..............   Passed    0.01 sec
++    Start 2: langc_runtime_tests
++2/4 Test #2: langc_runtime_tests ..............   Passed    0.01 sec
++    Start 3: langc_help
++3/4 Test #3: langc_help .......................   Passed    0.01 sec
++    Start 4: langc_version_contract
++4/4 Test #4: langc_version_contract ...........   Passed    0.04 sec
++
++100% tests passed, 0 tests failed out of 4
++
++Total Test time (real) =   0.08 sec
+diff --git a/reports/m1/logs/ctest-clang-asan.log b/reports/m1/logs/ctest-clang-asan.log
+new file mode 100644
+index 0000000..44ffbaf
+--- /dev/null
++++ b/reports/m1/logs/ctest-clang-asan.log
+@@ -0,0 +1,14 @@
++$ ctest --preset asan
++Test project /home/debianuser/projects/compiler/build/asan
++    Start 1: langc_support_tests
++1/4 Test #1: langc_support_tests ..............   Passed    0.01 sec
++    Start 2: langc_runtime_tests
++2/4 Test #2: langc_runtime_tests ..............   Passed    0.01 sec
++    Start 3: langc_help
++3/4 Test #3: langc_help .......................   Passed    0.01 sec
++    Start 4: langc_version_contract
++4/4 Test #4: langc_version_contract ...........   Passed    0.03 sec
++
++100% tests passed, 0 tests failed out of 4
++
++Total Test time (real) =   0.07 sec
+diff --git a/reports/m1/logs/ctest-clang-debug.log b/reports/m1/logs/ctest-clang-debug.log
+new file mode 100644
+index 0000000..418d503
+--- /dev/null
++++ b/reports/m1/logs/ctest-clang-debug.log
+@@ -0,0 +1,14 @@
++$ ctest --preset debug
++Test project /home/debianuser/projects/compiler/build/debug
++    Start 1: langc_support_tests
++1/4 Test #1: langc_support_tests ..............   Passed    0.00 sec
++    Start 2: langc_runtime_tests
++2/4 Test #2: langc_runtime_tests ..............   Passed    0.00 sec
++    Start 3: langc_help
++3/4 Test #3: langc_help .......................   Passed    0.00 sec
++    Start 4: langc_version_contract
++4/4 Test #4: langc_version_contract ...........   Passed    0.02 sec
++
++100% tests passed, 0 tests failed out of 4
++
++Total Test time (real) =   0.03 sec
+diff --git a/reports/m1/logs/ctest-clang-release.log b/reports/m1/logs/ctest-clang-release.log
+new file mode 100644
+index 0000000..6d4a8aa
+--- /dev/null
++++ b/reports/m1/logs/ctest-clang-release.log
+@@ -0,0 +1,14 @@
++$ ctest --preset release
++Test project /home/debianuser/projects/compiler/build/release
++    Start 1: langc_support_tests
++1/4 Test #1: langc_support_tests ..............   Passed    0.00 sec
++    Start 2: langc_runtime_tests
++2/4 Test #2: langc_runtime_tests ..............   Passed    0.00 sec
++    Start 3: langc_help
++3/4 Test #3: langc_help .......................   Passed    0.01 sec
++    Start 4: langc_version_contract
++4/4 Test #4: langc_version_contract ...........   Passed    0.02 sec
++
++100% tests passed, 0 tests failed out of 4
++
++Total Test time (real) =   0.04 sec
+diff --git a/reports/m1/logs/ctest-clang-ubsan.log b/reports/m1/logs/ctest-clang-ubsan.log
+new file mode 100644
+index 0000000..1695545
+--- /dev/null
++++ b/reports/m1/logs/ctest-clang-ubsan.log
+@@ -0,0 +1,14 @@
++$ ctest --preset ubsan
++Test project /home/debianuser/projects/compiler/build/ubsan
++    Start 1: langc_support_tests
++1/4 Test #1: langc_support_tests ..............   Passed    0.00 sec
++    Start 2: langc_runtime_tests
++2/4 Test #2: langc_runtime_tests ..............   Passed    0.00 sec
++    Start 3: langc_help
++3/4 Test #3: langc_help .......................   Passed    0.00 sec
++    Start 4: langc_version_contract
++4/4 Test #4: langc_version_contract ...........   Passed    0.02 sec
++
++100% tests passed, 0 tests failed out of 4
++
++Total Test time (real) =   0.03 sec
+diff --git a/reports/m1/logs/ctest-debug-no-tmpdir.log b/reports/m1/logs/ctest-debug-no-tmpdir.log
+new file mode 100644
+index 0000000..723f890
+--- /dev/null
++++ b/reports/m1/logs/ctest-debug-no-tmpdir.log
+@@ -0,0 +1,14 @@
++$ env -u TMPDIR ctest --preset debug
++Test project /home/debianuser/projects/compiler/build/debug
++    Start 1: langc_support_tests
++1/4 Test #1: langc_support_tests ..............   Passed    0.00 sec
++    Start 2: langc_runtime_tests
++2/4 Test #2: langc_runtime_tests ..............   Passed    0.00 sec
++    Start 3: langc_help
++3/4 Test #3: langc_help .......................   Passed    0.00 sec
++    Start 4: langc_version_contract
++4/4 Test #4: langc_version_contract ...........   Passed    0.02 sec
++
++100% tests passed, 0 tests failed out of 4
++
++Total Test time (real) =   0.03 sec
+diff --git a/reports/m1/logs/ctest-gcc-asan.log b/reports/m1/logs/ctest-gcc-asan.log
+new file mode 100644
+index 0000000..e69cdce
+--- /dev/null
++++ b/reports/m1/logs/ctest-gcc-asan.log
+@@ -0,0 +1,14 @@
++$ ctest --preset asan
++Test project /home/debianuser/projects/compiler/build/asan
++    Start 1: langc_support_tests
++1/4 Test #1: langc_support_tests ..............   Passed    0.01 sec
++    Start 2: langc_runtime_tests
++2/4 Test #2: langc_runtime_tests ..............   Passed    0.01 sec
++    Start 3: langc_help
++3/4 Test #3: langc_help .......................   Passed    0.01 sec
++    Start 4: langc_version_contract
++4/4 Test #4: langc_version_contract ...........   Passed    0.03 sec
++
++100% tests passed, 0 tests failed out of 4
++
++Total Test time (real) =   0.05 sec
+diff --git a/reports/m1/logs/ctest-gcc-debug.log b/reports/m1/logs/ctest-gcc-debug.log
+new file mode 100644
+index 0000000..fbb7a12
+--- /dev/null
++++ b/reports/m1/logs/ctest-gcc-debug.log
+@@ -0,0 +1,14 @@
++$ ctest --preset debug
++Test project /home/debianuser/projects/compiler/build/debug
++    Start 1: langc_support_tests
++1/4 Test #1: langc_support_tests ..............   Passed    0.00 sec
++    Start 2: langc_runtime_tests
++2/4 Test #2: langc_runtime_tests ..............   Passed    0.00 sec
++    Start 3: langc_help
++3/4 Test #3: langc_help .......................   Passed    0.00 sec
++    Start 4: langc_version_contract
++4/4 Test #4: langc_version_contract ...........   Passed    0.03 sec
++
++100% tests passed, 0 tests failed out of 4
++
++Total Test time (real) =   0.03 sec
+diff --git a/reports/m1/logs/ctest-gcc-release.log b/reports/m1/logs/ctest-gcc-release.log
+new file mode 100644
+index 0000000..6a3342e
+--- /dev/null
++++ b/reports/m1/logs/ctest-gcc-release.log
+@@ -0,0 +1,14 @@
++$ ctest --preset release
++Test project /home/debianuser/projects/compiler/build/release
++    Start 1: langc_support_tests
++1/4 Test #1: langc_support_tests ..............   Passed    0.00 sec
++    Start 2: langc_runtime_tests
++2/4 Test #2: langc_runtime_tests ..............   Passed    0.00 sec
++    Start 3: langc_help
++3/4 Test #3: langc_help .......................   Passed    0.01 sec
++    Start 4: langc_version_contract
++4/4 Test #4: langc_version_contract ...........   Passed    0.03 sec
++
++100% tests passed, 0 tests failed out of 4
++
++Total Test time (real) =   0.04 sec
+diff --git a/reports/m1/logs/ctest-gcc-ubsan.log b/reports/m1/logs/ctest-gcc-ubsan.log
+new file mode 100644
+index 0000000..9f74f81
+--- /dev/null
++++ b/reports/m1/logs/ctest-gcc-ubsan.log
+@@ -0,0 +1,14 @@
++$ ctest --preset ubsan
++Test project /home/debianuser/projects/compiler/build/ubsan
++    Start 1: langc_support_tests
++1/4 Test #1: langc_support_tests ..............   Passed    0.00 sec
++    Start 2: langc_runtime_tests
++2/4 Test #2: langc_runtime_tests ..............   Passed    0.00 sec
++    Start 3: langc_help
++3/4 Test #3: langc_help .......................   Passed    0.00 sec
++    Start 4: langc_version_contract
++4/4 Test #4: langc_version_contract ...........   Passed    0.04 sec
++
++100% tests passed, 0 tests failed out of 4
++
++Total Test time (real) =   0.05 sec
+diff --git a/reports/m1/logs/diff-check.log b/reports/m1/logs/diff-check.log
+new file mode 100644
+index 0000000..fabf0fb
+--- /dev/null
++++ b/reports/m1/logs/diff-check.log
+@@ -0,0 +1 @@
++$ git diff --check
+diff --git a/reports/m1/logs/elf-header.log b/reports/m1/logs/elf-header.log
+new file mode 100644
+index 0000000..1538ae0
+--- /dev/null
++++ b/reports/m1/logs/elf-header.log
+@@ -0,0 +1,21 @@
++$ readelf -h build/debug/langc
++ELF Header:
++  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00
++  Class:                             ELF64
++  Data:                              2's complement, little endian
++  Version:                           1 (current)
++  OS/ABI:                            UNIX - System V
++  ABI Version:                       0
++  Type:                              DYN (Position-Independent Executable file)
++  Machine:                           Advanced Micro Devices X86-64
++  Version:                           0x1
++  Entry point address:               0x10a0
++  Start of program headers:          64 (bytes into file)
++  Start of section headers:          36720 (bytes into file)
++  Flags:                             0x0
++  Size of this header:               64 (bytes)
++  Size of program headers:           56 (bytes)
++  Number of program headers:         14
++  Size of section headers:           64 (bytes)
++  Number of section headers:         40
++  Section header string table index: 39
+diff --git a/reports/m1/logs/format-check.log b/reports/m1/logs/format-check.log
+new file mode 100644
+index 0000000..6004875
+--- /dev/null
++++ b/reports/m1/logs/format-check.log
+@@ -0,0 +1 @@
++$ clang-format --dry-run --Werror include/langc/support/error.h include/langc/support/id.h include/langc/support/result.h runtime/src/runtime_anchor.cpp src/driver/main.cpp src/support/error.cpp tests/unit/runtime_link_test.cpp tests/unit/support_test.cpp
+diff --git a/reports/m1/logs/help.log b/reports/m1/logs/help.log
+new file mode 100644
+index 0000000..473c704
+--- /dev/null
++++ b/reports/m1/logs/help.log
+@@ -0,0 +1,3 @@
++$ build/debug/langc --help
++Usage: langc <command> [options] [inputs...]
++M1 commands: version, --version, --help
+diff --git a/reports/m1/logs/release-uninstrumented.log b/reports/m1/logs/release-uninstrumented.log
+new file mode 100644
+index 0000000..86afa76
+--- /dev/null
++++ b/reports/m1/logs/release-uninstrumented.log
+@@ -0,0 +1 @@
++$ bash -c ! nm -a build/release/langc | grep -q __asan_report
+diff --git a/reports/m1/logs/ubsan-instrumentation.log b/reports/m1/logs/ubsan-instrumentation.log
+new file mode 100644
+index 0000000..0395d23
+--- /dev/null
++++ b/reports/m1/logs/ubsan-instrumentation.log
+@@ -0,0 +1 @@
++$ bash -c nm -a build/ubsan/langc | grep -q __ubsan_handle
+diff --git a/reports/m1/logs/ubsan-runtime-instrumentation.log b/reports/m1/logs/ubsan-runtime-instrumentation.log
+new file mode 100644
+index 0000000..7790908
+--- /dev/null
++++ b/reports/m1/logs/ubsan-runtime-instrumentation.log
+@@ -0,0 +1 @@
++$ bash -c nm -a build/ubsan/langc_runtime_tests | grep -q __ubsan_handle
+diff --git a/reports/m1/logs/unknown-command.log b/reports/m1/logs/unknown-command.log
+new file mode 100644
+index 0000000..695764b
+--- /dev/null
++++ b/reports/m1/logs/unknown-command.log
+@@ -0,0 +1,4 @@
++$ build/debug/langc bogus
++Usage: langc <command> [options] [inputs...]
++M1 commands: version, --version, --help
++langc: only the M1 version/help commands are available in this build
+diff --git a/reports/m1/logs/version-contract.log b/reports/m1/logs/version-contract.log
+new file mode 100644
+index 0000000..92094a7
+--- /dev/null
++++ b/reports/m1/logs/version-contract.log
+@@ -0,0 +1,2 @@
++$ bash tests/version/version_contract_test.sh build/debug/langc
++PASS version contract
+diff --git a/reports/m1/logs/version-output.log b/reports/m1/logs/version-output.log
+new file mode 100644
+index 0000000..96b812b
+--- /dev/null
++++ b/reports/m1/logs/version-output.log
+@@ -0,0 +1,5 @@
++$ build/debug/langc version
++langc 0.1.0
++build: d8e98929366f-dirty
++target: x86_64-unknown-linux-gnu
++LLVM: unavailable (LLVM support not built)
+diff --git a/reports/m1/run_checks.sh b/reports/m1/run_checks.sh
+new file mode 100755
+index 0000000..cf7d074
+--- /dev/null
++++ b/reports/m1/run_checks.sh
+@@ -0,0 +1,89 @@
++#!/usr/bin/env bash
++# Reproducible M1 gate checks for the owner Debian WSL environment.
++# Every command, exit code and test count is recorded under reports/m1/.
++set -uo pipefail
++
++ROOT="$(git rev-parse --show-toplevel)"
++cd "$ROOT"
++export TMPDIR="$ROOT/.tmp"
++mkdir -p "$TMPDIR" reports/m1/logs
++
++SUMMARY="reports/m1/checks.tsv"
++COUNTS="reports/m1/test_counts.tsv"
++printf 'check\texpected\tactual\tstatus\tcommand\n' >"$SUMMARY"
++printf 'configuration\ttest_count\tctest_summary\n' >"$COUNTS"
++failures=0
++
++run() {
++    local name="$1"
++    local expected="$2"
++    shift 2
++    local log="reports/m1/logs/${name}.log"
++    local actual status
++    {
++        printf '$ %s\n' "$*"
++        "$@"
++    } >"$log" 2>&1
++    actual=$?
++    if [ "$actual" -eq "$expected" ]; then
++        status=PASS
++    else
++        status=FAIL
++        failures=$((failures + 1))
++    fi
++    printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$expected" "$actual" "$status" "$*" >>"$SUMMARY"
++    printf '%-32s %-6s rc=%s\n' "$name" "$status" "$actual"
++}
++
++record_count() {
++    local configuration="$1"
++    local log="reports/m1/logs/ctest-${configuration}.log"
++    local count summary
++    count="$(grep -o 'out of [0-9]*' "$log" | grep -o '[0-9]*' | tail -1)"
++    summary="$(grep -o '[0-9]*% tests passed, [0-9]* tests failed out of [0-9]*' "$log" | head -1)"
++    printf '%s\t%s\t%s\n' "$configuration" "${count:-unknown}" "${summary:-unknown}" >>"$COUNTS"
++}
++
++for compiler in g++ clang++; do
++    if [ "$compiler" = "g++" ]; then tag=gcc; else tag=clang; fi
++    rm -rf build
++    for preset in debug release asan ubsan; do
++        run "configure-${tag}-${preset}" 0 env CXX="$compiler" cmake --preset "$preset"
++        run "build-${tag}-${preset}" 0 cmake --build --preset "$preset"
++        run "ctest-${tag}-${preset}" 0 ctest --preset "$preset"
++        record_count "${tag}-${preset}"
++    done
++    if [ "$tag" = "clang" ]; then
++        run "configure-clang-asan-ubsan" 0 env CXX="$compiler" cmake --preset asan-ubsan
++        run "build-clang-asan-ubsan" 0 cmake --build --preset asan-ubsan
++        run "ctest-clang-asan-ubsan" 0 ctest --preset asan-ubsan
++        record_count "clang-asan-ubsan"
++    fi
++done
++
++mapfile -t format_files < <(git ls-files --cached --others --exclude-standard '*.cpp' '*.h' '*.hpp')
++run format-check 0 clang-format --dry-run --Werror "${format_files[@]}"
++
++mapfile -t tidy_files < <(git ls-files --cached --others --exclude-standard '*.cpp')
++run clang-tidy 0 clang-tidy -p build/debug "${tidy_files[@]}"
++
++run version-output 0 build/debug/langc version
++run version-contract 0 bash tests/version/version_contract_test.sh build/debug/langc
++run help 0 build/debug/langc --help
++run unknown-command 2 build/debug/langc bogus
++run cmake-presets 0 cmake --list-presets
++run ci-yaml 0 python3 -c 'import yaml; yaml.safe_load(open(".github/workflows/ci.yml"))'
++run elf-header 0 readelf -h build/debug/langc
++run asan-instrumentation 0 bash -c 'nm -a build/asan/langc | grep -q __asan_report'
++run ubsan-instrumentation 0 bash -c 'nm -a build/ubsan/langc | grep -q __ubsan_handle'
++run asan-runtime-instrumentation 0 bash -c 'nm -a build/asan/langc_runtime_tests | grep -q __asan_report'
++run ubsan-runtime-instrumentation 0 bash -c 'nm -a build/ubsan/langc_runtime_tests | grep -q __ubsan_handle'
++run release-uninstrumented 0 bash -c '! nm -a build/release/langc | grep -q __asan_report'
++run ctest-debug-no-tmpdir 0 env -u TMPDIR ctest --preset debug
++
++# Tool output can carry trailing blanks; normalize captured logs before the tree check.
++find reports/m1/logs -type f -exec sed -i 's/[[:space:]]*$//' {} +
++run diff-check 0 git diff --check
++
++printf '\nM1 checks: %s failure(s)\n' "$failures"
++exit "$failures"
+diff --git a/reports/m1/test_counts.tsv b/reports/m1/test_counts.tsv
+new file mode 100644
+index 0000000..98f1411
+--- /dev/null
++++ b/reports/m1/test_counts.tsv
+@@ -0,0 +1,10 @@
++configuration	test_count	ctest_summary
++gcc-debug	4	100% tests passed, 0 tests failed out of 4
++gcc-release	4	100% tests passed, 0 tests failed out of 4
++gcc-asan	4	100% tests passed, 0 tests failed out of 4
++gcc-ubsan	4	100% tests passed, 0 tests failed out of 4
++clang-debug	4	100% tests passed, 0 tests failed out of 4
++clang-release	4	100% tests passed, 0 tests failed out of 4
++clang-asan	4	100% tests passed, 0 tests failed out of 4
++clang-ubsan	4	100% tests passed, 0 tests failed out of 4
++clang-asan-ubsan	4	100% tests passed, 0 tests failed out of 4
+diff --git a/reports/setup/ORCHESTRATION_AND_SANDBOX_VERIFICATION.md b/reports/setup/ORCHESTRATION_AND_SANDBOX_VERIFICATION.md
+new file mode 100644
+index 0000000..493f8b7
+--- /dev/null
++++ b/reports/setup/ORCHESTRATION_AND_SANDBOX_VERIFICATION.md
+@@ -0,0 +1,46 @@
++# Orchestration and Reviewer Isolation Verification
++
++**Date:** 2026-11-13
++**Scope:** setup records for D06, D08–D10; not a compiler milestone acceptance.
++
++## Owner-verified session status
++
++The owner reported the following checks as completed before M1 started:
++
++- Implementer: `deepseek/deepseek-flash`, thinking `high`.
++- Reviewer: `deepseek/deepseek-flash`, thinking `max`, fresh `reviewer` context per round.
++- ACP delegation: verified.
++- Reviewer filesystem write isolation: tested PASS.
++- Bubblewrap: operational.
++- Billion Context: connected, lean prompt packing enabled.
++- Implementer session-only repository write permission: granted.
++
++This file records the owner-provided status. The implementer did not independently
++re-run the full Pi/Bili agent-routing test; that remains an external harness check.
++
++## Local bubblewrap read-only probe
++
++The project sandbox is configured with `filesystem.allowWrite: []` in
++`.pi/sandbox.json`. A direct bubblewrap probe was executed in the owner environment:
++
++```bash
++bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --die-with-parent \
++  bash -c 'echo probe > /home/debianuser/projects/compiler/.bwrap_write_probe'
++```
++
++Result: exit code 1, stderr `Read-only file system`, and the probe file was not
++created. This confirms bubblewrap can enforce a read-only repository view.
++
++## Isolation boundary
++
++- Reviewer tools are a soft allowlist: `read`, `bash`, `grep`, `find`, `ls` plus ACP.
++- Bash can read files and execute commands; write isolation is the enforced property,
++  not confidentiality of repository contents.
++- Reviewer must not edit repository files and must not be asked to do so.
++- Reviewer cannot waive failed checks, change scope or override the normative spec.
++
++## Evidence
++
++- `.pi/sandbox.json`
++- `reports/m1/environment.txt` (bubblewrap 0.12.0)
++- This probe result
+diff --git a/src/driver/main.cpp b/src/driver/main.cpp
+index ceb5d43..1eb5f3e 100644
+--- a/src/driver/main.cpp
++++ b/src/driver/main.cpp
+@@ -10,6 +10,9 @@
+ #ifndef LANGC_TARGET_TRIPLE
+ #define LANGC_TARGET_TRIPLE "unknown"
+ #endif
++#ifndef LANGC_LLVM_STATUS
++#define LANGC_LLVM_STATUS "unavailable (LLVM support not built)"
++#endif
+ 
+ namespace {
+ 
+@@ -17,7 +20,7 @@ void print_version() {
+     std::cout << "langc " << LANGC_VERSION << '\n'
+               << "build: " << LANGC_BUILD_ID << '\n'
+               << "target: " << LANGC_TARGET_TRIPLE << '\n'
+-              << "LLVM: not built\n";
++              << "LLVM: " << LANGC_LLVM_STATUS << '\n';
+ }
+ 
+ void print_help() {
+diff --git a/tests/unit/runtime_link_test.cpp b/tests/unit/runtime_link_test.cpp
+new file mode 100644
+index 0000000..856e785
+--- /dev/null
++++ b/tests/unit/runtime_link_test.cpp
+@@ -0,0 +1,12 @@
++// M1 links the C++20 runtime target into a test so the target is not merely
++// compiled in isolation. The real v2.1 runtime ABI arrives at its own milestone.
++namespace langc::runtime {
++
++void m1_link_anchor() noexcept;
++
++} // namespace langc::runtime
++
++int main() {
++    langc::runtime::m1_link_anchor();
++    return 0;
++}
+diff --git a/tests/unit/support_test.cpp b/tests/unit/support_test.cpp
+index 1eba212..73139fb 100644
+--- a/tests/unit/support_test.cpp
++++ b/tests/unit/support_test.cpp
+@@ -26,6 +26,10 @@ using SymbolId = langc::support::Id<SymbolTag>;
+ using TypeId = langc::support::Id<TypeTag>;
+ static_assert(!std::is_convertible_v<SymbolId, TypeId>);
+ static_assert(!std::is_convertible_v<TypeId, SymbolId>);
++static_assert(!std::is_copy_constructible_v<langc::support::IdGenerator<SymbolId>>);
++static_assert(!std::is_copy_assignable_v<langc::support::IdGenerator<SymbolId>>);
++static_assert(!std::is_move_constructible_v<langc::support::IdGenerator<SymbolId>>);
++static_assert(!std::is_move_assignable_v<langc::support::IdGenerator<SymbolId>>);
+ 
+ } // namespace
+ 
+@@ -58,6 +62,13 @@ int main() {
+     check(failure.error().kind == ErrorKind::internal, "typed error category retained");
+     check(failure.error().message == "invariant failed", "error message retained");
+     check(langc::support::to_string(ErrorKind::source) == "source", "error category name");
++    check(langc::support::to_string(ErrorKind::internal) == "internal",
++          "internal error category name");
++
++    const Error source_error{ErrorKind::source, "unexpected token"};
++    const Error internal_error{ErrorKind::internal, "SSA verifier invariant failed"};
++    check(source_error.kind != internal_error.kind,
++          "source errors are distinguished from internal compiler errors");
+ 
+     auto unit_success = Result<void>::ok();
+     check(unit_success.has_value(), "Result<void> success");
+diff --git a/tests/version/version_contract_test.sh b/tests/version/version_contract_test.sh
+new file mode 100755
+index 0000000..a3f034e
+--- /dev/null
++++ b/tests/version/version_contract_test.sh
+@@ -0,0 +1,31 @@
++#!/usr/bin/env bash
++# Checks the M1 deterministic version contract: required fields, stable output
++# across runs, and no stderr noise.
++set -euo pipefail
++
++bin="${1:?usage: version_contract_test.sh PATH_TO_LANGC}"
++# Keep test scratch space inside the writable build/source tree; the owner
++# environment mounts /tmp read-only.
++tmp_root="${PWD}/.tmp"
++mkdir -p "$tmp_root"
++tmpdir="$(mktemp -d "$tmp_root/langc-version.XXXXXX")"
++trap 'rm -rf "$tmpdir"' EXIT
++
++"$bin" version >"$tmpdir/out1" 2>"$tmpdir/err1"
++"$bin" version >"$tmpdir/out2" 2>"$tmpdir/err2"
++
++test ! -s "$tmpdir/err1"
++test ! -s "$tmpdir/err2"
++cmp -s "$tmpdir/out1" "$tmpdir/out2"
++
++grep -Eq '^langc [0-9]+\.[0-9]+\.[0-9]+$' "$tmpdir/out1"
++if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
++    head="$(git rev-parse --short=12 HEAD)"
++    grep -Eq "^build: ${head}(-dirty)?$" "$tmpdir/out1"
++else
++    grep -Eq '^build: unversioned$' "$tmpdir/out1"
++fi
++grep -Eq '^target: x86_64-unknown-linux-gnu$' "$tmpdir/out1"
++grep -Eq '^LLVM: ([0-9]+(\.[0-9]+)+.*|unavailable \(LLVM support not built\))$' "$tmpdir/out1"
++
++printf 'PASS version contract\n'

@@ -1,0 +1,741 @@
+CONFIG=asan-ubsan
+$ /home/debianuser/projects/compiler/build/asan-ubsan/langc version
+langc 0.1.0
+build: b542756adbda-dirty
+target: x86_64-unknown-linux-gnu
+LLVM: 19.1.7 (clang++ driver)
+$ c++ --version
+c++ (Debian 14.2.0-19) 14.2.0
+Copyright (C) 2024 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+$ /home/debianuser/projects/compiler/build/asan-ubsan/langc build /home/debianuser/projects/compiler/tests/m11/corpus/ok.lang --backend=native -o /home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan
+$ /home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan
+EXIT=5
+$ /home/debianuser/projects/compiler/build/asan-ubsan/langc build /home/debianuser/projects/compiler/tests/m11/corpus/ok.lang --backend=native --emit=asm -o /home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan.asm
+$ /home/debianuser/projects/compiler/build/asan-ubsan/langc build /home/debianuser/projects/compiler/tests/m11/corpus/ok.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan.mir
+$ c++ -x assembler-with-cpp -masm=intel -c /home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan.asm -o /home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan.o
+$ readelf -h /home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan.o
+ELF Header:
+  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 
+  Class:                             ELF64
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              REL (Relocatable file)
+  Machine:                           Advanced Micro Devices X86-64
+  Version:                           0x1
+  Entry point address:               0x0
+  Start of program headers:          0 (bytes into file)
+  Start of section headers:          376 (bytes into file)
+  Flags:                             0x0
+  Size of this header:               64 (bytes)
+  Size of program headers:           0 (bytes)
+  Number of program headers:         0
+  Size of section headers:           64 (bytes)
+  Number of section headers:         9
+  Section header string table index: 8
+$ readelf -l /home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan.o
+
+There are no program headers in this file.
+$ readelf -r /home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan.o
+
+Relocation section '.rela.text' at offset 0x118 contains 1 entry:
+  Offset          Info           Type           Sym. Value    Sym. Name + Addend
+00000000005a  000200000004 R_X86_64_PLT32    0000000000000000 langc_rt_trap - 4
+$ readelf -d /home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan
+
+Dynamic section at offset 0x2d70 contains 33 entries:
+  Tag        Type                         Name/Value
+ 0x0000000000000001 (NEEDED)             Shared library: [libasan.so.8]
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libubsan.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x000000000000000c (INIT)               0x1000
+ 0x000000000000000d (FINI)               0x159c
+ 0x0000000000000020 (PREINIT_ARRAY)      0x3d50
+ 0x0000000000000021 (PREINIT_ARRAYSZ)    8 (bytes)
+ 0x0000000000000019 (INIT_ARRAY)         0x3d58
+ 0x000000000000001b (INIT_ARRAYSZ)       16 (bytes)
+ 0x000000000000001a (FINI_ARRAY)         0x3d68
+ 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)
+ 0x000000006ffffef5 (GNU_HASH)           0x3b0
+ 0x0000000000000005 (STRTAB)             0x558
+ 0x0000000000000006 (SYMTAB)             0x3d8
+ 0x000000000000000a (STRSZ)              493 (bytes)
+ 0x000000000000000b (SYMENT)             24 (bytes)
+ 0x0000000000000015 (DEBUG)              0x0
+ 0x0000000000000003 (PLTGOT)             0x3fe8
+ 0x0000000000000002 (PLTRELSZ)           168 (bytes)
+ 0x0000000000000014 (PLTREL)             RELA
+ 0x0000000000000017 (JMPREL)             0x9a8
+ 0x0000000000000007 (RELA)               0x798
+ 0x0000000000000008 (RELASZ)             528 (bytes)
+ 0x0000000000000009 (RELAENT)            24 (bytes)
+ 0x000000006ffffffb (FLAGS_1)            Flags: PIE
+ 0x000000006ffffffe (VERNEED)            0x768
+ 0x000000006fffffff (VERNEEDNUM)         1
+ 0x000000006ffffff0 (VERSYM)             0x746
+ 0x000000006ffffff9 (RELACOUNT)          16
+ 0x0000000000000000 (NULL)               0x0
+$ readelf -Ws /home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan
+
+Symbol table '.dynsym' contains 16 entries:
+   Num:    Value          Size Type    Bind   Vis      Ndx Name
+     0: 0000000000000000     0 NOTYPE  LOCAL  DEFAULT  UND 
+     1: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __libc_start_main@GLIBC_2.34 (3)
+     2: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __sanitizer_internal_memmove
+     3: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __asan_handle_no_return
+     4: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __asan_init
+     5: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __ubsan_handle_divrem_overflow_abort
+     6: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __ubsan_handle_builtin_unreachable
+     7: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __ubsan_handle_negate_overflow_abort
+     8: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __sanitizer_internal_memcpy
+     9: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __sanitizer_internal_memset
+    10: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __asan_register_elf_globals
+    11: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __asan_version_mismatch_check_v8
+    12: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND _ITM_deregisterTMCloneTable
+    13: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND __gmon_start__
+    14: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND _ITM_registerTMCloneTable
+    15: 0000000000000000     0 FUNC    WEAK   DEFAULT  UND __cxa_finalize@GLIBC_2.2.5 (2)
+
+Symbol table '.symtab' contains 59 entries:
+   Num:    Value          Size Type    Bind   Vis      Ndx Name
+     0: 0000000000000000     0 NOTYPE  LOCAL  DEFAULT  UND 
+     1: 0000000000000000     0 FILE    LOCAL  DEFAULT  ABS Scrt1.o
+     2: 00000000000022b4    32 OBJECT  LOCAL  DEFAULT   19 __abi_tag
+     3: 0000000000000000     0 FILE    LOCAL  DEFAULT  ABS crtstuff.c
+     4: 00000000000010e0     0 FUNC    LOCAL  DEFAULT   14 deregister_tm_clones
+     5: 0000000000001110     0 FUNC    LOCAL  DEFAULT   14 register_tm_clones
+     6: 0000000000001150     0 FUNC    LOCAL  DEFAULT   14 __do_global_dtors_aux
+     7: 0000000000004108     1 OBJECT  LOCAL  DEFAULT   27 completed.0
+     8: 0000000000003d68     0 OBJECT  LOCAL  DEFAULT   22 __do_global_dtors_aux_fini_array_entry
+     9: 0000000000001190     0 FUNC    LOCAL  DEFAULT   14 frame_dummy
+    10: 0000000000003d60     0 OBJECT  LOCAL  DEFAULT   21 __frame_dummy_init_array_entry
+    11: 0000000000000000     0 FILE    LOCAL  DEFAULT  ABS asan_preinit.cpp
+    12: 0000000000000000     0 FILE    LOCAL  DEFAULT  ABS runtime_math.cpp
+    13: 0000000000001298    13 FUNC    LOCAL  DEFAULT   14 _ZN12_GLOBAL__N_14trapEv
+    14: 0000000000001570    42 FUNC    LOCAL  DEFAULT   14 asan.module_ctor
+    15: 0000000000000000     0 FILE    LOCAL  DEFAULT  ABS crtstuff.c
+    16: 00000000000022b0     0 OBJECT  LOCAL  DEFAULT   18 __FRAME_END__
+    17: 0000000000000000     0 FILE    LOCAL  DEFAULT  ABS 
+    18: 0000000000002070     0 NOTYPE  LOCAL  DEFAULT   17 __GNU_EH_FRAME_HDR
+    19: 0000000000003d70     0 OBJECT  LOCAL  DEFAULT   23 _DYNAMIC
+    20: 0000000000003fe8     0 OBJECT  LOCAL  DEFAULT   25 _GLOBAL_OFFSET_TABLE_
+    21: 0000000000004108     0 NOTYPE  GLOBAL DEFAULT   26 _edata
+    22: 0000000000004040     0 NOTYPE  WEAK   DEFAULT   26 data_start
+    23: 0000000000002000     4 OBJECT  GLOBAL DEFAULT   16 _IO_stdin_used
+    24: 0000000000001378   156 FUNC    GLOBAL DEFAULT   14 langc_rt_div_i32
+    25: 0000000000000000     0 FUNC    WEAK   DEFAULT  UND __cxa_finalize@GLIBC_2.2.5
+    26: 00000000000011f9    14 FUNC    GLOBAL DEFAULT   14 main
+    27: 0000000000004048     0 OBJECT  GLOBAL HIDDEN    26 __dso_handle
+    28: 0000000000001558    11 FUNC    WEAK   DEFAULT   14 _ZNSt14numeric_limitsIiE3minEv
+    29: 000000000000159c     0 FUNC    GLOBAL HIDDEN    15 _fini
+    30: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __libc_start_main@GLIBC_2.34
+    31: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __sanitizer_internal_memmove
+    32: 0000000000001199    96 FUNC    GLOBAL DEFAULT   14 _L1M1_5_6372617465F4_6d61696e
+    33: 0000000000003d50     8 OBJECT  GLOBAL HIDDEN    20 __local_asan_preinit
+    34: 0000000000001428   158 FUNC    GLOBAL DEFAULT   14 langc_rt_rem_i32
+    35: 00000000000010b0    34 FUNC    GLOBAL DEFAULT   14 _start
+    36: 0000000000001318    77 FUNC    GLOBAL DEFAULT   14 langc_rt_mul_i32
+    37: 00000000000012b8    76 FUNC    GLOBAL DEFAULT   14 langc_rt_sub_i32
+    38: 0000000000001000     0 FUNC    GLOBAL HIDDEN    11 _init
+    39: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __asan_handle_no_return
+    40: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __asan_init
+    41: 0000000000004108     0 OBJECT  GLOBAL HIDDEN    26 __TMC_END__
+    42: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __ubsan_handle_divrem_overflow_abort
+    43: 0000000000001238    76 FUNC    GLOBAL DEFAULT   14 langc_rt_add_i32
+    44: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __ubsan_handle_builtin_unreachable
+    45: 0000000000004040     0 NOTYPE  GLOBAL DEFAULT   26 __data_start
+    46: 0000000000004118     0 NOTYPE  GLOBAL DEFAULT   27 _end
+    47: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __ubsan_handle_negate_overflow_abort
+    48: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __sanitizer_internal_memcpy
+    49: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __sanitizer_internal_memset
+    50: 00000000000014d8   109 FUNC    GLOBAL DEFAULT   14 langc_rt_neg_i32
+    51: 0000000000004108     0 NOTYPE  GLOBAL DEFAULT   27 __bss_start
+    52: 0000000000004110     8 OBJECT  GLOBAL HIDDEN    27 ___asan_globals_registered
+    53: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __asan_register_elf_globals
+    54: 0000000000001218    13 FUNC    GLOBAL DEFAULT   14 langc_rt_trap
+    55: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __asan_version_mismatch_check_v8
+    56: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND _ITM_deregisterTMCloneTable
+    57: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND __gmon_start__
+    58: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND _ITM_registerTMCloneTable
+$ nm /home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan
+00000000000022b4 r __abi_tag
+0000000000004110 B ___asan_globals_registered
+                 U __asan_handle_no_return
+                 U __asan_init
+0000000000001570 t asan.module_ctor
+                 U __asan_register_elf_globals
+                 U __asan_version_mismatch_check_v8
+0000000000004108 B __bss_start
+0000000000004108 b completed.0
+                 w __cxa_finalize@GLIBC_2.2.5
+0000000000004040 D __data_start
+0000000000004040 W data_start
+00000000000010e0 t deregister_tm_clones
+0000000000001150 t __do_global_dtors_aux
+0000000000003d68 d __do_global_dtors_aux_fini_array_entry
+0000000000004048 D __dso_handle
+0000000000003d70 d _DYNAMIC
+0000000000004108 D _edata
+0000000000004118 B _end
+000000000000159c T _fini
+0000000000001190 t frame_dummy
+0000000000003d60 d __frame_dummy_init_array_entry
+00000000000022b0 r __FRAME_END__
+0000000000003fe8 d _GLOBAL_OFFSET_TABLE_
+                 w __gmon_start__
+0000000000002070 r __GNU_EH_FRAME_HDR
+0000000000001000 T _init
+0000000000002000 R _IO_stdin_used
+                 w _ITM_deregisterTMCloneTable
+                 w _ITM_registerTMCloneTable
+0000000000001199 T _L1M1_5_6372617465F4_6d61696e
+0000000000001238 T langc_rt_add_i32
+0000000000001378 T langc_rt_div_i32
+0000000000001318 T langc_rt_mul_i32
+00000000000014d8 T langc_rt_neg_i32
+0000000000001428 T langc_rt_rem_i32
+00000000000012b8 T langc_rt_sub_i32
+0000000000001218 T langc_rt_trap
+                 U __libc_start_main@GLIBC_2.34
+0000000000003d50 D __local_asan_preinit
+00000000000011f9 T main
+0000000000001110 t register_tm_clones
+                 U __sanitizer_internal_memcpy
+                 U __sanitizer_internal_memmove
+                 U __sanitizer_internal_memset
+00000000000010b0 T _start
+0000000000004108 D __TMC_END__
+                 U __ubsan_handle_builtin_unreachable
+                 U __ubsan_handle_divrem_overflow_abort
+                 U __ubsan_handle_negate_overflow_abort
+0000000000001298 t _ZN12_GLOBAL__N_14trapEv
+0000000000001558 W _ZNSt14numeric_limitsIiE3minEv
+$ objdump -d /home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan
+
+/home/debianuser/projects/compiler/reports/m11/evidence-asan-ubsan:     file format elf64-x86-64
+
+
+Disassembly of section .init:
+
+0000000000001000 <_init>:
+    1000:	48 83 ec 08          	sub    $0x8,%rsp
+    1004:	48 8b 05 cd 2f 00 00 	mov    0x2fcd(%rip),%rax        # 3fd8 <__gmon_start__@Base>
+    100b:	48 85 c0             	test   %rax,%rax
+    100e:	74 02                	je     1012 <_init+0x12>
+    1010:	ff d0                	call   *%rax
+    1012:	48 83 c4 08          	add    $0x8,%rsp
+    1016:	c3                   	ret
+
+Disassembly of section .plt:
+
+0000000000001020 <__asan_handle_no_return@plt-0x10>:
+    1020:	ff 35 ca 2f 00 00    	push   0x2fca(%rip)        # 3ff0 <_GLOBAL_OFFSET_TABLE_+0x8>
+    1026:	ff 25 cc 2f 00 00    	jmp    *0x2fcc(%rip)        # 3ff8 <_GLOBAL_OFFSET_TABLE_+0x10>
+    102c:	0f 1f 40 00          	nopl   0x0(%rax)
+
+0000000000001030 <__asan_handle_no_return@plt>:
+    1030:	ff 25 ca 2f 00 00    	jmp    *0x2fca(%rip)        # 4000 <__asan_handle_no_return@Base>
+    1036:	68 00 00 00 00       	push   $0x0
+    103b:	e9 e0 ff ff ff       	jmp    1020 <_init+0x20>
+
+0000000000001040 <__asan_init@plt>:
+    1040:	ff 25 c2 2f 00 00    	jmp    *0x2fc2(%rip)        # 4008 <__asan_init@Base>
+    1046:	68 01 00 00 00       	push   $0x1
+    104b:	e9 d0 ff ff ff       	jmp    1020 <_init+0x20>
+
+0000000000001050 <__ubsan_handle_divrem_overflow_abort@plt>:
+    1050:	ff 25 ba 2f 00 00    	jmp    *0x2fba(%rip)        # 4010 <__ubsan_handle_divrem_overflow_abort@Base>
+    1056:	68 02 00 00 00       	push   $0x2
+    105b:	e9 c0 ff ff ff       	jmp    1020 <_init+0x20>
+
+0000000000001060 <__ubsan_handle_builtin_unreachable@plt>:
+    1060:	ff 25 b2 2f 00 00    	jmp    *0x2fb2(%rip)        # 4018 <__ubsan_handle_builtin_unreachable@Base>
+    1066:	68 03 00 00 00       	push   $0x3
+    106b:	e9 b0 ff ff ff       	jmp    1020 <_init+0x20>
+
+0000000000001070 <__ubsan_handle_negate_overflow_abort@plt>:
+    1070:	ff 25 aa 2f 00 00    	jmp    *0x2faa(%rip)        # 4020 <__ubsan_handle_negate_overflow_abort@Base>
+    1076:	68 04 00 00 00       	push   $0x4
+    107b:	e9 a0 ff ff ff       	jmp    1020 <_init+0x20>
+
+0000000000001080 <__asan_register_elf_globals@plt>:
+    1080:	ff 25 a2 2f 00 00    	jmp    *0x2fa2(%rip)        # 4028 <__asan_register_elf_globals@Base>
+    1086:	68 05 00 00 00       	push   $0x5
+    108b:	e9 90 ff ff ff       	jmp    1020 <_init+0x20>
+
+0000000000001090 <__asan_version_mismatch_check_v8@plt>:
+    1090:	ff 25 9a 2f 00 00    	jmp    *0x2f9a(%rip)        # 4030 <__asan_version_mismatch_check_v8@Base>
+    1096:	68 06 00 00 00       	push   $0x6
+    109b:	e9 80 ff ff ff       	jmp    1020 <_init+0x20>
+
+Disassembly of section .plt.got:
+
+00000000000010a0 <__cxa_finalize@plt>:
+    10a0:	ff 25 1a 2f 00 00    	jmp    *0x2f1a(%rip)        # 3fc0 <__cxa_finalize@GLIBC_2.2.5>
+    10a6:	66 90                	xchg   %ax,%ax
+
+Disassembly of section .text:
+
+00000000000010b0 <_start>:
+    10b0:	31 ed                	xor    %ebp,%ebp
+    10b2:	49 89 d1             	mov    %rdx,%r9
+    10b5:	5e                   	pop    %rsi
+    10b6:	48 89 e2             	mov    %rsp,%rdx
+    10b9:	48 83 e4 f0          	and    $0xfffffffffffffff0,%rsp
+    10bd:	50                   	push   %rax
+    10be:	54                   	push   %rsp
+    10bf:	45 31 c0             	xor    %r8d,%r8d
+    10c2:	31 c9                	xor    %ecx,%ecx
+    10c4:	48 8d 3d 2e 01 00 00 	lea    0x12e(%rip),%rdi        # 11f9 <main>
+    10cb:	ff 15 f7 2e 00 00    	call   *0x2ef7(%rip)        # 3fc8 <__libc_start_main@GLIBC_2.34>
+    10d1:	f4                   	hlt
+    10d2:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+    10d9:	00 00 00 
+    10dc:	0f 1f 40 00          	nopl   0x0(%rax)
+
+00000000000010e0 <deregister_tm_clones>:
+    10e0:	48 8d 3d 21 30 00 00 	lea    0x3021(%rip),%rdi        # 4108 <__TMC_END__>
+    10e7:	48 8d 05 1a 30 00 00 	lea    0x301a(%rip),%rax        # 4108 <__TMC_END__>
+    10ee:	48 39 f8             	cmp    %rdi,%rax
+    10f1:	74 15                	je     1108 <deregister_tm_clones+0x28>
+    10f3:	48 8b 05 d6 2e 00 00 	mov    0x2ed6(%rip),%rax        # 3fd0 <_ITM_deregisterTMCloneTable@Base>
+    10fa:	48 85 c0             	test   %rax,%rax
+    10fd:	74 09                	je     1108 <deregister_tm_clones+0x28>
+    10ff:	ff e0                	jmp    *%rax
+    1101:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+    1108:	c3                   	ret
+    1109:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+
+0000000000001110 <register_tm_clones>:
+    1110:	48 8d 3d f1 2f 00 00 	lea    0x2ff1(%rip),%rdi        # 4108 <__TMC_END__>
+    1117:	48 8d 35 ea 2f 00 00 	lea    0x2fea(%rip),%rsi        # 4108 <__TMC_END__>
+    111e:	48 29 fe             	sub    %rdi,%rsi
+    1121:	48 89 f0             	mov    %rsi,%rax
+    1124:	48 c1 ee 3f          	shr    $0x3f,%rsi
+    1128:	48 c1 f8 03          	sar    $0x3,%rax
+    112c:	48 01 c6             	add    %rax,%rsi
+    112f:	48 d1 fe             	sar    $1,%rsi
+    1132:	74 14                	je     1148 <register_tm_clones+0x38>
+    1134:	48 8b 05 a5 2e 00 00 	mov    0x2ea5(%rip),%rax        # 3fe0 <_ITM_registerTMCloneTable@Base>
+    113b:	48 85 c0             	test   %rax,%rax
+    113e:	74 08                	je     1148 <register_tm_clones+0x38>
+    1140:	ff e0                	jmp    *%rax
+    1142:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+    1148:	c3                   	ret
+    1149:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+
+0000000000001150 <__do_global_dtors_aux>:
+    1150:	f3 0f 1e fa          	endbr64
+    1154:	80 3d ad 2f 00 00 00 	cmpb   $0x0,0x2fad(%rip)        # 4108 <__TMC_END__>
+    115b:	75 2b                	jne    1188 <__do_global_dtors_aux+0x38>
+    115d:	55                   	push   %rbp
+    115e:	48 83 3d 5a 2e 00 00 	cmpq   $0x0,0x2e5a(%rip)        # 3fc0 <__cxa_finalize@GLIBC_2.2.5>
+    1165:	00 
+    1166:	48 89 e5             	mov    %rsp,%rbp
+    1169:	74 0c                	je     1177 <__do_global_dtors_aux+0x27>
+    116b:	48 8b 3d d6 2e 00 00 	mov    0x2ed6(%rip),%rdi        # 4048 <__dso_handle>
+    1172:	e8 29 ff ff ff       	call   10a0 <__cxa_finalize@plt>
+    1177:	e8 64 ff ff ff       	call   10e0 <deregister_tm_clones>
+    117c:	c6 05 85 2f 00 00 01 	movb   $0x1,0x2f85(%rip)        # 4108 <__TMC_END__>
+    1183:	5d                   	pop    %rbp
+    1184:	c3                   	ret
+    1185:	0f 1f 00             	nopl   (%rax)
+    1188:	c3                   	ret
+    1189:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+
+0000000000001190 <frame_dummy>:
+    1190:	f3 0f 1e fa          	endbr64
+    1194:	e9 77 ff ff ff       	jmp    1110 <register_tm_clones>
+
+0000000000001199 <_L1M1_5_6372617465F4_6d61696e>:
+    1199:	55                   	push   %rbp
+    119a:	48 89 e5             	mov    %rsp,%rbp
+    119d:	48 83 ec 30          	sub    $0x30,%rsp
+    11a1:	b8 02 00 00 00       	mov    $0x2,%eax
+    11a6:	89 45 f8             	mov    %eax,-0x8(%rbp)
+    11a9:	b8 03 00 00 00       	mov    $0x3,%eax
+    11ae:	89 45 f0             	mov    %eax,-0x10(%rbp)
+    11b1:	8b 45 f8             	mov    -0x8(%rbp),%eax
+    11b4:	8b 4d f0             	mov    -0x10(%rbp),%ecx
+    11b7:	39 c8                	cmp    %ecx,%eax
+    11b9:	b8 00 00 00 00       	mov    $0x0,%eax
+    11be:	b9 01 00 00 00       	mov    $0x1,%ecx
+    11c3:	0f 4c c1             	cmovl  %ecx,%eax
+    11c6:	88 45 e8             	mov    %al,-0x18(%rbp)
+    11c9:	8a 45 e8             	mov    -0x18(%rbp),%al
+    11cc:	3c 00                	cmp    $0x0,%al
+    11ce:	75 02                	jne    11d2 <_L1M1_5_6372617465F4_6d61696e+0x39>
+    11d0:	eb 10                	jmp    11e2 <_L1M1_5_6372617465F4_6d61696e+0x49>
+    11d2:	b8 05 00 00 00       	mov    $0x5,%eax
+    11d7:	89 45 d8             	mov    %eax,-0x28(%rbp)
+    11da:	8b 45 d8             	mov    -0x28(%rbp),%eax
+    11dd:	48 89 ec             	mov    %rbp,%rsp
+    11e0:	5d                   	pop    %rbp
+    11e1:	c3                   	ret
+    11e2:	b8 01 00 00 00       	mov    $0x1,%eax
+    11e7:	89 45 e0             	mov    %eax,-0x20(%rbp)
+    11ea:	8b 45 e0             	mov    -0x20(%rbp),%eax
+    11ed:	48 89 ec             	mov    %rbp,%rsp
+    11f0:	5d                   	pop    %rbp
+    11f1:	c3                   	ret
+    11f2:	e8 21 00 00 00       	call   1218 <langc_rt_trap>
+    11f7:	0f 0b                	ud2
+
+00000000000011f9 <main>:
+    11f9:	48 83 ec 08          	sub    $0x8,%rsp
+    11fd:	e8 97 ff ff ff       	call   1199 <_L1M1_5_6372617465F4_6d61696e>
+    1202:	48 83 c4 08          	add    $0x8,%rsp
+    1206:	c3                   	ret
+    1207:	66 0f 1f 84 00 00 00 	nopw   0x0(%rax,%rax,1)
+    120e:	00 00 
+    1210:	fe ca                	dec    %dl
+    1212:	05 c1 bc 3e f2       	add    $0xf23ebcc1,%eax
+    1217:	35                   	.byte 0x35
+
+0000000000001218 <langc_rt_trap>:
+    1218:	55                   	push   %rbp
+    1219:	48 89 e5             	mov    %rsp,%rbp
+    121c:	e8 0f fe ff ff       	call   1030 <__asan_handle_no_return@plt>
+    1221:	0f 0b                	ud2
+    1223:	5d                   	pop    %rbp
+    1224:	c3                   	ret
+    1225:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    122c:	00 00 00 00 
+    1230:	fe ca                	dec    %dl
+    1232:	05 c1 72 14 72       	add    $0x721472c1,%eax
+    1237:	d9                   	.byte 0xd9
+
+0000000000001238 <langc_rt_add_i32>:
+    1238:	55                   	push   %rbp
+    1239:	48 89 e5             	mov    %rsp,%rbp
+    123c:	48 83 ec 10          	sub    $0x10,%rsp
+    1240:	89 7d fc             	mov    %edi,-0x4(%rbp)
+    1243:	89 75 f8             	mov    %esi,-0x8(%rbp)
+    1246:	c7 45 f4 00 00 00 00 	movl   $0x0,-0xc(%rbp)
+    124d:	8b 4d fc             	mov    -0x4(%rbp),%ecx
+    1250:	03 4d f8             	add    -0x8(%rbp),%ecx
+    1253:	0f 90 c0             	seto   %al
+    1256:	89 4d f4             	mov    %ecx,-0xc(%rbp)
+    1259:	a8 01                	test   $0x1,%al
+    125b:	75 02                	jne    125f <langc_rt_add_i32+0x27>
+    125d:	eb 1c                	jmp    127b <langc_rt_add_i32+0x43>
+    125f:	e8 cc fd ff ff       	call   1030 <__asan_handle_no_return@plt>
+    1264:	e8 2f 00 00 00       	call   1298 <_ZN12_GLOBAL__N_14trapEv>
+    1269:	31 c0                	xor    %eax,%eax
+    126b:	a8 01                	test   $0x1,%al
+    126d:	75 0c                	jne    127b <langc_rt_add_i32+0x43>
+    126f:	48 8d 3d da 2d 00 00 	lea    0x2dda(%rip),%rdi        # 4050 <__dso_handle+0x8>
+    1276:	e8 e5 fd ff ff       	call   1060 <__ubsan_handle_builtin_unreachable@plt>
+    127b:	8b 45 f4             	mov    -0xc(%rbp),%eax
+    127e:	48 83 c4 10          	add    $0x10,%rsp
+    1282:	5d                   	pop    %rbp
+    1283:	c3                   	ret
+    1284:	66 66 66 2e 0f 1f 84 	data16 data16 cs nopw 0x0(%rax,%rax,1)
+    128b:	00 00 00 00 00 
+    1290:	fe ca                	dec    %dl
+    1292:	05 c1 bc 3e f2       	add    $0xf23ebcc1,%eax
+    1297:	35                   	.byte 0x35
+
+0000000000001298 <_ZN12_GLOBAL__N_14trapEv>:
+    1298:	55                   	push   %rbp
+    1299:	48 89 e5             	mov    %rsp,%rbp
+    129c:	e8 8f fd ff ff       	call   1030 <__asan_handle_no_return@plt>
+    12a1:	0f 0b                	ud2
+    12a3:	5d                   	pop    %rbp
+    12a4:	c3                   	ret
+    12a5:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    12ac:	00 00 00 00 
+    12b0:	fe ca                	dec    %dl
+    12b2:	05 c1 72 14 72       	add    $0x721472c1,%eax
+    12b7:	d9                   	.byte 0xd9
+
+00000000000012b8 <langc_rt_sub_i32>:
+    12b8:	55                   	push   %rbp
+    12b9:	48 89 e5             	mov    %rsp,%rbp
+    12bc:	48 83 ec 10          	sub    $0x10,%rsp
+    12c0:	89 7d fc             	mov    %edi,-0x4(%rbp)
+    12c3:	89 75 f8             	mov    %esi,-0x8(%rbp)
+    12c6:	c7 45 f4 00 00 00 00 	movl   $0x0,-0xc(%rbp)
+    12cd:	8b 4d fc             	mov    -0x4(%rbp),%ecx
+    12d0:	2b 4d f8             	sub    -0x8(%rbp),%ecx
+    12d3:	0f 90 c0             	seto   %al
+    12d6:	89 4d f4             	mov    %ecx,-0xc(%rbp)
+    12d9:	a8 01                	test   $0x1,%al
+    12db:	75 02                	jne    12df <langc_rt_sub_i32+0x27>
+    12dd:	eb 1c                	jmp    12fb <langc_rt_sub_i32+0x43>
+    12df:	e8 4c fd ff ff       	call   1030 <__asan_handle_no_return@plt>
+    12e4:	e8 af ff ff ff       	call   1298 <_ZN12_GLOBAL__N_14trapEv>
+    12e9:	31 c0                	xor    %eax,%eax
+    12eb:	a8 01                	test   $0x1,%al
+    12ed:	75 0c                	jne    12fb <langc_rt_sub_i32+0x43>
+    12ef:	48 8d 3d 6a 2d 00 00 	lea    0x2d6a(%rip),%rdi        # 4060 <__dso_handle+0x18>
+    12f6:	e8 65 fd ff ff       	call   1060 <__ubsan_handle_builtin_unreachable@plt>
+    12fb:	8b 45 f4             	mov    -0xc(%rbp),%eax
+    12fe:	48 83 c4 10          	add    $0x10,%rsp
+    1302:	5d                   	pop    %rbp
+    1303:	c3                   	ret
+    1304:	66 66 66 2e 0f 1f 84 	data16 data16 cs nopw 0x0(%rax,%rax,1)
+    130b:	00 00 00 00 00 
+    1310:	fe ca                	dec    %dl
+    1312:	05 c1 72 14 72       	add    $0x721472c1,%eax
+    1317:	d9                   	.byte 0xd9
+
+0000000000001318 <langc_rt_mul_i32>:
+    1318:	55                   	push   %rbp
+    1319:	48 89 e5             	mov    %rsp,%rbp
+    131c:	48 83 ec 10          	sub    $0x10,%rsp
+    1320:	89 7d fc             	mov    %edi,-0x4(%rbp)
+    1323:	89 75 f8             	mov    %esi,-0x8(%rbp)
+    1326:	c7 45 f4 00 00 00 00 	movl   $0x0,-0xc(%rbp)
+    132d:	8b 4d fc             	mov    -0x4(%rbp),%ecx
+    1330:	0f af 4d f8          	imul   -0x8(%rbp),%ecx
+    1334:	0f 90 c0             	seto   %al
+    1337:	89 4d f4             	mov    %ecx,-0xc(%rbp)
+    133a:	a8 01                	test   $0x1,%al
+    133c:	75 02                	jne    1340 <langc_rt_mul_i32+0x28>
+    133e:	eb 1c                	jmp    135c <langc_rt_mul_i32+0x44>
+    1340:	e8 eb fc ff ff       	call   1030 <__asan_handle_no_return@plt>
+    1345:	e8 4e ff ff ff       	call   1298 <_ZN12_GLOBAL__N_14trapEv>
+    134a:	31 c0                	xor    %eax,%eax
+    134c:	a8 01                	test   $0x1,%al
+    134e:	75 0c                	jne    135c <langc_rt_mul_i32+0x44>
+    1350:	48 8d 3d 19 2d 00 00 	lea    0x2d19(%rip),%rdi        # 4070 <__dso_handle+0x28>
+    1357:	e8 04 fd ff ff       	call   1060 <__ubsan_handle_builtin_unreachable@plt>
+    135c:	8b 45 f4             	mov    -0xc(%rbp),%eax
+    135f:	48 83 c4 10          	add    $0x10,%rsp
+    1363:	5d                   	pop    %rbp
+    1364:	c3                   	ret
+    1365:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+    136c:	00 00 00 00 
+    1370:	fe ca                	dec    %dl
+    1372:	05 c1 72 14 72       	add    $0x721472c1,%eax
+    1377:	d9                   	.byte 0xd9
+
+0000000000001378 <langc_rt_div_i32>:
+    1378:	55                   	push   %rbp
+    1379:	48 89 e5             	mov    %rsp,%rbp
+    137c:	48 83 ec 20          	sub    $0x20,%rsp
+    1380:	89 7d fc             	mov    %edi,-0x4(%rbp)
+    1383:	89 75 f8             	mov    %esi,-0x8(%rbp)
+    1386:	83 7d f8 00          	cmpl   $0x0,-0x8(%rbp)
+    138a:	74 1a                	je     13a6 <langc_rt_div_i32+0x2e>
+    138c:	8b 45 fc             	mov    -0x4(%rbp),%eax
+    138f:	89 45 f4             	mov    %eax,-0xc(%rbp)
+    1392:	e8 c1 01 00 00       	call   1558 <_ZNSt14numeric_limitsIiE3minEv>
+    1397:	89 c1                	mov    %eax,%ecx
+    1399:	8b 45 f4             	mov    -0xc(%rbp),%eax
+    139c:	39 c8                	cmp    %ecx,%eax
+    139e:	75 22                	jne    13c2 <langc_rt_div_i32+0x4a>
+    13a0:	83 7d f8 ff          	cmpl   $0xffffffff,-0x8(%rbp)
+    13a4:	75 1c                	jne    13c2 <langc_rt_div_i32+0x4a>
+    13a6:	e8 85 fc ff ff       	call   1030 <__asan_handle_no_return@plt>
+    13ab:	e8 e8 fe ff ff       	call   1298 <_ZN12_GLOBAL__N_14trapEv>
+    13b0:	31 c0                	xor    %eax,%eax
+    13b2:	a8 01                	test   $0x1,%al
+    13b4:	75 0c                	jne    13c2 <langc_rt_div_i32+0x4a>
+    13b6:	48 8d 3d c3 2c 00 00 	lea    0x2cc3(%rip),%rdi        # 4080 <__dso_handle+0x38>
+    13bd:	e8 9e fc ff ff       	call   1060 <__ubsan_handle_builtin_unreachable@plt>
+    13c2:	8b 4d fc             	mov    -0x4(%rbp),%ecx
+    13c5:	89 4d ec             	mov    %ecx,-0x14(%rbp)
+    13c8:	8b 55 f8             	mov    -0x8(%rbp),%edx
+    13cb:	89 55 f0             	mov    %edx,-0x10(%rbp)
+    13ce:	83 fa 00             	cmp    $0x0,%edx
+    13d1:	0f 95 c0             	setne  %al
+    13d4:	81 f9 00 00 00 80    	cmp    $0x80000000,%ecx
+    13da:	0f 95 c1             	setne  %cl
+    13dd:	83 fa ff             	cmp    $0xffffffff,%edx
+    13e0:	0f 95 c2             	setne  %dl
+    13e3:	08 d1                	or     %dl,%cl
+    13e5:	20 c8                	and    %cl,%al
+    13e7:	a8 01                	test   $0x1,%al
+    13e9:	75 1a                	jne    1405 <langc_rt_div_i32+0x8d>
+    13eb:	8b 45 f0             	mov    -0x10(%rbp),%eax
+    13ee:	8b 4d ec             	mov    -0x14(%rbp),%ecx
+    13f1:	89 c9                	mov    %ecx,%ecx
+    13f3:	89 ce                	mov    %ecx,%esi
+    13f5:	89 c0                	mov    %eax,%eax
+    13f7:	89 c2                	mov    %eax,%edx
+    13f9:	48 8d 3d 90 2c 00 00 	lea    0x2c90(%rip),%rdi        # 4090 <__dso_handle+0x48>
+    1400:	e8 4b fc ff ff       	call   1050 <__ubsan_handle_divrem_overflow_abort@plt>
+    1405:	8b 4d f0             	mov    -0x10(%rbp),%ecx
+    1408:	8b 45 ec             	mov    -0x14(%rbp),%eax
+    140b:	99                   	cltd
+    140c:	f7 f9                	idiv   %ecx
+    140e:	48 83 c4 20          	add    $0x20,%rsp
+    1412:	5d                   	pop    %rbp
+    1413:	c3                   	ret
+    1414:	66 66 66 2e 0f 1f 84 	data16 data16 cs nopw 0x0(%rax,%rax,1)
+    141b:	00 00 00 00 00 
+    1420:	fe ca                	dec    %dl
+    1422:	05 c1 72 14 72       	add    $0x721472c1,%eax
+    1427:	d9                   	.byte 0xd9
+
+0000000000001428 <langc_rt_rem_i32>:
+    1428:	55                   	push   %rbp
+    1429:	48 89 e5             	mov    %rsp,%rbp
+    142c:	48 83 ec 20          	sub    $0x20,%rsp
+    1430:	89 7d fc             	mov    %edi,-0x4(%rbp)
+    1433:	89 75 f8             	mov    %esi,-0x8(%rbp)
+    1436:	83 7d f8 00          	cmpl   $0x0,-0x8(%rbp)
+    143a:	74 1a                	je     1456 <langc_rt_rem_i32+0x2e>
+    143c:	8b 45 fc             	mov    -0x4(%rbp),%eax
+    143f:	89 45 f4             	mov    %eax,-0xc(%rbp)
+    1442:	e8 11 01 00 00       	call   1558 <_ZNSt14numeric_limitsIiE3minEv>
+    1447:	89 c1                	mov    %eax,%ecx
+    1449:	8b 45 f4             	mov    -0xc(%rbp),%eax
+    144c:	39 c8                	cmp    %ecx,%eax
+    144e:	75 22                	jne    1472 <langc_rt_rem_i32+0x4a>
+    1450:	83 7d f8 ff          	cmpl   $0xffffffff,-0x8(%rbp)
+    1454:	75 1c                	jne    1472 <langc_rt_rem_i32+0x4a>
+    1456:	e8 d5 fb ff ff       	call   1030 <__asan_handle_no_return@plt>
+    145b:	e8 38 fe ff ff       	call   1298 <_ZN12_GLOBAL__N_14trapEv>
+    1460:	31 c0                	xor    %eax,%eax
+    1462:	a8 01                	test   $0x1,%al
+    1464:	75 0c                	jne    1472 <langc_rt_rem_i32+0x4a>
+    1466:	48 8d 3d 3b 2c 00 00 	lea    0x2c3b(%rip),%rdi        # 40a8 <__dso_handle+0x60>
+    146d:	e8 ee fb ff ff       	call   1060 <__ubsan_handle_builtin_unreachable@plt>
+    1472:	8b 4d fc             	mov    -0x4(%rbp),%ecx
+    1475:	89 4d ec             	mov    %ecx,-0x14(%rbp)
+    1478:	8b 55 f8             	mov    -0x8(%rbp),%edx
+    147b:	89 55 f0             	mov    %edx,-0x10(%rbp)
+    147e:	83 fa 00             	cmp    $0x0,%edx
+    1481:	0f 95 c0             	setne  %al
+    1484:	81 f9 00 00 00 80    	cmp    $0x80000000,%ecx
+    148a:	0f 95 c1             	setne  %cl
+    148d:	83 fa ff             	cmp    $0xffffffff,%edx
+    1490:	0f 95 c2             	setne  %dl
+    1493:	08 d1                	or     %dl,%cl
+    1495:	20 c8                	and    %cl,%al
+    1497:	a8 01                	test   $0x1,%al
+    1499:	75 1a                	jne    14b5 <langc_rt_rem_i32+0x8d>
+    149b:	8b 45 f0             	mov    -0x10(%rbp),%eax
+    149e:	8b 4d ec             	mov    -0x14(%rbp),%ecx
+    14a1:	89 c9                	mov    %ecx,%ecx
+    14a3:	89 ce                	mov    %ecx,%esi
+    14a5:	89 c0                	mov    %eax,%eax
+    14a7:	89 c2                	mov    %eax,%edx
+    14a9:	48 8d 3d 10 2c 00 00 	lea    0x2c10(%rip),%rdi        # 40c0 <__dso_handle+0x78>
+    14b0:	e8 9b fb ff ff       	call   1050 <__ubsan_handle_divrem_overflow_abort@plt>
+    14b5:	8b 4d f0             	mov    -0x10(%rbp),%ecx
+    14b8:	8b 45 ec             	mov    -0x14(%rbp),%eax
+    14bb:	99                   	cltd
+    14bc:	f7 f9                	idiv   %ecx
+    14be:	89 d0                	mov    %edx,%eax
+    14c0:	48 83 c4 20          	add    $0x20,%rsp
+    14c4:	5d                   	pop    %rbp
+    14c5:	c3                   	ret
+    14c6:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+    14cd:	00 00 00 
+    14d0:	fe ca                	dec    %dl
+    14d2:	05 c1 6f 7a 7a       	add    $0x7a7a6fc1,%eax
+    14d7:	ca                   	.byte 0xca
+
+00000000000014d8 <langc_rt_neg_i32>:
+    14d8:	55                   	push   %rbp
+    14d9:	48 89 e5             	mov    %rsp,%rbp
+    14dc:	48 83 ec 10          	sub    $0x10,%rsp
+    14e0:	89 7d fc             	mov    %edi,-0x4(%rbp)
+    14e3:	8b 45 fc             	mov    -0x4(%rbp),%eax
+    14e6:	89 45 f8             	mov    %eax,-0x8(%rbp)
+    14e9:	e8 6a 00 00 00       	call   1558 <_ZNSt14numeric_limitsIiE3minEv>
+    14ee:	89 c1                	mov    %eax,%ecx
+    14f0:	8b 45 f8             	mov    -0x8(%rbp),%eax
+    14f3:	39 c8                	cmp    %ecx,%eax
+    14f5:	75 1c                	jne    1513 <langc_rt_neg_i32+0x3b>
+    14f7:	e8 34 fb ff ff       	call   1030 <__asan_handle_no_return@plt>
+    14fc:	e8 97 fd ff ff       	call   1298 <_ZN12_GLOBAL__N_14trapEv>
+    1501:	31 c0                	xor    %eax,%eax
+    1503:	a8 01                	test   $0x1,%al
+    1505:	75 0c                	jne    1513 <langc_rt_neg_i32+0x3b>
+    1507:	48 8d 3d ca 2b 00 00 	lea    0x2bca(%rip),%rdi        # 40d8 <__dso_handle+0x90>
+    150e:	e8 4d fb ff ff       	call   1060 <__ubsan_handle_builtin_unreachable@plt>
+    1513:	8b 4d fc             	mov    -0x4(%rbp),%ecx
+    1516:	89 4d f0             	mov    %ecx,-0x10(%rbp)
+    1519:	31 c0                	xor    %eax,%eax
+    151b:	29 c8                	sub    %ecx,%eax
+    151d:	89 45 f4             	mov    %eax,-0xc(%rbp)
+    1520:	0f 90 c0             	seto   %al
+    1523:	34 ff                	xor    $0xff,%al
+    1525:	a8 01                	test   $0x1,%al
+    1527:	75 13                	jne    153c <langc_rt_neg_i32+0x64>
+    1529:	8b 45 f0             	mov    -0x10(%rbp),%eax
+    152c:	89 c0                	mov    %eax,%eax
+    152e:	89 c6                	mov    %eax,%esi
+    1530:	48 8d 3d b9 2b 00 00 	lea    0x2bb9(%rip),%rdi        # 40f0 <__dso_handle+0xa8>
+    1537:	e8 34 fb ff ff       	call   1070 <__ubsan_handle_negate_overflow_abort@plt>
+    153c:	8b 45 f4             	mov    -0xc(%rbp),%eax
+    153f:	48 83 c4 10          	add    $0x10,%rsp
+    1543:	5d                   	pop    %rbp
+    1544:	c3                   	ret
+    1545:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+    154c:	00 00 00 
+    154f:	90                   	nop
+    1550:	fe ca                	dec    %dl
+    1552:	05 c1 ac 13 c1       	add    $0xc113acc1,%eax
+    1557:	35                   	.byte 0x35
+
+0000000000001558 <_ZNSt14numeric_limitsIiE3minEv>:
+    1558:	55                   	push   %rbp
+    1559:	48 89 e5             	mov    %rsp,%rbp
+    155c:	b8 00 00 00 80       	mov    $0x80000000,%eax
+    1561:	5d                   	pop    %rbp
+    1562:	c3                   	ret
+    1563:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+    156a:	00 00 00 
+    156d:	0f 1f 00             	nopl   (%rax)
+
+0000000000001570 <asan.module_ctor>:
+    1570:	55                   	push   %rbp
+    1571:	48 89 e5             	mov    %rsp,%rbp
+    1574:	e8 c7 fa ff ff       	call   1040 <__asan_init@plt>
+    1579:	e8 12 fb ff ff       	call   1090 <__asan_version_mismatch_check_v8@plt>
+    157e:	48 8d 3d 8b 2b 00 00 	lea    0x2b8b(%rip),%rdi        # 4110 <___asan_globals_registered>
+    1585:	48 c7 c6 00 00 00 00 	mov    $0x0,%rsi
+    158c:	48 c7 c2 00 00 00 00 	mov    $0x0,%rdx
+    1593:	e8 e8 fa ff ff       	call   1080 <__asan_register_elf_globals@plt>
+    1598:	5d                   	pop    %rbp
+    1599:	c3                   	ret
+
+Disassembly of section .fini:
+
+000000000000159c <_fini>:
+    159c:	48 83 ec 08          	sub    $0x8,%rsp
+    15a0:	48 83 c4 08          	add    $0x8,%rsp
+    15a4:	c3                   	ret
+$ /home/debianuser/projects/compiler/build/asan-ubsan/langc build /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.AvSIIq/value.lang --backend=native --emit=asm -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.AvSIIq/value.s
+$ c++ -shared -fPIC -x assembler-with-cpp -masm=intel /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.AvSIIq/value.s -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.AvSIIq/value.so
+$ readelf -d /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.AvSIIq/value.so
+
+Dynamic section at offset 0x2e78 contains 17 entries:
+  Tag        Type                         Name/Value
+ 0x000000000000000c (INIT)               0x1000
+ 0x000000000000000d (FINI)               0x1114
+ 0x0000000000000019 (INIT_ARRAY)         0x3e68
+ 0x000000000000001b (INIT_ARRAYSZ)       8 (bytes)
+ 0x000000000000001a (FINI_ARRAY)         0x3e70
+ 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)
+ 0x000000006ffffef5 (GNU_HASH)           0x228
+ 0x0000000000000005 (STRTAB)             0x2e0
+ 0x0000000000000006 (SYMTAB)             0x250
+ 0x000000000000000a (STRSZ)              117 (bytes)
+ 0x000000000000000b (SYMENT)             24 (bytes)
+ 0x0000000000000003 (PLTGOT)             0x3fe8
+ 0x0000000000000007 (RELA)               0x358
+ 0x0000000000000008 (RELASZ)             168 (bytes)
+ 0x0000000000000009 (RELAENT)            24 (bytes)
+ 0x000000006ffffff9 (RELACOUNT)          3
+ 0x0000000000000000 (NULL)               0x0
+$ /home/debianuser/projects/compiler/build/asan-ubsan/langc_machine_ir_tests --inventory /home/debianuser/projects/compiler/reports/m11/descriptor-inventory-asan-ubsan.tsv
+descriptor tests passed (36 opcodes, 100 legal forms, 238 illegal forms)
+machine IR tests passed
+langc: native backend: function parameters are deferred to M12
+EXPECTED M12 REJECTION EXIT=2 SOURCE=/home/debianuser/projects/compiler/tests/m4/corpus/factorial.lang
+emitted opcodes have descriptors: 18
+PASS asan-ubsan evidence

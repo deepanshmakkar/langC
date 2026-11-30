@@ -1,0 +1,26 @@
+$ bash tests/m3/semantic_contract_test.sh build/debug/langc
+PASS valid semantics
+PASS if never branch
+PASS minimum i32 literal
+PASS nested minimum literal
+PASS nested minimum literal with space
+PASS return type mismatch
+PASS unknown name
+PASS duplicate function
+PASS duplicate local
+PASS wrong arity
+PASS if branch mismatch
+PASS frontend unsupported feature
+PASS unit local rejected
+PASS unit local annotation message
+PASS non-unit call statement rejected
+PASS literal range uses E0002
+PASS local call shadow rejected
+PASS function item rejected
+PASS unused local W0001
+PASS underscore local exempt
+PASS json semantic error
+PASS check help
+PASS build after sema
+PASS run after sema
+M3 contract checks: 24, failures: 0

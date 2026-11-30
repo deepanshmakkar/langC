@@ -1,0 +1,74 @@
+$ clang-tidy -p build/debug runtime/src/runtime_anchor.cpp runtime/src/runtime_math.cpp src/analysis/borrow.cpp src/analysis/closure.cpp src/analysis/ownership.cpp src/driver/main.cpp src/frontend/ast.cpp src/frontend/diagnostic.cpp src/frontend/frontend.cpp src/frontend/lexer.cpp src/frontend/package.cpp src/frontend/parser.cpp src/frontend/source.cpp src/frontend/token.cpp src/llvm/llvm_ir.cpp src/mir/mir.cpp src/sema/analyzer.cpp src/sema/evaluator.cpp src/sema/generics.cpp src/sema/hir.cpp src/ssa/provenance.cpp src/ssa/ssa.cpp src/ssa/typed.cpp src/support/error.cpp tests/fuzz/frontend_fuzz_smoke.cpp tests/m4/evaluator_driver.cpp tests/unit/borrow_test.cpp tests/unit/closure_test.cpp tests/unit/frontend_test.cpp tests/unit/generics_test.cpp tests/unit/ownership_test.cpp tests/unit/runtime_link_test.cpp tests/unit/sema_test.cpp tests/unit/ssa_ir_test.cpp tests/unit/ssa_test.cpp tests/unit/support_test.cpp
+[1/36] Processing file /home/debianuser/projects/compiler/runtime/src/runtime_anchor.cpp.
+[2/36] Processing file /home/debianuser/projects/compiler/runtime/src/runtime_math.cpp.
+760 warnings generated.
+[3/36] Processing file /home/debianuser/projects/compiler/src/analysis/borrow.cpp.
+29077 warnings generated.
+[4/36] Processing file /home/debianuser/projects/compiler/src/analysis/closure.cpp.
+49305 warnings generated.
+[5/36] Processing file /home/debianuser/projects/compiler/src/analysis/ownership.cpp.
+77070 warnings generated.
+[6/36] Processing file /home/debianuser/projects/compiler/src/driver/main.cpp.
+116527 warnings generated.
+[7/36] Processing file /home/debianuser/projects/compiler/src/frontend/ast.cpp.
+137766 warnings generated.
+[8/36] Processing file /home/debianuser/projects/compiler/src/frontend/diagnostic.cpp.
+161349 warnings generated.
+[9/36] Processing file /home/debianuser/projects/compiler/src/frontend/frontend.cpp.
+183600 warnings generated.
+[10/36] Processing file /home/debianuser/projects/compiler/src/frontend/lexer.cpp.
+202319 warnings generated.
+[11/36] Processing file /home/debianuser/projects/compiler/src/frontend/package.cpp.
+237011 warnings generated.
+[12/36] Processing file /home/debianuser/projects/compiler/src/frontend/parser.cpp.
+258277 warnings generated.
+[13/36] Processing file /home/debianuser/projects/compiler/src/frontend/source.cpp.
+276998 warnings generated.
+[14/36] Processing file /home/debianuser/projects/compiler/src/frontend/token.cpp.
+291004 warnings generated.
+[15/36] Processing file /home/debianuser/projects/compiler/src/llvm/llvm_ir.cpp.
+312733 warnings generated.
+[16/36] Processing file /home/debianuser/projects/compiler/src/mir/mir.cpp.
+338286 warnings generated.
+[17/36] Processing file /home/debianuser/projects/compiler/src/sema/analyzer.cpp.
+362784 warnings generated.
+[18/36] Processing file /home/debianuser/projects/compiler/src/sema/evaluator.cpp.
+384085 warnings generated.
+[19/36] Processing file /home/debianuser/projects/compiler/src/sema/generics.cpp.
+411318 warnings generated.
+[20/36] Processing file /home/debianuser/projects/compiler/src/sema/hir.cpp.
+432434 warnings generated.
+[21/36] Processing file /home/debianuser/projects/compiler/src/ssa/provenance.cpp.
+462211 warnings generated.
+[22/36] Processing file /home/debianuser/projects/compiler/src/ssa/ssa.cpp.
+490475 warnings generated.
+[23/36] Processing file /home/debianuser/projects/compiler/src/ssa/typed.cpp.
+522268 warnings generated.
+[24/36] Processing file /home/debianuser/projects/compiler/src/support/error.cpp.
+534155 warnings generated.
+[25/36] Processing file /home/debianuser/projects/compiler/tests/fuzz/frontend_fuzz_smoke.cpp.
+562883 warnings generated.
+[26/36] Processing file /home/debianuser/projects/compiler/tests/m4/evaluator_driver.cpp.
+584334 warnings generated.
+[27/36] Processing file /home/debianuser/projects/compiler/tests/unit/borrow_test.cpp.
+607012 warnings generated.
+[28/36] Processing file /home/debianuser/projects/compiler/tests/unit/closure_test.cpp.
+627206 warnings generated.
+[29/36] Processing file /home/debianuser/projects/compiler/tests/unit/frontend_test.cpp.
+648641 warnings generated.
+[30/36] Processing file /home/debianuser/projects/compiler/tests/unit/generics_test.cpp.
+664317 warnings generated.
+[31/36] Processing file /home/debianuser/projects/compiler/tests/unit/ownership_test.cpp.
+685582 warnings generated.
+[32/36] Processing file /home/debianuser/projects/compiler/tests/unit/runtime_link_test.cpp.
+685582 warnings generated.
+[33/36] Processing file /home/debianuser/projects/compiler/tests/unit/sema_test.cpp.
+707182 warnings generated.
+[34/36] Processing file /home/debianuser/projects/compiler/tests/unit/ssa_ir_test.cpp.
+736703 warnings generated.
+[35/36] Processing file /home/debianuser/projects/compiler/tests/unit/ssa_test.cpp.
+757823 warnings generated.
+[36/36] Processing file /home/debianuser/projects/compiler/tests/unit/support_test.cpp.
+774372 warnings generated.
+Suppressed 774405 warnings (774372 in non-user code, 33 NOLINT).
+Use -header-filter=.* to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.

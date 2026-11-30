@@ -1,0 +1,2 @@
+$ build/debug/langc_frontend_fuzz_smoke
+frontend fuzz smoke passed

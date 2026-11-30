@@ -1,0 +1,1 @@
+$ bash -c test -z "$(git ls-files --others --exclude-standard "*.cpp" "*.h" "*.hpp")"

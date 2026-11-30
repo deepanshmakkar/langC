@@ -1,0 +1,3 @@
+$ bash -c mkdir -p build/m10b && build/debug/langc_llvm_memory_tests build/m10b/memory.ll && clang -x ir -c build/m10b/memory.ll -o build/m10b/memory.o
+warning: overriding the module target triple with x86_64-pc-linux-gnu [-Woverride-module]
+1 warning generated.

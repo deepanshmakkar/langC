@@ -1,0 +1,1 @@
+$ bash -c for contract in m10b.sroa.1 m10b.promote.1 m10b.alias.1 m10b.sf.1 m10b.lcse.1 m10b.dse.1 m10b.licm.2; do grep -q "\`$contract\`" reports/m10b/M10B_IMPLEMENTATION.md || exit 1; done

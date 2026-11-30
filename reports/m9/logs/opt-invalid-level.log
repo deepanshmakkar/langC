@@ -1,0 +1,2 @@
+$ bash -c build/debug/langc build reports/m9/workloads/fold_chain.lang --emit=llvm-ir -o build/m9/e.ll --opt=O2
+langc: `--opt` must be O0 or O1

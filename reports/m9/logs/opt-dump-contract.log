@@ -1,0 +1,1 @@
+$ bash -c mkdir -p build/m9 && build/debug/langc build reports/m9/workloads/const_branch.lang --emit=llvm-ir -o build/m9/c.ll --opt=O1 --dump-passes 2>build/m9/c.txt && grep -q ";; after sccp (m9.sccp.1)" build/m9/c.txt && grep -q ";; after dce (m9.dce.1)" build/m9/c.txt

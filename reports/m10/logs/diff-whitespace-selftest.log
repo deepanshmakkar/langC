@@ -1,0 +1,1 @@
+$ bash -c mkdir -p build/m10 && cp reports/m10/M10.diff build/m10/ws.diff && printf "+trailing \n" >> build/m10/ws.diff && grep -qE "^\+.* $" build/m10/ws.diff

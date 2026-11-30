@@ -1,0 +1,389 @@
+;; after sccp (m10.sccp.2) 10 -> 10 instructions; postcondition: all executed values hold a sound Unknown/Constant/Overdefined fact and every executed edge is marked executable
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v3 = const.i32 1
+  %v4 = add %v0, %v3
+  %v5 = const.i32 1
+  %v6 = add %v0, %v5
+  %v7 = add %v2, %v4
+  %v8 = add %v7, %v6
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v1 = call dup(%v0)
+  return %v1
+}
+
+;; after constant-fold (m9.fold.1) 10 -> 10 instructions; postcondition: folded values match the runtime evaluation of the same operation
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v3 = const.i32 1
+  %v4 = add %v0, %v3
+  %v5 = const.i32 1
+  %v6 = add %v0, %v5
+  %v7 = add %v2, %v4
+  %v8 = add %v7, %v6
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v1 = call dup(%v0)
+  return %v1
+}
+
+;; after instruction-combine (m9.combine.1) 10 -> 10 instructions; postcondition: rewrites preserve the value and the trap behaviour of the replaced operation
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v3 = const.i32 1
+  %v4 = add %v0, %v3
+  %v5 = const.i32 1
+  %v6 = add %v0, %v5
+  %v7 = add %v2, %v4
+  %v8 = add %v7, %v6
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v1 = call dup(%v0)
+  return %v1
+}
+
+;; after cfg-prune (m9.cfg.1) 10 -> 10 instructions; postcondition: every remaining block is reachable from entry; phi inputs reference remaining predecessors
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v3 = const.i32 1
+  %v4 = add %v0, %v3
+  %v5 = const.i32 1
+  %v6 = add %v0, %v5
+  %v7 = add %v2, %v4
+  %v8 = add %v7, %v6
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v1 = call dup(%v0)
+  return %v1
+}
+
+;; after cfg-merge (m9.cfg.2) 10 -> 10 instructions; postcondition: merged blocks keep one predecessor edge each with repaired phi inputs
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v3 = const.i32 1
+  %v4 = add %v0, %v3
+  %v5 = const.i32 1
+  %v6 = add %v0, %v5
+  %v7 = add %v2, %v4
+  %v8 = add %v7, %v6
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v1 = call dup(%v0)
+  return %v1
+}
+
+;; after loop-canonicalize (m10.loop.1) 10 -> 10 instructions; postcondition: natural loops with a single outside predecessor are canonicalized; loops with zero or multiple outside predecessors are left unchanged
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v3 = const.i32 1
+  %v4 = add %v0, %v3
+  %v5 = const.i32 1
+  %v6 = add %v0, %v5
+  %v7 = add %v2, %v4
+  %v8 = add %v7, %v6
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v1 = call dup(%v0)
+  return %v1
+}
+
+;; after licm (m10.licm.1) 10 -> 10 instructions; postcondition: hoisted instructions are pure, non-trapping and loop invariant
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v3 = const.i32 1
+  %v4 = add %v0, %v3
+  %v5 = const.i32 1
+  %v6 = add %v0, %v5
+  %v7 = add %v2, %v4
+  %v8 = add %v7, %v6
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v1 = call dup(%v0)
+  return %v1
+}
+
+;; after iv-simplify (m10.iv.1) 10 -> 10 instructions; postcondition: folded comparisons hold on every executed iteration
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v3 = const.i32 1
+  %v4 = add %v0, %v3
+  %v5 = const.i32 1
+  %v6 = add %v0, %v5
+  %v7 = add %v2, %v4
+  %v8 = add %v7, %v6
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v1 = call dup(%v0)
+  return %v1
+}
+
+;; after strength-reduce (m10.sr.1) 10 -> 10 instructions; postcondition: the accumulator equals iv*K on every iteration and the replacement add cannot overflow
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v3 = const.i32 1
+  %v4 = add %v0, %v3
+  %v5 = const.i32 1
+  %v6 = add %v0, %v5
+  %v7 = add %v2, %v4
+  %v8 = add %v7, %v6
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v1 = call dup(%v0)
+  return %v1
+}
+
+;; after gvn (m9.gvn.1) 10 -> 10 instructions; postcondition: merged values are dominated by their leader and compute the same expression
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v3 = const.i32 1
+  %v4 = add %v0, %v1
+  %v5 = const.i32 1
+  %v6 = add %v0, %v1
+  %v7 = add %v2, %v2
+  %v8 = add %v7, %v2
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v1 = call dup(%v0)
+  return %v1
+}
+
+;; after adce (m10.adce.1) 10 -> 10 instructions; postcondition: the branch arms are dead: no effects, results not used outside the arms
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v3 = const.i32 1
+  %v4 = add %v0, %v1
+  %v5 = const.i32 1
+  %v6 = add %v0, %v1
+  %v7 = add %v2, %v2
+  %v8 = add %v7, %v2
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v1 = call dup(%v0)
+  return %v1
+}
+
+;; after dce (m9.dce.1) 10 -> 8 instructions; postcondition: every removed instruction was pure and unused; all traps, calls and terminators remain
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v4 = add %v0, %v1
+  %v6 = add %v0, %v1
+  %v7 = add %v2, %v2
+  %v8 = add %v7, %v2
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v1 = call dup(%v0)
+  return %v1
+}
+
+;; after cfg-merge (m9.cfg.2) 8 -> 8 instructions; postcondition: merged blocks keep one predecessor edge each with repaired phi inputs
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v4 = add %v0, %v1
+  %v6 = add %v0, %v1
+  %v7 = add %v2, %v2
+  %v8 = add %v7, %v2
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v1 = call dup(%v0)
+  return %v1
+}
+
+;; after inline (m10.inline.1) 8 -> 13 instructions; postcondition: inlined body is equivalent to the call; no recursion and budget respected
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v4 = add %v0, %v1
+  %v6 = add %v0, %v1
+  %v7 = add %v2, %v2
+  %v8 = add %v7, %v2
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v2 = const.i32 1
+  %v3 = add %v0, %v2
+  %v5 = add %v0, %v2
+  %v7 = add %v0, %v2
+  %v8 = add %v3, %v3
+  %v9 = add %v8, %v3
+  return %v9
+}
+
+;; after sccp (m10.sccp.2) 13 -> 13 instructions; postcondition: all executed values hold a sound Unknown/Constant/Overdefined fact and every executed edge is marked executable
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v4 = add %v0, %v1
+  %v6 = add %v0, %v1
+  %v7 = add %v2, %v2
+  %v8 = add %v7, %v2
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v2 = const.i32 1
+  %v3 = const.i32 3
+  %v5 = const.i32 3
+  %v7 = const.i32 3
+  %v8 = const.i32 6
+  %v9 = const.i32 9
+  return %v9
+}
+
+;; after constant-fold (m9.fold.1) 13 -> 13 instructions; postcondition: folded values match the runtime evaluation of the same operation
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v4 = add %v0, %v1
+  %v6 = add %v0, %v1
+  %v7 = add %v2, %v2
+  %v8 = add %v7, %v2
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v2 = const.i32 1
+  %v3 = const.i32 3
+  %v5 = const.i32 3
+  %v7 = const.i32 3
+  %v8 = const.i32 6
+  %v9 = const.i32 9
+  return %v9
+}
+
+;; after cfg-prune (m9.cfg.1) 13 -> 13 instructions; postcondition: every remaining block is reachable from entry; phi inputs reference remaining predecessors
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v4 = add %v0, %v1
+  %v6 = add %v0, %v1
+  %v7 = add %v2, %v2
+  %v8 = add %v7, %v2
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v2 = const.i32 1
+  %v3 = const.i32 3
+  %v5 = const.i32 3
+  %v7 = const.i32 3
+  %v8 = const.i32 6
+  %v9 = const.i32 9
+  return %v9
+}
+
+;; after cfg-prune-final (m9.cfg.3) 13 -> 13 instructions; postcondition: every remaining block is reachable from entry; phi inputs reference remaining predecessors
+fn dup(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = const.i32 1
+  %v2 = add %v0, %v1
+  %v4 = add %v0, %v1
+  %v6 = add %v0, %v1
+  %v7 = add %v2, %v2
+  %v8 = add %v7, %v2
+  return %v8
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 2
+  %v2 = const.i32 1
+  %v3 = const.i32 3
+  %v5 = const.i32 3
+  %v7 = const.i32 3
+  %v8 = const.i32 6
+  %v9 = const.i32 9
+  return %v9
+}
+

@@ -1,0 +1,275 @@
+;; after sccp (m10.sccp.2) 4 -> 4 instructions; postcondition: all executed values hold a sound Unknown/Constant/Overdefined fact and every executed edge is marked executable
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v1 = call f(%v0)
+  return %v1
+}
+
+;; after constant-fold (m9.fold.1) 4 -> 4 instructions; postcondition: folded values match the runtime evaluation of the same operation
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v1 = call f(%v0)
+  return %v1
+}
+
+;; after instruction-combine (m9.combine.1) 4 -> 4 instructions; postcondition: rewrites preserve the value and the trap behaviour of the replaced operation
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v1 = call f(%v0)
+  return %v1
+}
+
+;; after cfg-prune (m9.cfg.1) 4 -> 4 instructions; postcondition: every remaining block is reachable from entry; phi inputs reference remaining predecessors
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v1 = call f(%v0)
+  return %v1
+}
+
+;; after cfg-merge (m9.cfg.2) 4 -> 4 instructions; postcondition: merged blocks keep one predecessor edge each with repaired phi inputs
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v1 = call f(%v0)
+  return %v1
+}
+
+;; after loop-canonicalize (m10.loop.1) 4 -> 4 instructions; postcondition: natural loops with a single outside predecessor are canonicalized; loops with zero or multiple outside predecessors are left unchanged
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v1 = call f(%v0)
+  return %v1
+}
+
+;; after licm (m10.licm.1) 4 -> 4 instructions; postcondition: hoisted instructions are pure, non-trapping and loop invariant
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v1 = call f(%v0)
+  return %v1
+}
+
+;; after iv-simplify (m10.iv.1) 4 -> 4 instructions; postcondition: folded comparisons hold on every executed iteration
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v1 = call f(%v0)
+  return %v1
+}
+
+;; after strength-reduce (m10.sr.1) 4 -> 4 instructions; postcondition: the accumulator equals iv*K on every iteration and the replacement add cannot overflow
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v1 = call f(%v0)
+  return %v1
+}
+
+;; after gvn (m9.gvn.1) 4 -> 4 instructions; postcondition: merged values are dominated by their leader and compute the same expression
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v1 = call f(%v0)
+  return %v1
+}
+
+;; after adce (m10.adce.1) 4 -> 4 instructions; postcondition: the branch arms are dead: no effects, results not used outside the arms
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v1 = call f(%v0)
+  return %v1
+}
+
+;; after dce (m9.dce.1) 4 -> 4 instructions; postcondition: every removed instruction was pure and unused; all traps, calls and terminators remain
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v1 = call f(%v0)
+  return %v1
+}
+
+;; after cfg-merge (m9.cfg.2) 4 -> 4 instructions; postcondition: merged blocks keep one predecessor edge each with repaired phi inputs
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v1 = call f(%v0)
+  return %v1
+}
+
+;; after inline (m10.inline.1) 4 -> 5 instructions; postcondition: inlined body is equivalent to the call; no recursion and budget respected
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v2 = neg %v0
+  %v3 = neg %v2
+  return %v3
+}
+
+;; after sccp (m10.sccp.2) 5 -> 5 instructions; postcondition: all executed values hold a sound Unknown/Constant/Overdefined fact and every executed edge is marked executable
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v2 = neg %v0
+  %v3 = neg %v2
+  return %v3
+}
+
+;; after constant-fold (m9.fold.1) 5 -> 5 instructions; postcondition: folded values match the runtime evaluation of the same operation
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v2 = neg %v0
+  %v3 = neg %v2
+  return %v3
+}
+
+;; after cfg-prune (m9.cfg.1) 5 -> 5 instructions; postcondition: every remaining block is reachable from entry; phi inputs reference remaining predecessors
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v2 = neg %v0
+  %v3 = neg %v2
+  return %v3
+}
+
+;; after cfg-prune-final (m9.cfg.3) 5 -> 5 instructions; postcondition: every remaining block is reachable from entry; phi inputs reference remaining predecessors
+fn f(%v0: i32) -> i32 {
+bb0 (preds):
+  %v1 = neg %v0
+  %v2 = neg %v1
+  return %v2
+}
+
+fn main() -> i32 {
+bb0 (preds):
+  %v0 = const.i32 -2147483648
+  %v2 = neg %v0
+  %v3 = neg %v2
+  return %v3
+}
+

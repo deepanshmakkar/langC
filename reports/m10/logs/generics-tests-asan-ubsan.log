@@ -1,0 +1,2 @@
+$ build/asan-ubsan/langc_generics_tests
+langc_generics_tests: 21 tests passed

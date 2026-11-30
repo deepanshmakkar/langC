@@ -1,0 +1,144 @@
++ set -euo pipefail
++ config=debug
++ case "$config" in
++++ dirname tests/m11/evidence.sh
+++ cd tests/m11/../..
+++ pwd
++ root=/home/debianuser/projects/compiler
++ langc=/home/debianuser/projects/compiler/build/debug/langc
++ '[' -x /home/debianuser/projects/compiler/build/debug/langc ']'
++ report=/home/debianuser/projects/compiler/reports/m11/evidence-debug.log
++ :
++ echo CONFIG=debug
++ command_log /home/debianuser/projects/compiler/build/debug/langc version
++ command_log c++ --version
++ artifact=/home/debianuser/projects/compiler/reports/m11/evidence-debug
++ command_log /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m11/corpus/ok.lang --backend=native -o /home/debianuser/projects/compiler/reports/m11/evidence-debug
++ expected_command_log 5 /home/debianuser/projects/compiler/reports/m11/evidence-debug
++ command_log /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m11/corpus/ok.lang --backend=native --emit=asm -o /home/debianuser/projects/compiler/reports/m11/evidence-debug.asm
++ command_log /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m11/corpus/ok.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/reports/m11/evidence-debug.mir
++ command_log c++ -x assembler-with-cpp -masm=intel -c /home/debianuser/projects/compiler/reports/m11/evidence-debug.asm -o /home/debianuser/projects/compiler/reports/m11/evidence-debug.o
++ command_log readelf -h /home/debianuser/projects/compiler/reports/m11/evidence-debug.o
++ command_log readelf -l /home/debianuser/projects/compiler/reports/m11/evidence-debug.o
++ command_log readelf -r /home/debianuser/projects/compiler/reports/m11/evidence-debug.o
++ command_log readelf -d /home/debianuser/projects/compiler/reports/m11/evidence-debug
++ command_log readelf -Ws /home/debianuser/projects/compiler/reports/m11/evidence-debug
++ command_log nm /home/debianuser/projects/compiler/reports/m11/evidence-debug
++ command_log objdump -d /home/debianuser/projects/compiler/reports/m11/evidence-debug
+++ mktemp -d /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.XXXXXX
++ tmpdir=/home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a
++ trap 'rm -rf "$tmpdir"' EXIT
++ printf 'fn value() -> i32 { return 5; }\n'
++ command_log /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/value.lang --backend=native --emit=asm -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/value.s
++ command_log c++ -shared -fPIC -x assembler-with-cpp -masm=intel /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/value.s -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/value.so
++ command_log readelf -d /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/value.so
++ grep -q '\bmain\b' /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/value.s
++ inventory=/home/debianuser/projects/compiler/reports/m11/descriptor-inventory-debug.tsv
++ command_log /home/debianuser/projects/compiler/build/debug/langc_machine_ir_tests --inventory /home/debianuser/projects/compiler/reports/m11/descriptor-inventory-debug.tsv
++ corpus_mir=/home/debianuser/projects/compiler/reports/m11/emitted-corpus-debug.mir
++ :
++ for source in "$root"/tests/m4/corpus/*.lang "$root"/tests/m11/corpus/*.lang
+++ basename /home/debianuser/projects/compiler/tests/m4/corpus/bool_if.lang
++ output=/home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/bool_if.lang.mir
++ set +e
++ /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m4/corpus/bool_if.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/bool_if.lang.mir
++ actual=0
++ set -e
++ '[' 0 -eq 0 ']'
++ cat /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/bool_if.lang.mir
++ for source in "$root"/tests/m4/corpus/*.lang "$root"/tests/m11/corpus/*.lang
+++ basename /home/debianuser/projects/compiler/tests/m4/corpus/divzero.lang
++ output=/home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/divzero.lang.mir
++ set +e
++ /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m4/corpus/divzero.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/divzero.lang.mir
++ actual=0
++ set -e
++ '[' 0 -eq 0 ']'
++ cat /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/divzero.lang.mir
++ for source in "$root"/tests/m4/corpus/*.lang "$root"/tests/m11/corpus/*.lang
+++ basename /home/debianuser/projects/compiler/tests/m4/corpus/factorial.lang
++ output=/home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/factorial.lang.mir
++ set +e
++ /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m4/corpus/factorial.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/factorial.lang.mir
++ actual=2
++ set -e
++ '[' 2 -eq 0 ']'
++ '[' 2 -eq 2 ']'
++ echo 'EXPECTED M12 REJECTION EXIT=2 SOURCE=/home/debianuser/projects/compiler/tests/m4/corpus/factorial.lang'
++ for source in "$root"/tests/m4/corpus/*.lang "$root"/tests/m11/corpus/*.lang
+++ basename /home/debianuser/projects/compiler/tests/m4/corpus/neg_expr.lang
++ output=/home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/neg_expr.lang.mir
++ set +e
++ /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m4/corpus/neg_expr.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/neg_expr.lang.mir
++ actual=0
++ set -e
++ '[' 0 -eq 0 ']'
++ cat /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/neg_expr.lang.mir
++ for source in "$root"/tests/m4/corpus/*.lang "$root"/tests/m11/corpus/*.lang
+++ basename /home/debianuser/projects/compiler/tests/m4/corpus/neg_literal.lang
++ output=/home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/neg_literal.lang.mir
++ set +e
++ /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m4/corpus/neg_literal.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/neg_literal.lang.mir
++ actual=0
++ set -e
++ '[' 0 -eq 0 ']'
++ cat /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/neg_literal.lang.mir
++ for source in "$root"/tests/m4/corpus/*.lang "$root"/tests/m11/corpus/*.lang
+++ basename /home/debianuser/projects/compiler/tests/m4/corpus/neg_local.lang
++ output=/home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/neg_local.lang.mir
++ set +e
++ /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m4/corpus/neg_local.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/neg_local.lang.mir
++ actual=0
++ set -e
++ '[' 0 -eq 0 ']'
++ cat /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/neg_local.lang.mir
++ for source in "$root"/tests/m4/corpus/*.lang "$root"/tests/m11/corpus/*.lang
+++ basename /home/debianuser/projects/compiler/tests/m4/corpus/overflow.lang
++ output=/home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/overflow.lang.mir
++ set +e
++ /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m4/corpus/overflow.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/overflow.lang.mir
++ actual=0
++ set -e
++ '[' 0 -eq 0 ']'
++ cat /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/overflow.lang.mir
++ for source in "$root"/tests/m4/corpus/*.lang "$root"/tests/m11/corpus/*.lang
+++ basename /home/debianuser/projects/compiler/tests/m4/corpus/unary_min_trap.lang
++ output=/home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/unary_min_trap.lang.mir
++ set +e
++ /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m4/corpus/unary_min_trap.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/unary_min_trap.lang.mir
++ actual=0
++ set -e
++ '[' 0 -eq 0 ']'
++ cat /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/unary_min_trap.lang.mir
++ for source in "$root"/tests/m4/corpus/*.lang "$root"/tests/m11/corpus/*.lang
+++ basename /home/debianuser/projects/compiler/tests/m4/corpus/unit.lang
++ output=/home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/unit.lang.mir
++ set +e
++ /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m4/corpus/unit.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/unit.lang.mir
++ actual=0
++ set -e
++ '[' 0 -eq 0 ']'
++ cat /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/unit.lang.mir
++ for source in "$root"/tests/m4/corpus/*.lang "$root"/tests/m11/corpus/*.lang
+++ basename /home/debianuser/projects/compiler/tests/m11/corpus/division.lang
++ output=/home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/division.lang.mir
++ set +e
++ /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m11/corpus/division.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/division.lang.mir
++ actual=0
++ set -e
++ '[' 0 -eq 0 ']'
++ cat /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/division.lang.mir
++ for source in "$root"/tests/m4/corpus/*.lang "$root"/tests/m11/corpus/*.lang
+++ basename /home/debianuser/projects/compiler/tests/m11/corpus/ok.lang
++ output=/home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/ok.lang.mir
++ set +e
++ /home/debianuser/projects/compiler/build/debug/langc build /home/debianuser/projects/compiler/tests/m11/corpus/ok.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/ok.lang.mir
++ actual=0
++ set -e
++ '[' 0 -eq 0 ']'
++ cat /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a/ok.lang.mir
++ awk '
+    NR == FNR { if (FNR > 1) known[$1] = 1; next }
+    /^  [a-z]/ { name = $1; if (name == "return") name = "ret"; if (!known[name]) { print "unknown emitted opcode: " $0 > "/dev/stderr"; exit 1 } used[name] = 1 }
+    END { if (NR == 0) exit 1; for (name in used) count++; print "emitted opcodes have descriptors: " count }'
++ rm -rf /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.dj635a

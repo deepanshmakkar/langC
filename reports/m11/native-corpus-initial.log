@@ -1,0 +1,12 @@
+/bin/bash: line 1:     4 Aborted                 build/debug/langc build "$f" --backend=native -o ".tmp/$n.native" > ".tmp/$n.out" 2>&1
+bool_if build=134 run=x terminate called after throwing an instance of 'std::runtime_error'
+divzero build=2 run=x langc: native backend: unguarded division
+factorial build=2 run=x langc: native backend: function parameters are deferred to M12
+neg_expr build=0 run=251 
+neg_literal build=0 run=251 
+neg_local build=0 run=251 
+/bin/bash: line 1:    40 Aborted                 build/debug/langc build "$f" --backend=native -o ".tmp/$n.native" > ".tmp/$n.out" 2>&1
+overflow build=134 run=x terminate called after throwing an instance of 'std::runtime_error'
+/bin/bash: line 1:    49 Illegal instruction     ".tmp/$n.native" > /dev/null 2>&1
+unary_min_trap build=0 run=132 
+unit build=0 run=0 

@@ -1,0 +1,8 @@
+[ 40%] Built target langc_frontend
+[ 63%] Built target langc_sema
+[ 72%] Built target langc_mir
+[ 77%] Building CXX object CMakeFiles/langc_ssa.dir/src/ssa/provenance.cpp.o
+[ 81%] Linking CXX static library liblangc_ssa.a
+[ 90%] Built target langc_ssa
+[ 95%] Linking CXX executable langc_ssa_ir_tests
+[100%] Built target langc_ssa_ir_tests

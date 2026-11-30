@@ -1,0 +1,1 @@
+$ bash -c mkdir -p build/m9 && build/debug/langc build reports/m9/workloads/fold_chain.lang --emit=llvm-ir -o build/m9/d1.ll --opt=O1 --dump-passes 2>build/m9/d1.txt && build/debug/langc build reports/m9/workloads/fold_chain.lang --emit=llvm-ir -o build/m9/d2.ll --opt=O1 --dump-passes 2>build/m9/d2.txt && cmp build/m9/d1.ll build/m9/d2.ll && cmp build/m9/d1.txt build/m9/d2.txt

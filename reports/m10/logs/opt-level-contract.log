@@ -1,0 +1,1 @@
+$ bash -c mkdir -p build/m10 && build/debug/langc build reports/m9/workloads/fold_chain.lang --emit=llvm-ir -o build/m10/o0.ll --opt=O0 2>/dev/null && ! grep -q "\bphi\b" build/m10/o0.ll

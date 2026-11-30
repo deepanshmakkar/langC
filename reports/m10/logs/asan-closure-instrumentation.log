@@ -1,0 +1,1 @@
+$ bash -c nm -a build/asan/langc_closure_tests | grep -q __asan_report

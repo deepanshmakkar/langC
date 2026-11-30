@@ -1,0 +1,1 @@
+$ bash -c test "$(sha256sum reports/m10/M10.diff | cut -d" " -f1)" = "$(cat reports/m10/M10.diff.sha256)"

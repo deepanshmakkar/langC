@@ -1,0 +1,48 @@
+$ ctest --preset asan-ubsan -j4
+Test project /home/debianuser/projects/compiler/build/asan-ubsan
+      Start  1: langc_support_tests
+      Start  2: langc_runtime_tests
+      Start  3: langc_frontend_tests
+      Start  4: langc_frontend_fuzz_smoke
+ 1/21 Test  #2: langc_runtime_tests ..............   Passed    0.01 sec
+      Start  5: langc_check_contract
+ 2/21 Test  #1: langc_support_tests ..............   Passed    0.02 sec
+      Start  6: langc_m2_golden
+ 3/21 Test  #3: langc_frontend_tests .............   Passed    0.05 sec
+      Start  7: langc_sema_tests
+ 4/21 Test  #4: langc_frontend_fuzz_smoke ........   Passed    0.64 sec
+      Start  8: langc_sema_contract
+ 5/21 Test  #6: langc_m2_golden ..................   Passed    0.69 sec
+      Start  9: langc_ssa_ir_tests
+ 6/21 Test  #9: langc_ssa_ir_tests ...............   Passed    0.30 sec
+      Start 10: langc_ssa_opt_tests
+ 7/21 Test  #8: langc_sema_contract ..............   Passed    3.18 sec
+      Start 11: langc_llvm_memory_tests
+ 8/21 Test #11: langc_llvm_memory_tests ..........   Passed    0.03 sec
+      Start 12: langc_ssa_tests
+ 9/21 Test #12: langc_ssa_tests ..................   Passed    0.03 sec
+      Start 13: langc_ownership_tests
+10/21 Test #13: langc_ownership_tests ............   Passed    0.06 sec
+      Start 14: langc_borrow_tests
+11/21 Test #14: langc_borrow_tests ...............   Passed    0.10 sec
+      Start 15: langc_generics_tests
+12/21 Test  #7: langc_sema_tests .................   Passed    4.08 sec
+      Start 16: langc_closure_tests
+13/21 Test #16: langc_closure_tests ..............   Passed    0.03 sec
+      Start 17: langc_m4_e2e
+14/21 Test #15: langc_generics_tests .............   Passed    0.62 sec
+      Start 18: langc_bridge_contract
+15/21 Test #10: langc_ssa_opt_tests ..............   Passed    5.19 sec
+      Start 19: langc_m4_differential
+16/21 Test #19: langc_m4_differential ............   Passed    4.16 sec
+      Start 20: langc_help
+17/21 Test #20: langc_help .......................   Passed    0.02 sec
+      Start 21: langc_version_contract
+18/21 Test #21: langc_version_contract ...........   Passed    0.08 sec
+19/21 Test #17: langc_m4_e2e .....................   Passed    9.46 sec
+20/21 Test #18: langc_bridge_contract ............   Passed   12.23 sec
+21/21 Test  #5: langc_check_contract .............   Passed  113.31 sec
+
+100% tests passed, 0 tests failed out of 21
+
+Total Test time (real) = 113.33 sec

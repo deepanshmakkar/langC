@@ -1,0 +1,415 @@
+CONFIG=release
+$ /home/debianuser/projects/compiler/build/release/langc version
+langc 0.1.0
+build: b542756adbda-dirty
+target: x86_64-unknown-linux-gnu
+LLVM: 19.1.7 (clang++ driver)
+$ c++ --version
+c++ (Debian 14.2.0-19) 14.2.0
+Copyright (C) 2024 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+$ /home/debianuser/projects/compiler/build/release/langc build /home/debianuser/projects/compiler/tests/m11/corpus/ok.lang --backend=native -o /home/debianuser/projects/compiler/reports/m11/evidence-release
+$ /home/debianuser/projects/compiler/reports/m11/evidence-release
+EXIT=5
+$ /home/debianuser/projects/compiler/build/release/langc build /home/debianuser/projects/compiler/tests/m11/corpus/ok.lang --backend=native --emit=asm -o /home/debianuser/projects/compiler/reports/m11/evidence-release.asm
+$ /home/debianuser/projects/compiler/build/release/langc build /home/debianuser/projects/compiler/tests/m11/corpus/ok.lang --backend=native --emit=machine-ir -o /home/debianuser/projects/compiler/reports/m11/evidence-release.mir
+$ c++ -x assembler-with-cpp -masm=intel -c /home/debianuser/projects/compiler/reports/m11/evidence-release.asm -o /home/debianuser/projects/compiler/reports/m11/evidence-release.o
+$ readelf -h /home/debianuser/projects/compiler/reports/m11/evidence-release.o
+ELF Header:
+  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 
+  Class:                             ELF64
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              REL (Relocatable file)
+  Machine:                           Advanced Micro Devices X86-64
+  Version:                           0x1
+  Entry point address:               0x0
+  Start of program headers:          0 (bytes into file)
+  Start of section headers:          376 (bytes into file)
+  Flags:                             0x0
+  Size of this header:               64 (bytes)
+  Size of program headers:           0 (bytes)
+  Number of program headers:         0
+  Size of section headers:           64 (bytes)
+  Number of section headers:         9
+  Section header string table index: 8
+$ readelf -l /home/debianuser/projects/compiler/reports/m11/evidence-release.o
+
+There are no program headers in this file.
+$ readelf -r /home/debianuser/projects/compiler/reports/m11/evidence-release.o
+
+Relocation section '.rela.text' at offset 0x118 contains 1 entry:
+  Offset          Info           Type           Sym. Value    Sym. Name + Addend
+00000000005a  000200000004 R_X86_64_PLT32    0000000000000000 langc_rt_trap - 4
+$ readelf -d /home/debianuser/projects/compiler/reports/m11/evidence-release
+
+Dynamic section at offset 0x2e10 contains 23 entries:
+  Tag        Type                         Name/Value
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x000000000000000c (INIT)               0x1000
+ 0x000000000000000d (FINI)               0x122c
+ 0x0000000000000019 (INIT_ARRAY)         0x3e00
+ 0x000000000000001b (INIT_ARRAYSZ)       8 (bytes)
+ 0x000000000000001a (FINI_ARRAY)         0x3e08
+ 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)
+ 0x000000006ffffef5 (GNU_HASH)           0x3b0
+ 0x0000000000000005 (STRTAB)             0x468
+ 0x0000000000000006 (SYMTAB)             0x3d8
+ 0x000000000000000a (STRSZ)              136 (bytes)
+ 0x000000000000000b (SYMENT)             24 (bytes)
+ 0x0000000000000015 (DEBUG)              0x0
+ 0x0000000000000003 (PLTGOT)             0x3fe8
+ 0x0000000000000007 (RELA)               0x530
+ 0x0000000000000008 (RELASZ)             192 (bytes)
+ 0x0000000000000009 (RELAENT)            24 (bytes)
+ 0x000000006ffffffb (FLAGS_1)            Flags: PIE
+ 0x000000006ffffffe (VERNEED)            0x500
+ 0x000000006fffffff (VERNEEDNUM)         1
+ 0x000000006ffffff0 (VERSYM)             0x4f0
+ 0x000000006ffffff9 (RELACOUNT)          3
+ 0x0000000000000000 (NULL)               0x0
+$ readelf -Ws /home/debianuser/projects/compiler/reports/m11/evidence-release
+
+Symbol table '.dynsym' contains 6 entries:
+   Num:    Value          Size Type    Bind   Vis      Ndx Name
+     0: 0000000000000000     0 NOTYPE  LOCAL  DEFAULT  UND 
+     1: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __libc_start_main@GLIBC_2.34 (2)
+     2: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND _ITM_deregisterTMCloneTable
+     3: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND __gmon_start__
+     4: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND _ITM_registerTMCloneTable
+     5: 0000000000000000     0 FUNC    WEAK   DEFAULT  UND __cxa_finalize@GLIBC_2.2.5 (3)
+
+Symbol table '.symtab' contains 43 entries:
+   Num:    Value          Size Type    Bind   Vis      Ndx Name
+     0: 0000000000000000     0 NOTYPE  LOCAL  DEFAULT  UND 
+     1: 0000000000000000     0 FILE    LOCAL  DEFAULT  ABS Scrt1.o
+     2: 0000000000002178    32 OBJECT  LOCAL  DEFAULT   18 __abi_tag
+     3: 0000000000000000     0 FILE    LOCAL  DEFAULT  ABS crtstuff.c
+     4: 0000000000001070     0 FUNC    LOCAL  DEFAULT   13 deregister_tm_clones
+     5: 00000000000010a0     0 FUNC    LOCAL  DEFAULT   13 register_tm_clones
+     6: 00000000000010e0     0 FUNC    LOCAL  DEFAULT   13 __do_global_dtors_aux
+     7: 0000000000004010     1 OBJECT  LOCAL  DEFAULT   25 completed.0
+     8: 0000000000003e08     0 OBJECT  LOCAL  DEFAULT   20 __do_global_dtors_aux_fini_array_entry
+     9: 0000000000001120     0 FUNC    LOCAL  DEFAULT   13 frame_dummy
+    10: 0000000000003e00     0 OBJECT  LOCAL  DEFAULT   19 __frame_dummy_init_array_entry
+    11: 0000000000000000     0 FILE    LOCAL  DEFAULT  ABS runtime_math.cpp
+    12: 0000000000000000     0 FILE    LOCAL  DEFAULT  ABS crtstuff.c
+    13: 0000000000002174     0 OBJECT  LOCAL  DEFAULT   17 __FRAME_END__
+    14: 0000000000000000     0 FILE    LOCAL  DEFAULT  ABS 
+    15: 0000000000003e10     0 OBJECT  LOCAL  DEFAULT   21 _DYNAMIC
+    16: 0000000000002004     0 NOTYPE  LOCAL  DEFAULT   16 __GNU_EH_FRAME_HDR
+    17: 0000000000003fe8     0 OBJECT  LOCAL  DEFAULT   23 _GLOBAL_OFFSET_TABLE_
+    18: 00000000000011d0    10 FUNC    GLOBAL DEFAULT   13 langc_rt_mul_i32
+    19: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __libc_start_main@GLIBC_2.34
+    20: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND _ITM_deregisterTMCloneTable
+    21: 0000000000004000     0 NOTYPE  WEAK   DEFAULT   24 data_start
+    22: 0000000000004010     0 NOTYPE  GLOBAL DEFAULT   24 _edata
+    23: 000000000000122c     0 FUNC    GLOBAL HIDDEN    14 _fini
+    24: 0000000000001129    96 FUNC    GLOBAL DEFAULT   13 _L1M1_5_6372617465F4_6d61696e
+    25: 0000000000004000     0 NOTYPE  GLOBAL DEFAULT   24 __data_start
+    26: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND __gmon_start__
+    27: 0000000000004008     0 OBJECT  GLOBAL HIDDEN    24 __dso_handle
+    28: 0000000000002000     4 OBJECT  GLOBAL DEFAULT   15 _IO_stdin_used
+    29: 00000000000011a0     2 FUNC    GLOBAL DEFAULT   13 langc_rt_trap
+    30: 0000000000004018     0 NOTYPE  GLOBAL DEFAULT   25 _end
+    31: 0000000000001040    34 FUNC    GLOBAL DEFAULT   13 _start
+    32: 00000000000011e0    26 FUNC    GLOBAL DEFAULT   13 langc_rt_div_i32
+    33: 0000000000004010     0 NOTYPE  GLOBAL DEFAULT   25 __bss_start
+    34: 0000000000001189    14 FUNC    GLOBAL DEFAULT   13 main
+    35: 0000000000001200    28 FUNC    GLOBAL DEFAULT   13 langc_rt_rem_i32
+    36: 00000000000011b0     9 FUNC    GLOBAL DEFAULT   13 langc_rt_add_i32
+    37: 0000000000004010     0 OBJECT  GLOBAL HIDDEN    24 __TMC_END__
+    38: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND _ITM_registerTMCloneTable
+    39: 0000000000001220     9 FUNC    GLOBAL DEFAULT   13 langc_rt_neg_i32
+    40: 0000000000000000     0 FUNC    WEAK   DEFAULT  UND __cxa_finalize@GLIBC_2.2.5
+    41: 0000000000001000     0 FUNC    GLOBAL HIDDEN    10 _init
+    42: 00000000000011c0     9 FUNC    GLOBAL DEFAULT   13 langc_rt_sub_i32
+$ nm /home/debianuser/projects/compiler/reports/m11/evidence-release
+0000000000002178 r __abi_tag
+0000000000004010 B __bss_start
+0000000000004010 b completed.0
+                 w __cxa_finalize@GLIBC_2.2.5
+0000000000004000 D __data_start
+0000000000004000 W data_start
+0000000000001070 t deregister_tm_clones
+00000000000010e0 t __do_global_dtors_aux
+0000000000003e08 d __do_global_dtors_aux_fini_array_entry
+0000000000004008 D __dso_handle
+0000000000003e10 d _DYNAMIC
+0000000000004010 D _edata
+0000000000004018 B _end
+000000000000122c T _fini
+0000000000001120 t frame_dummy
+0000000000003e00 d __frame_dummy_init_array_entry
+0000000000002174 r __FRAME_END__
+0000000000003fe8 d _GLOBAL_OFFSET_TABLE_
+                 w __gmon_start__
+0000000000002004 r __GNU_EH_FRAME_HDR
+0000000000001000 T _init
+0000000000002000 R _IO_stdin_used
+                 w _ITM_deregisterTMCloneTable
+                 w _ITM_registerTMCloneTable
+0000000000001129 T _L1M1_5_6372617465F4_6d61696e
+00000000000011b0 T langc_rt_add_i32
+00000000000011e0 T langc_rt_div_i32
+00000000000011d0 T langc_rt_mul_i32
+0000000000001220 T langc_rt_neg_i32
+0000000000001200 T langc_rt_rem_i32
+00000000000011c0 T langc_rt_sub_i32
+00000000000011a0 T langc_rt_trap
+                 U __libc_start_main@GLIBC_2.34
+0000000000001189 T main
+00000000000010a0 t register_tm_clones
+0000000000001040 T _start
+0000000000004010 D __TMC_END__
+$ objdump -d /home/debianuser/projects/compiler/reports/m11/evidence-release
+
+/home/debianuser/projects/compiler/reports/m11/evidence-release:     file format elf64-x86-64
+
+
+Disassembly of section .init:
+
+0000000000001000 <_init>:
+    1000:	48 83 ec 08          	sub    $0x8,%rsp
+    1004:	48 8b 05 c5 2f 00 00 	mov    0x2fc5(%rip),%rax        # 3fd0 <__gmon_start__@Base>
+    100b:	48 85 c0             	test   %rax,%rax
+    100e:	74 02                	je     1012 <_init+0x12>
+    1010:	ff d0                	call   *%rax
+    1012:	48 83 c4 08          	add    $0x8,%rsp
+    1016:	c3                   	ret
+
+Disassembly of section .plt:
+
+0000000000001020 <.plt>:
+    1020:	ff 35 ca 2f 00 00    	push   0x2fca(%rip)        # 3ff0 <_GLOBAL_OFFSET_TABLE_+0x8>
+    1026:	ff 25 cc 2f 00 00    	jmp    *0x2fcc(%rip)        # 3ff8 <_GLOBAL_OFFSET_TABLE_+0x10>
+    102c:	0f 1f 40 00          	nopl   0x0(%rax)
+
+Disassembly of section .plt.got:
+
+0000000000001030 <__cxa_finalize@plt>:
+    1030:	ff 25 aa 2f 00 00    	jmp    *0x2faa(%rip)        # 3fe0 <__cxa_finalize@GLIBC_2.2.5>
+    1036:	66 90                	xchg   %ax,%ax
+
+Disassembly of section .text:
+
+0000000000001040 <_start>:
+    1040:	31 ed                	xor    %ebp,%ebp
+    1042:	49 89 d1             	mov    %rdx,%r9
+    1045:	5e                   	pop    %rsi
+    1046:	48 89 e2             	mov    %rsp,%rdx
+    1049:	48 83 e4 f0          	and    $0xfffffffffffffff0,%rsp
+    104d:	50                   	push   %rax
+    104e:	54                   	push   %rsp
+    104f:	45 31 c0             	xor    %r8d,%r8d
+    1052:	31 c9                	xor    %ecx,%ecx
+    1054:	48 8d 3d 2e 01 00 00 	lea    0x12e(%rip),%rdi        # 1189 <main>
+    105b:	ff 15 5f 2f 00 00    	call   *0x2f5f(%rip)        # 3fc0 <__libc_start_main@GLIBC_2.34>
+    1061:	f4                   	hlt
+    1062:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+    1069:	00 00 00 
+    106c:	0f 1f 40 00          	nopl   0x0(%rax)
+
+0000000000001070 <deregister_tm_clones>:
+    1070:	48 8d 3d 99 2f 00 00 	lea    0x2f99(%rip),%rdi        # 4010 <__TMC_END__>
+    1077:	48 8d 05 92 2f 00 00 	lea    0x2f92(%rip),%rax        # 4010 <__TMC_END__>
+    107e:	48 39 f8             	cmp    %rdi,%rax
+    1081:	74 15                	je     1098 <deregister_tm_clones+0x28>
+    1083:	48 8b 05 3e 2f 00 00 	mov    0x2f3e(%rip),%rax        # 3fc8 <_ITM_deregisterTMCloneTable@Base>
+    108a:	48 85 c0             	test   %rax,%rax
+    108d:	74 09                	je     1098 <deregister_tm_clones+0x28>
+    108f:	ff e0                	jmp    *%rax
+    1091:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+    1098:	c3                   	ret
+    1099:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+
+00000000000010a0 <register_tm_clones>:
+    10a0:	48 8d 3d 69 2f 00 00 	lea    0x2f69(%rip),%rdi        # 4010 <__TMC_END__>
+    10a7:	48 8d 35 62 2f 00 00 	lea    0x2f62(%rip),%rsi        # 4010 <__TMC_END__>
+    10ae:	48 29 fe             	sub    %rdi,%rsi
+    10b1:	48 89 f0             	mov    %rsi,%rax
+    10b4:	48 c1 ee 3f          	shr    $0x3f,%rsi
+    10b8:	48 c1 f8 03          	sar    $0x3,%rax
+    10bc:	48 01 c6             	add    %rax,%rsi
+    10bf:	48 d1 fe             	sar    $1,%rsi
+    10c2:	74 14                	je     10d8 <register_tm_clones+0x38>
+    10c4:	48 8b 05 0d 2f 00 00 	mov    0x2f0d(%rip),%rax        # 3fd8 <_ITM_registerTMCloneTable@Base>
+    10cb:	48 85 c0             	test   %rax,%rax
+    10ce:	74 08                	je     10d8 <register_tm_clones+0x38>
+    10d0:	ff e0                	jmp    *%rax
+    10d2:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+    10d8:	c3                   	ret
+    10d9:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+
+00000000000010e0 <__do_global_dtors_aux>:
+    10e0:	f3 0f 1e fa          	endbr64
+    10e4:	80 3d 25 2f 00 00 00 	cmpb   $0x0,0x2f25(%rip)        # 4010 <__TMC_END__>
+    10eb:	75 2b                	jne    1118 <__do_global_dtors_aux+0x38>
+    10ed:	55                   	push   %rbp
+    10ee:	48 83 3d ea 2e 00 00 	cmpq   $0x0,0x2eea(%rip)        # 3fe0 <__cxa_finalize@GLIBC_2.2.5>
+    10f5:	00 
+    10f6:	48 89 e5             	mov    %rsp,%rbp
+    10f9:	74 0c                	je     1107 <__do_global_dtors_aux+0x27>
+    10fb:	48 8b 3d 06 2f 00 00 	mov    0x2f06(%rip),%rdi        # 4008 <__dso_handle>
+    1102:	e8 29 ff ff ff       	call   1030 <__cxa_finalize@plt>
+    1107:	e8 64 ff ff ff       	call   1070 <deregister_tm_clones>
+    110c:	c6 05 fd 2e 00 00 01 	movb   $0x1,0x2efd(%rip)        # 4010 <__TMC_END__>
+    1113:	5d                   	pop    %rbp
+    1114:	c3                   	ret
+    1115:	0f 1f 00             	nopl   (%rax)
+    1118:	c3                   	ret
+    1119:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+
+0000000000001120 <frame_dummy>:
+    1120:	f3 0f 1e fa          	endbr64
+    1124:	e9 77 ff ff ff       	jmp    10a0 <register_tm_clones>
+
+0000000000001129 <_L1M1_5_6372617465F4_6d61696e>:
+    1129:	55                   	push   %rbp
+    112a:	48 89 e5             	mov    %rsp,%rbp
+    112d:	48 83 ec 30          	sub    $0x30,%rsp
+    1131:	b8 02 00 00 00       	mov    $0x2,%eax
+    1136:	89 45 f8             	mov    %eax,-0x8(%rbp)
+    1139:	b8 03 00 00 00       	mov    $0x3,%eax
+    113e:	89 45 f0             	mov    %eax,-0x10(%rbp)
+    1141:	8b 45 f8             	mov    -0x8(%rbp),%eax
+    1144:	8b 4d f0             	mov    -0x10(%rbp),%ecx
+    1147:	39 c8                	cmp    %ecx,%eax
+    1149:	b8 00 00 00 00       	mov    $0x0,%eax
+    114e:	b9 01 00 00 00       	mov    $0x1,%ecx
+    1153:	0f 4c c1             	cmovl  %ecx,%eax
+    1156:	88 45 e8             	mov    %al,-0x18(%rbp)
+    1159:	8a 45 e8             	mov    -0x18(%rbp),%al
+    115c:	3c 00                	cmp    $0x0,%al
+    115e:	75 02                	jne    1162 <_L1M1_5_6372617465F4_6d61696e+0x39>
+    1160:	eb 10                	jmp    1172 <_L1M1_5_6372617465F4_6d61696e+0x49>
+    1162:	b8 05 00 00 00       	mov    $0x5,%eax
+    1167:	89 45 d8             	mov    %eax,-0x28(%rbp)
+    116a:	8b 45 d8             	mov    -0x28(%rbp),%eax
+    116d:	48 89 ec             	mov    %rbp,%rsp
+    1170:	5d                   	pop    %rbp
+    1171:	c3                   	ret
+    1172:	b8 01 00 00 00       	mov    $0x1,%eax
+    1177:	89 45 e0             	mov    %eax,-0x20(%rbp)
+    117a:	8b 45 e0             	mov    -0x20(%rbp),%eax
+    117d:	48 89 ec             	mov    %rbp,%rsp
+    1180:	5d                   	pop    %rbp
+    1181:	c3                   	ret
+    1182:	e8 19 00 00 00       	call   11a0 <langc_rt_trap>
+    1187:	0f 0b                	ud2
+
+0000000000001189 <main>:
+    1189:	48 83 ec 08          	sub    $0x8,%rsp
+    118d:	e8 97 ff ff ff       	call   1129 <_L1M1_5_6372617465F4_6d61696e>
+    1192:	48 83 c4 08          	add    $0x8,%rsp
+    1196:	c3                   	ret
+    1197:	66 0f 1f 84 00 00 00 	nopw   0x0(%rax,%rax,1)
+    119e:	00 00 
+
+00000000000011a0 <langc_rt_trap>:
+    11a0:	0f 0b                	ud2
+    11a2:	66 66 66 66 66 2e 0f 	data16 data16 data16 data16 cs nopw 0x0(%rax,%rax,1)
+    11a9:	1f 84 00 00 00 00 00 
+
+00000000000011b0 <langc_rt_add_i32>:
+    11b0:	01 f7                	add    %esi,%edi
+    11b2:	70 03                	jo     11b7 <langc_rt_add_i32+0x7>
+    11b4:	89 f8                	mov    %edi,%eax
+    11b6:	c3                   	ret
+    11b7:	0f 0b                	ud2
+    11b9:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+
+00000000000011c0 <langc_rt_sub_i32>:
+    11c0:	29 f7                	sub    %esi,%edi
+    11c2:	70 03                	jo     11c7 <langc_rt_sub_i32+0x7>
+    11c4:	89 f8                	mov    %edi,%eax
+    11c6:	c3                   	ret
+    11c7:	0f 0b                	ud2
+    11c9:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+
+00000000000011d0 <langc_rt_mul_i32>:
+    11d0:	0f af fe             	imul   %esi,%edi
+    11d3:	70 03                	jo     11d8 <langc_rt_mul_i32+0x8>
+    11d5:	89 f8                	mov    %edi,%eax
+    11d7:	c3                   	ret
+    11d8:	0f 0b                	ud2
+    11da:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+
+00000000000011e0 <langc_rt_div_i32>:
+    11e0:	85 f6                	test   %esi,%esi
+    11e2:	74 14                	je     11f8 <langc_rt_div_i32+0x18>
+    11e4:	8d 87 00 00 00 80    	lea    -0x80000000(%rdi),%eax
+    11ea:	89 f1                	mov    %esi,%ecx
+    11ec:	f7 d1                	not    %ecx
+    11ee:	09 c1                	or     %eax,%ecx
+    11f0:	74 06                	je     11f8 <langc_rt_div_i32+0x18>
+    11f2:	89 f8                	mov    %edi,%eax
+    11f4:	99                   	cltd
+    11f5:	f7 fe                	idiv   %esi
+    11f7:	c3                   	ret
+    11f8:	0f 0b                	ud2
+    11fa:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+
+0000000000001200 <langc_rt_rem_i32>:
+    1200:	85 f6                	test   %esi,%esi
+    1202:	74 16                	je     121a <langc_rt_rem_i32+0x1a>
+    1204:	8d 87 00 00 00 80    	lea    -0x80000000(%rdi),%eax
+    120a:	89 f1                	mov    %esi,%ecx
+    120c:	f7 d1                	not    %ecx
+    120e:	09 c1                	or     %eax,%ecx
+    1210:	74 08                	je     121a <langc_rt_rem_i32+0x1a>
+    1212:	89 f8                	mov    %edi,%eax
+    1214:	99                   	cltd
+    1215:	f7 fe                	idiv   %esi
+    1217:	89 d0                	mov    %edx,%eax
+    1219:	c3                   	ret
+    121a:	0f 0b                	ud2
+    121c:	0f 1f 40 00          	nopl   0x0(%rax)
+
+0000000000001220 <langc_rt_neg_i32>:
+    1220:	f7 df                	neg    %edi
+    1222:	70 03                	jo     1227 <langc_rt_neg_i32+0x7>
+    1224:	89 f8                	mov    %edi,%eax
+    1226:	c3                   	ret
+    1227:	0f 0b                	ud2
+
+Disassembly of section .fini:
+
+000000000000122c <_fini>:
+    122c:	48 83 ec 08          	sub    $0x8,%rsp
+    1230:	48 83 c4 08          	add    $0x8,%rsp
+    1234:	c3                   	ret
+$ /home/debianuser/projects/compiler/build/release/langc build /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.GnMJKB/value.lang --backend=native --emit=asm -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.GnMJKB/value.s
+$ c++ -shared -fPIC -x assembler-with-cpp -masm=intel /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.GnMJKB/value.s -o /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.GnMJKB/value.so
+$ readelf -d /home/debianuser/projects/compiler/.tmp/langc-m11-evidence.GnMJKB/value.so
+
+Dynamic section at offset 0x2e78 contains 17 entries:
+  Tag        Type                         Name/Value
+ 0x000000000000000c (INIT)               0x1000
+ 0x000000000000000d (FINI)               0x1114
+ 0x0000000000000019 (INIT_ARRAY)         0x3e68
+ 0x000000000000001b (INIT_ARRAYSZ)       8 (bytes)
+ 0x000000000000001a (FINI_ARRAY)         0x3e70
+ 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)
+ 0x000000006ffffef5 (GNU_HASH)           0x228
+ 0x0000000000000005 (STRTAB)             0x2e0
+ 0x0000000000000006 (SYMTAB)             0x250
+ 0x000000000000000a (STRSZ)              117 (bytes)
+ 0x000000000000000b (SYMENT)             24 (bytes)
+ 0x0000000000000003 (PLTGOT)             0x3fe8
+ 0x0000000000000007 (RELA)               0x358
+ 0x0000000000000008 (RELASZ)             168 (bytes)
+ 0x0000000000000009 (RELAENT)            24 (bytes)
+ 0x000000006ffffff9 (RELACOUNT)          3
+ 0x0000000000000000 (NULL)               0x0
+$ /home/debianuser/projects/compiler/build/release/langc_machine_ir_tests --inventory /home/debianuser/projects/compiler/reports/m11/descriptor-inventory-release.tsv
+descriptor tests passed (36 opcodes, 100 legal forms, 238 illegal forms)
+machine IR tests passed
+langc: native backend: function parameters are deferred to M12
+EXPECTED M12 REJECTION EXIT=2 SOURCE=/home/debianuser/projects/compiler/tests/m4/corpus/factorial.lang
+emitted opcodes have descriptors: 18
+PASS release evidence
