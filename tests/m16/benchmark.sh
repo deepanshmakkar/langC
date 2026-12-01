@@ -14,6 +14,9 @@ fn main() -> i32 {
 EOF
 echo "benchmark: 5 runs"
 for i in 1 2 3 4 5; do
-  /usr/bin/time -f "run $i: %e s" "$langc" build "$fixture" --backend=native -o "$tmp/out$i" 2>&1 | tail -1
+  start=$(date +%s%N)
+  "$langc" build "$fixture" --backend=native -o "$tmp/out$i" >/dev/null 2>&1
+  end=$(date +%s%N)
+  echo "run $i: $(( (end-start)/1000000 )) ms"
 done
 echo "benchmark done"

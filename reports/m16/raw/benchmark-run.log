@@ -1,0 +1,7 @@
+benchmark: 5 runs
+run 1: 403 ms
+run 2: 234 ms
+run 3: 293 ms
+run 4: 281 ms
+run 5: 306 ms
+benchmark done
