@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -132,6 +133,9 @@ class Builder final {
     SsaFunction run() {
         const std::vector<std::uint32_t> order = reversePostorder(mir_);
         std::vector<std::vector<std::uint32_t>> env(mir_.blocks.size());
+        std::vector<char> processed(mir_.blocks.size(), 0);
+        struct PendingPatch { std::uint32_t block; std::size_t phi_index; std::uint32_t predecessor; std::uint32_t local; };
+        std::vector<PendingPatch> pending_patches;
         for (const std::uint32_t id : order) {
             const mir::MirBlock& block = mir_.blocks[id];
             SsaBlock& out = out_.blocks[id];
@@ -147,11 +151,17 @@ class Builder final {
                     bool present = false;
                     std::uint32_t first = kNoValue;
                     bool mixed = false;
+                    bool has_back_edge = false;
                     for (const std::uint32_t predecessor : block.predecessors) {
-                        if (predecessor >= env.size() || env[predecessor].empty() ||
+                        if (predecessor >= env.size() || !processed[predecessor]) {
+                            // Back-edge (not yet processed) predecessor.
+                            has_back_edge = true;
+                            continue;
+                        }
+                        if (env[predecessor].empty() ||
                             local >= env[predecessor].size() ||
                             env[predecessor][local] == kNoValue) {
-                            // Unprocessed (back-edge) predecessor: skip.
+                            // Variable undefined on this path; skip.
                             continue;
                         }
                         present = true;
@@ -164,18 +174,22 @@ class Builder final {
                     if (!present) {
                         continue;
                     }
-                    if (!mixed) {
+                    if (!mixed && !has_back_edge) {
                         env[id][local] = first;
                         continue;
                     }
+
                     (void)first;
                     SsaPhi phi;
                     phi.dest = newValue(mir_.locals[local].type);
                     phi.type = mir_.locals[local].type;
+                    std::vector<std::uint32_t> back_edge_preds;
                     for (const std::uint32_t predecessor : block.predecessors) {
                         if (predecessor >= env.size() || env[predecessor].empty() ||
                             local >= env[predecessor].size() ||
                             env[predecessor][local] == kNoValue) {
+                            phi.incoming.emplace_back(predecessor, phi.dest);
+                            back_edge_preds.push_back(predecessor);
                             continue;
                         }
                         const std::uint32_t value = env[predecessor][local];
@@ -185,6 +199,10 @@ class Builder final {
                         continue;
                     }
                     out.phis.push_back(std::move(phi));
+                    const std::size_t phi_index = out.phis.size() - 1;
+                    for (const std::uint32_t pred : back_edge_preds) {
+                        pending_patches.push_back({id, phi_index, pred, static_cast<std::uint32_t>(local)});
+                    }
                     env[id][local] = out.phis.back().dest;
                 }
             }
@@ -251,6 +269,23 @@ class Builder final {
             terminator.false_target = block.terminator.false_target;
             block_out_terminators_.push_back(terminator);
             out.terminator = block_out_terminators_.back();
+            processed[id] = 1;
+        }
+        for (const PendingPatch& patch : pending_patches) {
+            if (patch.block >= out_.blocks.size()) continue;
+            SsaBlock& blk = out_.blocks[patch.block];
+            if (patch.phi_index >= blk.phis.size()) continue;
+            SsaPhi& phi = blk.phis[patch.phi_index];
+            for (auto& incoming : phi.incoming) {
+                if (incoming.first != patch.predecessor) continue;
+                std::uint32_t value = phi.dest;
+                if (patch.predecessor < env.size() && !env[patch.predecessor].empty() &&
+                    patch.local < env[patch.predecessor].size() &&
+                    env[patch.predecessor][patch.local] != kNoValue) {
+                    value = env[patch.predecessor][patch.local];
+                }
+                incoming.second = value;
+            }
         }
         return std::move(out_);
     }
@@ -736,7 +771,7 @@ void verify(const SsaProgram& program) {
                 }
             }
             for (const SsaPhi& phi : block.phis) {
-                if (phi.type != sema::TypeKind::I32 && phi.type != sema::TypeKind::Bool) {
+                if (!isScalarType(phi.type)) {
                     throw std::runtime_error("SSA phi has invalid type");
                 }
                 define(phi.dest, block.id, 0, phi.type);
