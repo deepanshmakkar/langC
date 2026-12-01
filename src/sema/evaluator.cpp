@@ -240,6 +240,8 @@ class Evaluator final {
             return evalCall(expression, locals);
         case HirExpr::Kind::If:
             return evalIf(expression, locals);
+        case HirExpr::Kind::While:
+            return trapOutcome("while is not supported by the evaluator");
         case HirExpr::Kind::Block:
             if (!expression.block) {
                 return trapOutcome("invalid block expression");

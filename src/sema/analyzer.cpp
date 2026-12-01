@@ -341,6 +341,8 @@ class Analyzer final {
             }
             return then_type != TypeKind::Error ? then_type : else_type;
         }
+        case frontend::Expr::Kind::While:
+            return TypeKind::Unit;
         case frontend::Expr::Kind::Block:
             return expression.block ? constBlockType(*expression.block, depth + 1)
                                     : TypeKind::Error;
@@ -668,6 +670,9 @@ class Analyzer final {
             add("E0305", expression.span, "constant `if` has no selected branch");
             return std::nullopt;
         }
+        case frontend::Expr::Kind::While:
+            add("E0305", expression.span, "constant `while` is not supported");
+            return std::nullopt;
         case frontend::Expr::Kind::Block: {
             if (!expression.block || !expression.block->statements.empty() ||
                 !expression.block->tail) {
@@ -932,8 +937,11 @@ class Analyzer final {
         out.kind = HirStmt::Kind::ExprStmt;
         out.span = statement.span;
         out.type = analyzeExpr(*statement.expr, out.expr);
-        if (!isError(out.type) &&
-            (out.expr->kind != HirExpr::Kind::Call || out.type != TypeKind::Unit)) {
+        const bool allowed_statement =
+            (out.expr->kind == HirExpr::Kind::Call ||
+             out.expr->kind == HirExpr::Kind::While) &&
+            out.type == TypeKind::Unit;
+        if (!isError(out.type) && !allowed_statement) {
             add("E0701", statement.span,
                 "expression statements must be direct calls returning `unit`");
             out.type = TypeKind::Error;
@@ -968,6 +976,21 @@ class Analyzer final {
             return analyzeCast(expression, out);
         case frontend::Expr::Kind::If:
             return analyzeIf(expression, out);
+        case frontend::Expr::Kind::While: {
+            if (!expression.condition || !expression.while_body) {
+                out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+                return TypeKind::Error;
+            }
+            out = makeExpr(HirExpr::Kind::While, TypeKind::Unit, expression.span);
+            const TypeKind condition_type = analyzeExpr(*expression.condition, out->condition);
+            if (!isError(condition_type) && condition_type != TypeKind::Bool) {
+                add("E0301", expression.condition->span,
+                    "while condition must be `bool`, found `" + std::string(typeName(condition_type)) + "`");
+            }
+            out->while_body = std::make_unique<HirBlock>();
+            analyzeBlock(*expression.while_body, *out->while_body);
+            return TypeKind::Unit;
+        }
         case frontend::Expr::Kind::Block:
             return analyzeBlockExpression(expression, out);
         case frontend::Expr::Kind::Unsafe:

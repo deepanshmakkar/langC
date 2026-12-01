@@ -164,3 +164,7 @@ before the typed projection (`src/driver/main.cpp`).
 - CLI boundary: only tooling/CLI explicitly named in authoritative M15 definition. Full spec 06 §2–§3 is not authorized by reference; conflicts must be documented and escalated separately.
 - Records: `SCOPE.md` §12, `PROJECT_LEDGER.md`, `reports/m15/OWNER_BLOCKER.md`, milestone acceptance records. Normative spec unchanged.
 - Evidence: owner message `m14065`.
+
+## D17 — Post-M16 language expansion programme (2026-12-01)
+
+Owner authorization: implement previously deferred language capabilities (structs, enums, arrays, slices, strings, traits, generics, closures, source-level loops, full ownership/borrowing checker), plus extensive fuzzing, benchmarking, additional optimizations and complete documentation. M1–M16 remain closed and are not reopened; historical deferrals preserved. Normative spec files remain read-only. Delivered as new milestones M17+ in dependency order; see `reports/post-m16/ROADMAP.md`. Implementer: opencode-go/hungerg-free; reviewer: deepseek/deepseek-flash (max).

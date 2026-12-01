@@ -67,6 +67,7 @@ struct Expr {
         Binary,
         Call,
         If,
+        While,
         Block,
         Cast,
         Unsafe,
@@ -107,6 +108,7 @@ struct Expr {
     std::unique_ptr<Expr> condition;
     std::unique_ptr<Block> then_block;
     std::unique_ptr<Block> else_block;
+    std::unique_ptr<Block> while_body;
     std::unique_ptr<Expr> else_if;
     std::unique_ptr<Block> block;
     Type cast_type;

@@ -63,6 +63,7 @@ class Parser final {
     std::unique_ptr<Expr> parsePostfix();
     std::unique_ptr<Expr> parsePrimary();
     std::unique_ptr<Expr> parseIf();
+    std::unique_ptr<Expr> parseWhile();
 
     const std::vector<Token>& tokens_;
     std::string file_;

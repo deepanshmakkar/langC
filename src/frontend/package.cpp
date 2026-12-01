@@ -334,6 +334,12 @@ struct Loader {
             if (expression.else_if)
                 exprs.push_back(expression.else_if.get());
             break;
+        case Expr::Kind::While:
+            if (expression.condition)
+                exprs.push_back(expression.condition.get());
+            if (expression.while_body)
+                blocks.push_back(expression.while_body.get());
+            break;
         case Expr::Kind::Block:
             if (expression.block)
                 blocks.push_back(expression.block.get());
@@ -513,6 +519,12 @@ struct Loader {
                 if (expression->block)
                     blocks.push_back(expression->block.get());
                 break;
+            case Expr::Kind::While:
+                if (expression->condition)
+                    expressions.push_back(expression->condition.get());
+                if (expression->while_body)
+                    blocks.push_back(expression->while_body.get());
+                break;
             case Expr::Kind::Cast:
                 if (expression->operand)
                     expressions.push_back(expression->operand.get());
@@ -615,6 +627,12 @@ struct Loader {
             case Expr::Kind::Block:
                 if (expression->block)
                     blocks.push_back(expression->block.get());
+                break;
+            case Expr::Kind::While:
+                if (expression->condition)
+                    expressions.push_back(expression->condition.get());
+                if (expression->while_body)
+                    blocks.push_back(expression->while_body.get());
                 break;
             default:
                 break;

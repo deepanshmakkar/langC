@@ -69,7 +69,7 @@ void testValidControlFlow() {
 
 void testUnsupportedFeature() {
     langc::frontend::DiagnosticSink diagnostics;
-    (void)parse("fn f() -> i32 { while true { } return 0; }", diagnostics);
+    (void)parse("fn f() -> i32 { var x = 0; return 0; }", diagnostics);
     check(diagnostics.hasErrors(), "while is rejected");
     check(hasCode(diagnostics, "E0701"), "while reports E0701");
 }

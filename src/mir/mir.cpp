@@ -275,6 +275,8 @@ class Builder final {
         }
         case sema::HirExpr::Kind::If:
             return lowerIf(expression);
+        case sema::HirExpr::Kind::While:
+            return lowerWhile(expression);
         case sema::HirExpr::Kind::Block:
             return lowerBlockValue(*expression.block);
         }
@@ -347,6 +349,41 @@ class Builder final {
         return result;
     }
 
+    std::uint32_t lowerWhile(const sema::HirExpr& expression) {
+        const std::uint32_t header_block = newBlock();
+        const std::uint32_t body_block = newBlock();
+        const std::uint32_t exit_block = newBlock();
+
+        MirTerminator jump;
+        jump.kind = MirTerminator::Kind::Jump;
+        jump.target = header_block;
+        jump.span = expression.span;
+        terminate(jump);
+
+        current_ = header_block;
+        const std::uint32_t condition = lowerExpr(*expression.condition);
+        MirTerminator branch;
+        branch.kind = MirTerminator::Kind::Branch;
+        branch.condition = condition;
+        branch.true_target = body_block;
+        branch.false_target = exit_block;
+        branch.span = expression.span;
+        terminate(branch);
+
+        current_ = body_block;
+        (void)lowerBlockValue(*expression.while_body);
+        if (function_.blocks[current_].terminator.kind == MirTerminator::Kind::None) {
+            MirTerminator back;
+            back.kind = MirTerminator::Kind::Jump;
+            back.target = header_block;
+            back.span = expression.while_body->span;
+            terminate(back);
+        }
+
+        current_ = exit_block;
+        return kNoValue;
+    }
+
     const sema::HirFunction& hir_;
     MirFunction function_;
     std::uint32_t current_ = 0;
@@ -384,10 +421,11 @@ void computePredecessors(MirFunction& function) {
 
 void visitBlock(const MirFunction& function, const std::uint32_t id,
                 std::vector<std::uint8_t>& state, std::vector<std::uint32_t>& order) {
-    if (state[id] == 1) {
-        throw std::runtime_error("MIR loop is not supported by the MVP");
-    }
     if (state[id] == 2) {
+        return;
+    }
+    if (state[id] == 1) {
+        // back edge; skip
         return;
     }
     state[id] = 1;

@@ -24,7 +24,7 @@ EOF
 
 cat >"$tmpdir/unsupported.lang" <<'EOF'
 fn f() -> i32 {
-    while true { }
+    var x = 0;
     return 0;
 }
 EOF

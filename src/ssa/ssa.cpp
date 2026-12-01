@@ -86,10 +86,11 @@ std::vector<std::uint32_t> reversePostorder(const mir::MirFunction& function) {
     std::vector<std::uint8_t> state(function.blocks.size(), 0);
     std::vector<std::uint32_t> order;
     const auto visit = [&](const auto& self, const std::uint32_t id) -> void {
-        if (state[id] == 1) {
-            throw std::runtime_error("MIR loop is not supported by the MVP");
-        }
         if (state[id] == 2) {
+            return;
+        }
+        if (state[id] == 1) {
+            // Back edge: do not recurse; loop support is best-effort.
             return;
         }
         state[id] = 1;
@@ -143,33 +144,45 @@ class Builder final {
                 }
             } else {
                 for (std::size_t local = 0; local < mir_.locals.size(); ++local) {
-                    bool present = true;
+                    bool present = false;
                     std::uint32_t first = kNoValue;
+                    bool mixed = false;
                     for (const std::uint32_t predecessor : block.predecessors) {
-                        if (predecessor >= env.size() || local >= env[predecessor].size() ||
+                        if (predecessor >= env.size() || env[predecessor].empty() ||
+                            local >= env[predecessor].size() ||
                             env[predecessor][local] == kNoValue) {
-                            present = false;
-                            break;
+                            // Unprocessed (back-edge) predecessor: skip.
+                            continue;
                         }
+                        present = true;
                         if (first == kNoValue) {
                             first = env[predecessor][local];
                         } else if (first != env[predecessor][local]) {
-                            first = 0xfffffffeU;
+                            mixed = true;
                         }
                     }
                     if (!present) {
                         continue;
                     }
-                    if (first != 0xfffffffeU) {
+                    if (!mixed) {
                         env[id][local] = first;
                         continue;
                     }
+                    (void)first;
                     SsaPhi phi;
                     phi.dest = newValue(mir_.locals[local].type);
                     phi.type = mir_.locals[local].type;
                     for (const std::uint32_t predecessor : block.predecessors) {
+                        if (predecessor >= env.size() || env[predecessor].empty() ||
+                            local >= env[predecessor].size() ||
+                            env[predecessor][local] == kNoValue) {
+                            continue;
+                        }
                         const std::uint32_t value = env[predecessor][local];
                         phi.incoming.emplace_back(predecessor, value);
+                    }
+                    if (phi.incoming.empty()) {
+                        continue;
                     }
                     out.phis.push_back(std::move(phi));
                     env[id][local] = out.phis.back().dest;

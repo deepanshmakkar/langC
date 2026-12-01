@@ -797,6 +797,33 @@ Type Parser::parseType(const bool allow_unit, const std::string_view unit_error)
     return Type{Type::Kind::Error, token.span};
 }
 
+std::unique_ptr<Expr> Parser::parseWhile() {
+    const Token start = current();
+    if (!enterNesting()) {
+        return makeError(start.span);
+    }
+    advance();
+    const bool previous_struct_setting = allow_struct_literals_;
+    allow_struct_literals_ = false;
+    auto condition = parseExpression();
+    allow_struct_literals_ = previous_struct_setting;
+    if (aborted_) {
+        leaveNesting();
+        return makeError(start.span);
+    }
+    auto body = parseBlock();
+    if (aborted_) {
+        leaveNesting();
+        return makeError(start.span);
+    }
+    auto expression =
+        makeExpr(Expr::Kind::While, Span{start.span.byte_start, previous().span.byte_end});
+    expression->condition = std::move(condition);
+    expression->while_body = std::move(body);
+    leaveNesting();
+    return expression;
+}
+
 std::unique_ptr<Block> Parser::parseBlock() {
     const Token open = current();
     if (!expect(TokenKind::LBrace, "'{'")) {
@@ -825,8 +852,14 @@ std::unique_ptr<Block> Parser::parseBlock() {
             continue;
         }
         if (at(TokenKind::KwWhile)) {
-            unsupported(current(), "while statements");
-            skipStatement();
+            auto expression = parseWhile();
+            if (expression != nullptr) {
+                Stmt statement;
+                statement.kind = Stmt::Kind::ExprStmt;
+                statement.span = expression->span;
+                statement.expr = std::move(expression);
+                block.statements.push_back(std::move(statement));
+            }
             continue;
         }
         if (at(TokenKind::Semicolon)) {

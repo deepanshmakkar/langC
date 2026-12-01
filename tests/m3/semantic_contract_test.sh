@@ -124,7 +124,7 @@ EOF
 expect_code "if branch mismatch" E0301 "$tmpdir/if_mismatch.lang"
 
 cat >"$tmpdir/unsupported.lang" <<'EOF'
-fn main() -> unit { while true { } }
+fn main() -> unit { var x = 0; }
 EOF
 expect_code "frontend unsupported feature" E0701 "$tmpdir/unsupported.lang"
 

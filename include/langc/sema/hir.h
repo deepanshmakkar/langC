@@ -67,6 +67,7 @@ struct HirExpr {
         Binary,
         Call,
         If,
+        While,
         Block,
         Cast,
     };
@@ -108,6 +109,7 @@ struct HirExpr {
     std::unique_ptr<HirExpr> condition;
     std::unique_ptr<HirBlock> then_block;
     std::unique_ptr<HirBlock> else_block;
+    std::unique_ptr<HirBlock> while_body;
     std::unique_ptr<HirBlock> block;
     TypeKind cast_target = TypeKind::Error;
 };

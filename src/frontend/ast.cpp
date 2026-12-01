@@ -41,6 +41,10 @@ void detachChildren(Expr& expr, std::vector<std::unique_ptr<Expr>>& pending,
         pushBlock(expr.else_block, blocks);
         pushExpr(expr.else_if, pending);
         break;
+    case Expr::Kind::While:
+        pushExpr(expr.condition, pending);
+        pushBlock(expr.while_body, blocks);
+        break;
     case Expr::Kind::Block:
         pushBlock(expr.block, blocks);
         break;
