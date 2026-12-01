@@ -1,28 +1,27 @@
-# langC: x86-64 compiler toolchain
+# langC
 
-langC is a self-hosted compiler toolchain targeting x86-64 Linux. It compiles a
-small, statically typed language to native ELF executables, with a native backend
-(SSE2), a runtime ABI, and developer tooling.
+A small, self-hosted compiler toolchain for x86-64 Linux. langC takes a compact
+statically typed language and turns it into a native ELF executable, with a
+native SSE2 backend, a runtime ABI, and the usual developer tooling.
 
-## Motives and rationale
+It exists for two reasons: to be small enough to read end to end, and to exercise
+a real compiler pipeline — frontend, semantic analysis, SSA, an optimizer, a
+native backend, and a runtime — without pulling in LLVM.
 
-- Provide a compact, auditable compiler for teaching and experimentation.
-- Exercise a full pipeline (frontend → sema → SSA → optimizer → native backend → runtime).
-- Keep the implementation self-contained: no LLVM dependency for the native path.
+## What it can do today
 
-## Scope (brief)
+- Scalar types: `i8`..`i64`, `u8`..`u64`, `isize`/`usize`, `f32`/`f64`, `bool`,
+  and `unit`.
+- Arithmetic, comparisons, casts, functions, `extern "C"`, and `unsafe` FFI
+  blocks.
+- Bundled modules (`core`, `alloc`, `io`, `fmt`, `math`).
+- `while` loops and mutable bindings (`let mut`, assignment).
+- An SSA-based backend with scheduling, linear-scan and graph-coloring register
+  allocation, and machine-level verification.
+- Tooling: a formatter, a test runner, CLI diagnostics with source spans, DWARF
+  line info, and `--dump-*` inspection flags.
 
-- Language: scalar types (i8..i64, u8..u64, isize/usize, f32/f64, bool, unit),
-  arithmetic, comparisons, casts, functions, `extern "C"`, `unsafe` FFI blocks,
-  bundled modules.
-- Backend: SSA-based, scheduling, linear-scan and graph-coloring register
-  allocation, machine verification.
-- Tooling: formatter, test runner, CLI diagnostics, DWARF line info, `--dump-*`.
-
-Out of scope (deferred): structs/enums/traits/generics/closures/loops-in-source,
-arrays/slices/strings, full ownership checker. See milestone records in `reports/`.
-
-## Build and use
+## Build and run
 
 ```sh
 cmake -S . -B build/debug -DCMAKE_BUILD_TYPE=Debug
@@ -32,7 +31,7 @@ cmake --build build/debug -j
 ./out
 ```
 
-Run tests:
+Run the test suite:
 
 ```sh
 ctest --test-dir build/debug
@@ -42,16 +41,19 @@ ctest --test-dir build/debug
 
 - Correct native code generation with ABI conformance.
 - Deterministic, verifiable register allocation.
-- Usable diagnostics and developer tooling.
+- Diagnostics and tooling that are actually pleasant to use.
 
-## Benchmarks (sample)
+## Performance
 
-Compile time for a small program: ~0.3 s (Debug, single file). See
-`reports/m16/raw/benchmark-run.log`.
+Compiling a small single-file program takes roughly 0.3 s in a Debug build.
+See `reports/m16/raw/benchmark-run.log` for a sample run.
 
 ## License
 
 MIT License. Copyright (c) 2025 deepanshmakkar. See LICENSE for details.
+
+---
+
 ## MIT License
 
 Copyright (c) 2025 deepanshmakkar
