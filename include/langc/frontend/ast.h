@@ -34,12 +34,13 @@ struct Expr;
 struct Block;
 
 struct Stmt {
-    enum class Kind : std::uint8_t { Let, Return, ExprStmt, Error };
+    enum class Kind : std::uint8_t { Let, Assign, Return, ExprStmt, Error };
     Kind kind = Kind::Error;
     Span span;
     std::string name;
     Type type;
     bool has_type = false;
+    bool mutable_binding = false;
     std::unique_ptr<Expr> expr;
 };
 

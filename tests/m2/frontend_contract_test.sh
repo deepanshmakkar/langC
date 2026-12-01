@@ -139,7 +139,7 @@ check test "$(grep -c 'E0101' "$tmpdir/else_if.err")" -eq 0
 
 cat >"$tmpdir/mut.lang" <<'EOF'
 fn f() -> i32 {
-    let mut x = 1;
+    var x = 1;
     return x;
 }
 EOF

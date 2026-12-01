@@ -175,6 +175,19 @@ class Evaluator final {
                     locals[statement.local] = value.value;
                     break;
                 }
+                case HirStmt::Kind::Assign: {
+                    if (!statement.expr) {
+                        break;
+                    }
+                    const Outcome value = evalExpr(*statement.expr, locals);
+                    if (value.status != Outcome::Status::Value) {
+                        return value;
+                    }
+                    if (statement.local < locals.size()) {
+                        locals[statement.local] = value.value;
+                    }
+                    break;
+                }
                 case HirStmt::Kind::Return: {
                     if (!statement.expr) {
                         return returnOutcome(unitValue());

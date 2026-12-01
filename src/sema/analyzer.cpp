@@ -410,6 +410,7 @@ class Analyzer final {
         std::string name;
         frontend::Span span;
         bool used = false;
+        bool mutable_binding = false;
     };
 
     struct FunctionInfo {
@@ -858,6 +859,9 @@ class Analyzer final {
             case frontend::Stmt::Kind::Let:
                 analyzeLet(statement, hir);
                 break;
+            case frontend::Stmt::Kind::Assign:
+                analyzeAssign(statement, hir);
+                break;
             case frontend::Stmt::Kind::Return:
                 analyzeReturn(statement, hir);
                 last_return = true;
@@ -907,14 +911,50 @@ class Analyzer final {
         }
         out.local = local_count_++;
         out.type = type;
+        out.mutable_binding = statement.mutable_binding;
         if (scopes_.back().contains(statement.name)) {
             add("E0202", statement.span, "duplicate local binding `" + statement.name + "`");
         } else {
             scopes_.back().emplace(statement.name,
-                                   Local{out.local, type, statement.name, statement.span, false});
+                                   Local{out.local, type, statement.name, statement.span, false, statement.mutable_binding});
         }
         hir.statements.push_back(std::move(out));
     }
+
+    void analyzeAssign(const frontend::Stmt& statement, HirBlock& hir) {
+        Local* local = lookup(statement.name);
+        if (local == nullptr) {
+            add("E0201", statement.span, "unknown variable `" + statement.name + "`");
+            HirStmt out;
+            out.kind = HirStmt::Kind::Assign;
+            out.span = statement.span;
+            out.type = TypeKind::Error;
+            hir.statements.push_back(std::move(out));
+            return;
+        }
+        if (!local->mutable_binding) {
+            add("E0410", statement.span, "cannot assign to immutable binding `" + statement.name + "`");
+            HirStmt out;
+            out.kind = HirStmt::Kind::Assign;
+            out.span = statement.span;
+            out.type = TypeKind::Error;
+            hir.statements.push_back(std::move(out));
+            return;
+        }
+        HirStmt out;
+        out.kind = HirStmt::Kind::Assign;
+        out.span = statement.span;
+        out.local = local->id;
+        out.type = analyzeExpr(*statement.expr, out.expr);
+        if (!isError(out.type) && out.type != local->type) {
+            add("E0301", statement.span,
+                "assignment type mismatch: expected `" + std::string(typeName(local->type)) +
+                    "`, found `" + std::string(typeName(out.type)) + "`");
+            out.type = TypeKind::Error;
+        }
+        hir.statements.push_back(std::move(out));
+    }
+
 
     void analyzeReturn(const frontend::Stmt& statement, HirBlock& hir) {
         HirStmt out;

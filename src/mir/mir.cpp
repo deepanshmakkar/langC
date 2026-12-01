@@ -120,6 +120,8 @@ class Builder final {
         case sema::HirStmt::Kind::Let: {
             const std::uint32_t value = lowerExpr(*statement.expr);
             setLocalType(static_cast<std::uint32_t>(statement.local), statement.type);
+            function_.locals[static_cast<std::uint32_t>(statement.local)].mutable_binding =
+                statement.mutable_binding;
             if (value != kNoValue) {
                 MirInst copy;
                 copy.kind = MirInst::Kind::Copy;
@@ -128,6 +130,22 @@ class Builder final {
                 copy.lhs = value;
                 copy.span = statement.span;
                 emit(std::move(copy));
+            }
+            return;
+        }
+        case sema::HirStmt::Kind::Assign: {
+            if (statement.expr) {
+                const std::uint32_t value = lowerExpr(*statement.expr);
+                const std::uint32_t dest = static_cast<std::uint32_t>(statement.local);
+                if (value != kNoValue) {
+                    MirInst copy;
+                    copy.kind = MirInst::Kind::Copy;
+                    copy.dest = dest;
+                    copy.type = statement.type;
+                    copy.lhs = value;
+                    copy.span = statement.span;
+                    emit(std::move(copy));
+                }
             }
             return;
         }

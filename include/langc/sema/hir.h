@@ -34,11 +34,12 @@ struct HirExpr;
 struct HirBlock;
 
 struct HirStmt {
-    enum class Kind : std::uint8_t { Let, Return, ExprStmt };
+    enum class Kind : std::uint8_t { Let, Assign, Return, ExprStmt };
     Kind kind = Kind::ExprStmt;
     frontend::Span span;
     std::size_t local = 0;
     TypeKind type = TypeKind::Unit;
+    bool mutable_binding = false;
     std::unique_ptr<HirExpr> expr;
 };
 

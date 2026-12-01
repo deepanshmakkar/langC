@@ -873,8 +873,26 @@ std::unique_ptr<Block> Parser::parseBlock() {
             break;
         }
         if (at(TokenKind::Assign)) {
-            unsupported(current(), "assignments");
-            skipToSemicolon();
+            if (expression->kind != Expr::Kind::Name) {
+                unsupported(current(), "assignments to non-variables");
+                skipToSemicolon();
+                continue;
+            }
+            advance();
+            auto rhs = parseExpression();
+            if (aborted_) {
+                break;
+            }
+            if (!expect(TokenKind::Semicolon, "';'")) {
+                synchronizeStatement();
+                continue;
+            }
+            Stmt statement;
+            statement.kind = Stmt::Kind::Assign;
+            statement.span = Span{expression->span.byte_start, previous().span.byte_end};
+            statement.name = expression->text;
+            statement.expr = std::move(rhs);
+            block.statements.push_back(std::move(statement));
             continue;
         }
         if (at(TokenKind::Semicolon)) {
@@ -911,8 +929,9 @@ std::unique_ptr<Block> Parser::parseBlock() {
 std::unique_ptr<Stmt> Parser::parseLet() {
     const Token start = current();
     advance();
+    bool is_mutable = false;
     if (at(TokenKind::KwMut)) {
-        unsupported(current(), "mutable bindings");
+        is_mutable = true;
         advance();
     }
     if (!at(TokenKind::Identifier)) {
@@ -957,6 +976,7 @@ std::unique_ptr<Stmt> Parser::parseLet() {
     statement.name = std::move(name);
     statement.type = type;
     statement.has_type = has_type;
+    statement.mutable_binding = is_mutable;
     statement.expr = std::move(expression);
     return std::make_unique<Stmt>(std::move(statement));
 }
