@@ -5,8 +5,8 @@ statically typed language and turns it into a native ELF executable, with a
 native SSE2 backend, a runtime ABI, and the usual developer tooling.
 
 It exists for two reasons: to be small enough to read end to end, and to exercise
-a real compiler pipeline — frontend, semantic analysis, SSA, an optimizer, a
-native backend, and a runtime — without pulling in LLVM.
+a real compiler pipeline - frontend, semantic analysis, SSA, an optimizer, a
+native backend, and a runtime - without pulling in LLVM.
 
 ## What it can do today
 
