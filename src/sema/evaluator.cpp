@@ -208,6 +208,9 @@ class Evaluator final {
                     }
                     break;
                 }
+                case HirStmt::Kind::Break:
+                case HirStmt::Kind::Continue:
+                    return trapOutcome("break/continue in constant evaluation");
                 }
             }
             if (!current->tail) {

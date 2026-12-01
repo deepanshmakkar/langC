@@ -34,7 +34,7 @@ struct HirExpr;
 struct HirBlock;
 
 struct HirStmt {
-    enum class Kind : std::uint8_t { Let, Assign, Return, ExprStmt };
+    enum class Kind : std::uint8_t { Let, Assign, Return, ExprStmt, Break, Continue };
     Kind kind = Kind::ExprStmt;
     frontend::Span span;
     std::size_t local = 0;

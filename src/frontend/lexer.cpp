@@ -103,6 +103,9 @@ TokenKind keywordKind(const std::string_view text) noexcept {
     if (text == "while") {
         return TokenKind::KwWhile;
     }
+    if (text == "for") {
+        return TokenKind::KwFor;
+    }
     if (text == "if") {
         return TokenKind::KwIf;
     }

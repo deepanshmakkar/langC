@@ -36,6 +36,7 @@ enum class TokenKind : std::uint8_t {
     KwBreak,
     KwContinue,
     KwWhile,
+    KwFor,
     KwIf,
     KwElse,
     KwMatch,

@@ -166,6 +166,23 @@ class Builder final {
         case sema::HirStmt::Kind::ExprStmt:
             (void)lowerExpr(*statement.expr);
             return;
+        case sema::HirStmt::Kind::Break: {
+            if (loop_stack_.empty()) throw std::runtime_error("break outside loop");
+            MirTerminator t;
+            t.kind = MirTerminator::Kind::Jump;
+            t.target = loop_stack_.back().second;
+            t.span = statement.span;
+            terminate(t);
+            return;
+        }
+        case sema::HirStmt::Kind::Continue: {
+            if (loop_stack_.empty()) throw std::runtime_error("continue outside loop");
+            MirTerminator t;
+            t.kind = MirTerminator::Kind::Jump;
+            t.target = loop_stack_.back().first;
+            terminate(t);
+            return;
+        }
         }
         throw std::runtime_error("unknown HIR statement");
     }
@@ -378,6 +395,7 @@ class Builder final {
         jump.span = expression.span;
         terminate(jump);
 
+        loop_stack_.emplace_back(header_block, exit_block);
         current_ = header_block;
         const std::uint32_t condition = lowerExpr(*expression.condition);
         MirTerminator branch;
@@ -398,6 +416,7 @@ class Builder final {
             terminate(back);
         }
 
+        if (!loop_stack_.empty()) loop_stack_.pop_back();
         current_ = exit_block;
         return kNoValue;
     }
@@ -405,6 +424,7 @@ class Builder final {
     const sema::HirFunction& hir_;
     MirFunction function_;
     std::uint32_t current_ = 0;
+    std::vector<std::pair<std::uint32_t,std::uint32_t>> loop_stack_;
 };
 
 std::vector<std::uint32_t> successors(const MirBlock& block) {

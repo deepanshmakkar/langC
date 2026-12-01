@@ -969,7 +969,21 @@ std::unique_ptr<Block> Parser::parseBlock() {
             }
             continue;
         }
-        if (at(TokenKind::KwVar) || at(TokenKind::KwBreak) || at(TokenKind::KwContinue)) {
+        if (at(TokenKind::KwBreak)) {
+            advance();
+            if (!expect(TokenKind::Semicolon, "';'")) { synchronizeStatement(); continue; }
+            Stmt statement;
+            statement.kind = Stmt::Kind::Break;
+            statement.span = previous().span;
+            block.statements.push_back(std::move(statement));
+            continue;
+        }
+        if (at(TokenKind::KwContinue)) {
+            unsupported(current(), "this statement");
+            skipStatement();
+            continue;
+        }
+        if (at(TokenKind::KwVar)) {
             unsupported(current(), "this statement");
             skipStatement();
             continue;

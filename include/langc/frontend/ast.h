@@ -34,7 +34,7 @@ struct Expr;
 struct Block;
 
 struct Stmt {
-    enum class Kind : std::uint8_t { Let, Assign, Return, ExprStmt, Error };
+    enum class Kind : std::uint8_t { Let, Assign, Return, ExprStmt, Break, Continue, Error };
     Kind kind = Kind::Error;
     Span span;
     std::string name;

@@ -869,6 +869,15 @@ class Analyzer final {
             case frontend::Stmt::Kind::ExprStmt:
                 analyzeStatementExpression(statement, hir);
                 break;
+            case frontend::Stmt::Kind::Break:
+            case frontend::Stmt::Kind::Continue: {
+                HirStmt out;
+                out.kind = statement.kind == frontend::Stmt::Kind::Break ? HirStmt::Kind::Break : HirStmt::Kind::Continue;
+                out.span = statement.span;
+                out.type = TypeKind::Unit;
+                hir.statements.push_back(std::move(out));
+                break;
+            }
             case frontend::Stmt::Kind::Error:
                 break;
             }
