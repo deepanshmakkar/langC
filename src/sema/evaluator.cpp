@@ -459,6 +459,8 @@ class Evaluator final {
         case HirExpr::BinaryOp::BitXor:
         case HirExpr::BinaryOp::Shl:
         case HirExpr::BinaryOp::Shr:
+        case HirExpr::BinaryOp::LogicalAnd:
+        case HirExpr::BinaryOp::LogicalOr:
             break;
         }
         return trapOutcome("invalid binary operator");

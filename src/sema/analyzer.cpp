@@ -78,6 +78,10 @@ HirExpr::BinaryOp convertBinary(const frontend::Expr::BinaryOp op) {
         return HirExpr::BinaryOp::Shl;
     case frontend::Expr::BinaryOp::Shr:
         return HirExpr::BinaryOp::Shr;
+    case frontend::Expr::BinaryOp::LogicalAnd:
+        return HirExpr::BinaryOp::LogicalAnd;
+    case frontend::Expr::BinaryOp::LogicalOr:
+        return HirExpr::BinaryOp::LogicalOr;
     case frontend::Expr::BinaryOp::Equal:
         return HirExpr::BinaryOp::Equal;
     case frontend::Expr::BinaryOp::NotEqual:
@@ -369,6 +373,13 @@ class Analyzer final {
             case frontend::Expr::BinaryOp::GreaterEqual:
                 if (!isInteger(lhs) && !isFloat(lhs)) {
                     add("E0305", expression.span, "constant comparison requires a numeric type");
+                    return TypeKind::Error;
+                }
+                return TypeKind::Bool;
+            case frontend::Expr::BinaryOp::LogicalAnd:
+            case frontend::Expr::BinaryOp::LogicalOr:
+                if (lhs != TypeKind::Bool || rhs != TypeKind::Bool) {
+                    add("E0305", expression.span, "logical operator requires bool operands");
                     return TypeKind::Error;
                 }
                 return TypeKind::Bool;
@@ -1273,6 +1284,14 @@ class Analyzer final {
         if (isEquality(op)) {
             if (lhs != rhs || (!isInteger(lhs) && !isFloat(lhs) && lhs != TypeKind::Bool)) {
                 add("E0301", span, "equality operands must have the same scalar type");
+                return TypeKind::Error;
+            }
+            return TypeKind::Bool;
+        }
+        if (op == frontend::Expr::BinaryOp::LogicalAnd ||
+            op == frontend::Expr::BinaryOp::LogicalOr) {
+            if (lhs != TypeKind::Bool || rhs != TypeKind::Bool) {
+                add("E0301", span, "logical operands must be `bool`");
                 return TypeKind::Error;
             }
             return TypeKind::Bool;

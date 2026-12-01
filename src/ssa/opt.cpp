@@ -1281,6 +1281,10 @@ const char* binaryName(const HirExpr::BinaryOp op) {
         return "shl";
     case HirExpr::BinaryOp::Shr:
         return "shr";
+    case HirExpr::BinaryOp::LogicalAnd:
+        return "land";
+    case HirExpr::BinaryOp::LogicalOr:
+        return "lor";
     }
     return "?";
 }

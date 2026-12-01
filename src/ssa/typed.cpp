@@ -2660,6 +2660,9 @@ Opcode binaryOpcode(const sema::HirExpr::BinaryOp op, const Type& type) {
         return Opcode::Shl;
     case sema::HirExpr::BinaryOp::Shr:
         return Opcode::Ashr;
+    case sema::HirExpr::BinaryOp::LogicalAnd:
+    case sema::HirExpr::BinaryOp::LogicalOr:
+        return Opcode::IaddWrap;
     }
     return Opcode::IaddWrap;
 }

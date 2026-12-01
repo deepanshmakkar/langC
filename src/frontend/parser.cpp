@@ -1158,9 +1158,12 @@ std::unique_ptr<Expr> Parser::parseExpression() {
     auto expression = parseEquality();
     while (!aborted_ && (at(TokenKind::AmpAmp) || at(TokenKind::PipePipe))) {
         const Token op = advance();
-        unsupported(op, "logical operators");
         auto right = parseEquality();
-        expression = makeError(Span{expression->span.byte_start, right->span.byte_end});
+        auto binary = makeExpr(Expr::Kind::Binary, Span{expression->span.byte_start, right->span.byte_end});
+        binary->binary_op = op.kind == TokenKind::AmpAmp ? Expr::BinaryOp::LogicalAnd : Expr::BinaryOp::LogicalOr;
+binary->lhs = std::move(expression);
+binary->rhs = std::move(right);
+        expression = std::move(binary);
     }
     return expression;
 }

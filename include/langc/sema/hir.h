@@ -84,6 +84,8 @@ struct HirExpr {
         BitXor,
         Shl,
         Shr,
+        LogicalAnd,
+        LogicalOr,
         Equal,
         NotEqual,
         Less,

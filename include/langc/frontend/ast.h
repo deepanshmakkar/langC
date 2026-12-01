@@ -92,6 +92,8 @@ struct Expr {
         BitXor,
         Shl,
         Shr,
+        LogicalAnd,
+        LogicalOr,
     };
 
     Kind kind = Kind::Error;

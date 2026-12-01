@@ -250,6 +250,46 @@ class Builder final {
             return value;
         }
         case sema::HirExpr::Kind::Binary: {
+            if (expression.binary_op == sema::HirExpr::BinaryOp::LogicalAnd ||
+                expression.binary_op == sema::HirExpr::BinaryOp::LogicalOr) {
+                const bool is_and = expression.binary_op == sema::HirExpr::BinaryOp::LogicalAnd;
+                const std::uint32_t result = temp(expression.type, expression.span);
+                const std::uint32_t lhs = lowerExpr(*expression.lhs);
+                MirInst lhs_copy;
+                lhs_copy.kind = MirInst::Kind::Copy;
+                lhs_copy.dest = result;
+                lhs_copy.type = expression.type;
+                lhs_copy.lhs = lhs;
+                lhs_copy.span = expression.lhs->span;
+                emit(std::move(lhs_copy));
+                const std::uint32_t rhs_block = newBlock();
+                const std::uint32_t join_block = newBlock();
+                MirTerminator branch;
+                branch.kind = MirTerminator::Kind::Branch;
+                branch.condition = lhs;
+                branch.true_target = is_and ? rhs_block : join_block;
+                branch.false_target = is_and ? join_block : rhs_block;
+                branch.span = expression.span;
+                terminate(branch);
+                current_ = rhs_block;
+                const std::uint32_t rhs = lowerExpr(*expression.rhs);
+                MirInst rhs_copy;
+                rhs_copy.kind = MirInst::Kind::Copy;
+                rhs_copy.dest = result;
+                rhs_copy.type = expression.type;
+                rhs_copy.lhs = rhs;
+                rhs_copy.span = expression.rhs->span;
+                emit(std::move(rhs_copy));
+                MirTerminator jump;
+                jump.kind = MirTerminator::Kind::Jump;
+                jump.target = join_block;
+                jump.span = expression.rhs->span;
+                if (function_.blocks[current_].terminator.kind == MirTerminator::Kind::None) {
+                    terminate(jump);
+                }
+                current_ = join_block;
+                return result;
+            }
             std::vector<const sema::HirExpr*> chain;
             const sema::HirExpr* left = &expression;
             while (left->kind == sema::HirExpr::Kind::Binary) {
