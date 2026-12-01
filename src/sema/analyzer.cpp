@@ -989,6 +989,7 @@ class Analyzer final {
         const bool allowed_statement =
             (out.expr->kind == HirExpr::Kind::Call ||
              out.expr->kind == HirExpr::Kind::While ||
+             out.expr->kind == HirExpr::Kind::If ||
              out.expr->kind == HirExpr::Kind::Block) &&
             out.type == TypeKind::Unit;
         if (!isError(out.type) && !allowed_statement) {
@@ -1392,13 +1393,18 @@ class Analyzer final {
             out->else_block = std::make_unique<HirBlock>();
             analyzeBlock(*expression.else_block, *out->else_block);
             elseType = out->else_block->type;
-        } else {
-            add("E0701", expression.span, "if expressions without else are unsupported");
         }
 
         TypeKind result = TypeKind::Error;
         if (isError(thenType) || isError(elseType)) {
             result = TypeKind::Error;
+        } else if (!expression.else_block) {
+            if (thenType == TypeKind::Unit || thenType == TypeKind::Never) {
+                result = TypeKind::Unit;
+            } else {
+                add("E0301", expression.span, "if without else must have unit branches");
+                result = TypeKind::Error;
+            }
         } else if (thenType == TypeKind::Never) {
             result = elseType;
         } else if (elseType == TypeKind::Never || thenType == elseType) {

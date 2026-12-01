@@ -1044,7 +1044,8 @@ std::unique_ptr<Block> Parser::parseBlock() {
             continue;
         }
         if (at(TokenKind::Semicolon)) {
-            if (expression->kind != Expr::Kind::Call && expression->kind != Expr::Kind::Error) {
+            if (expression->kind != Expr::Kind::Call && expression->kind != Expr::Kind::If &&
+                expression->kind != Expr::Kind::Error) {
                 unsupported(Token{TokenKind::Semicolon, expression->span, {}},
                             "non-call expression statements");
             }
@@ -1632,8 +1633,6 @@ std::unique_ptr<Expr> Parser::parseIf() {
         } else {
             else_block = parseBlock();
         }
-    } else {
-        unsupported(start, "if expressions without else");
     }
     auto expression =
         makeExpr(Expr::Kind::If, Span{start.span.byte_start, previous().span.byte_end});

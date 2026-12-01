@@ -356,7 +356,10 @@ class Builder final {
         }
 
         current_ = else_block;
-        const std::uint32_t else_value = lowerBlockValue(*expression.else_block);
+        std::uint32_t else_value = kNoValue;
+        if (expression.else_block) {
+            else_value = lowerBlockValue(*expression.else_block);
+        }
         if (function_.blocks[current_].terminator.kind == MirTerminator::Kind::None) {
             if (result != kNoValue && else_value != kNoValue) {
                 MirInst copy;
@@ -364,13 +367,13 @@ class Builder final {
                 copy.dest = result;
                 copy.type = expression.type;
                 copy.lhs = else_value;
-                copy.span = expression.else_block->span;
+                copy.span = expression.span;
                 emit(std::move(copy));
             }
             MirTerminator jump;
             jump.kind = MirTerminator::Kind::Jump;
             jump.target = join_block;
-            jump.span = expression.else_block->span;
+            jump.span = expression.span;
             terminate(jump);
         }
 
