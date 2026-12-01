@@ -224,6 +224,11 @@ set_tests_properties(langc_m15_tooling PROPERTIES
                      ENVIRONMENT "LANGC=$<TARGET_FILE:langc>"
                      TIMEOUT 120)
 
+    add_test(NAME langc_cross_backend_parity
+         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/parity/cross_backend.sh $<TARGET_FILE:langc>)
+set_tests_properties(langc_cross_backend_parity PROPERTIES
+                     TIMEOUT 120)
+
 add_executable(langc_frontend_tests
         tests/unit/frontend_test.cpp
     )
