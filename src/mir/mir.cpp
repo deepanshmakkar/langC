@@ -493,6 +493,9 @@ void verifyInitialization(const MirProgram& program) {
                     if (!reachable[predecessor]) {
                         continue;
                     }
+                    if (out[predecessor].size() != state.size()) {
+                        continue;
+                    }
                     if (first) {
                         state = out[predecessor];
                         first = false;
