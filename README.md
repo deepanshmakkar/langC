@@ -1,4 +1,4 @@
-# langC — x86-64 compiler toolchain
+# langC: x86-64 compiler toolchain
 
 langC is a self-hosted compiler toolchain targeting x86-64 Linux. It compiles a
 small, statically typed language to native ELF executables, with a native backend
