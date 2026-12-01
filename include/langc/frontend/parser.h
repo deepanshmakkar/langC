@@ -64,6 +64,7 @@ class Parser final {
     std::unique_ptr<Expr> parsePrimary();
     std::unique_ptr<Expr> parseIf();
     std::unique_ptr<Expr> parseWhile();
+    std::unique_ptr<Expr> parseFor();
 
     const std::vector<Token>& tokens_;
     std::string file_;

@@ -824,6 +824,129 @@ std::unique_ptr<Expr> Parser::parseWhile() {
     return expression;
 }
 
+std::unique_ptr<Expr> Parser::parseFor() {
+    const Token start = current();
+    if (!enterNesting()) {
+        return makeError(start.span);
+    }
+    advance(); // for
+    if (!expect(TokenKind::LParen, "'('")) {
+        leaveNesting();
+        return makeError(start.span);
+    }
+    // init statement (optional)
+    std::unique_ptr<Stmt> init_stmt;
+    if (!at(TokenKind::Semicolon)) {
+        if (at(TokenKind::KwLet)) {
+            init_stmt = parseLet();
+        } else {
+            auto expression = parseExpression();
+            if (aborted_) { leaveNesting(); return makeError(start.span); }
+            if (at(TokenKind::Assign)) {
+                if (expression->kind != Expr::Kind::Name) {
+                    unsupported(current(), "assignments to non-variables");
+                    skipToSemicolon();
+                    leaveNesting();
+                    return makeError(start.span);
+                }
+                advance();
+                auto rhs = parseExpression();
+                if (aborted_) { leaveNesting(); return makeError(start.span); }
+                if (!expect(TokenKind::Semicolon, "';'")) {
+                    synchronizeStatement();
+                    leaveNesting();
+                    return makeError(start.span);
+                }
+                auto stmt = std::make_unique<Stmt>();
+                stmt->kind = Stmt::Kind::Assign;
+                stmt->span = Span{expression->span.byte_start, previous().span.byte_end};
+                stmt->name = expression->text;
+                stmt->expr = std::move(rhs);
+                init_stmt = std::move(stmt);
+            } else {
+                if (!expect(TokenKind::Semicolon, "';'")) {
+                    synchronizeStatement();
+                    leaveNesting();
+                    return makeError(start.span);
+                }
+                auto stmt = std::make_unique<Stmt>();
+                stmt->kind = Stmt::Kind::ExprStmt;
+                stmt->span = expression->span;
+                stmt->expr = std::move(expression);
+                init_stmt = std::move(stmt);
+            }
+        }
+    } else {
+        advance(); // consume ';'
+    }
+    // condition
+    auto condition = parseExpression();
+    if (aborted_) { leaveNesting(); return makeError(start.span); }
+    if (!expect(TokenKind::Semicolon, "';'")) {
+        synchronizeStatement();
+        leaveNesting();
+        return makeError(start.span);
+    }
+    // step statement (optional, expression or assignment)
+    std::unique_ptr<Stmt> step_stmt;
+    if (!at(TokenKind::RParen)) {
+        auto expression = parseExpression();
+        if (aborted_) { leaveNesting(); return makeError(start.span); }
+        if (at(TokenKind::Assign)) {
+            if (expression->kind != Expr::Kind::Name) {
+                unsupported(current(), "assignments to non-variables");
+                skipToSemicolon();
+                leaveNesting();
+                return makeError(start.span);
+            }
+            advance();
+            auto rhs = parseExpression();
+            if (aborted_) { leaveNesting(); return makeError(start.span); }
+            auto stmt = std::make_unique<Stmt>();
+            stmt->kind = Stmt::Kind::Assign;
+            stmt->span = Span{expression->span.byte_start, previous().span.byte_end};
+            stmt->name = expression->text;
+            stmt->expr = std::move(rhs);
+            step_stmt = std::move(stmt);
+        } else {
+            auto stmt = std::make_unique<Stmt>();
+            stmt->kind = Stmt::Kind::ExprStmt;
+            stmt->span = expression->span;
+            stmt->expr = std::move(expression);
+            step_stmt = std::move(stmt);
+        }
+    }
+    if (!expect(TokenKind::RParen, "')'")) {
+        leaveNesting();
+        return makeError(start.span);
+    }
+    auto body = parseBlock();
+    if (aborted_) { leaveNesting(); return makeError(start.span); }
+    // append step to body
+    if (step_stmt != nullptr) {
+        body->statements.push_back(std::move(*step_stmt));
+    }
+    // build while expression
+    auto while_expr = makeExpr(Expr::Kind::While, Span{start.span.byte_start, previous().span.byte_end});
+    while_expr->condition = std::move(condition);
+    while_expr->while_body = std::move(body);
+    // build outer block
+    auto outer = std::make_unique<Block>();
+    outer->span = Span{start.span.byte_start, previous().span.byte_end};
+    if (init_stmt != nullptr) {
+        outer->statements.push_back(std::move(*init_stmt));
+    }
+    Stmt while_stmt;
+    while_stmt.kind = Stmt::Kind::ExprStmt;
+    while_stmt.span = while_expr->span;
+    while_stmt.expr = std::move(while_expr);
+    outer->statements.push_back(std::move(while_stmt));
+    auto result = makeExpr(Expr::Kind::Block, outer->span);
+    result->block = std::move(outer);
+    leaveNesting();
+    return result;
+}
+
 std::unique_ptr<Block> Parser::parseBlock() {
     const Token open = current();
     if (!expect(TokenKind::LBrace, "'{'")) {
@@ -849,6 +972,17 @@ std::unique_ptr<Block> Parser::parseBlock() {
         if (at(TokenKind::KwVar) || at(TokenKind::KwBreak) || at(TokenKind::KwContinue)) {
             unsupported(current(), "this statement");
             skipStatement();
+            continue;
+        }
+        if (at(TokenKind::KwFor)) {
+            auto expression = parseFor();
+            if (expression != nullptr) {
+                Stmt statement;
+                statement.kind = Stmt::Kind::ExprStmt;
+                statement.span = expression->span;
+                statement.expr = std::move(expression);
+                block.statements.push_back(std::move(statement));
+            }
             continue;
         }
         if (at(TokenKind::KwWhile)) {

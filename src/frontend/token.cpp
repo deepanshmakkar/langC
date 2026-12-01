@@ -58,6 +58,8 @@ std::string_view tokenKindName(const TokenKind kind) noexcept {
         return "continue";
     case TokenKind::KwWhile:
         return "while";
+    case TokenKind::KwFor:
+        return "for";
     case TokenKind::KwIf:
         return "if";
     case TokenKind::KwElse:

@@ -979,7 +979,8 @@ class Analyzer final {
         out.type = analyzeExpr(*statement.expr, out.expr);
         const bool allowed_statement =
             (out.expr->kind == HirExpr::Kind::Call ||
-             out.expr->kind == HirExpr::Kind::While) &&
+             out.expr->kind == HirExpr::Kind::While ||
+             out.expr->kind == HirExpr::Kind::Block) &&
             out.type == TypeKind::Unit;
         if (!isError(out.type) && !allowed_statement) {
             add("E0701", statement.span,
