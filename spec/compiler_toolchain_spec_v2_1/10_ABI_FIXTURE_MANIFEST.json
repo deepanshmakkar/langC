@@ -1,0 +1,389 @@
+{
+  "schema_version": 1,
+  "spec_version": "2.1",
+  "target": "x86_64-unknown-linux-gnu",
+  "status": "specification_manifest_not_yet_executed",
+  "pinned_at_release": [
+    "maintained x86-64 psABI revision and PDF checksum",
+    "Intel/AMD ISA manual revisions",
+    "GCC version",
+    "Clang version",
+    "GNU assembler/linker version",
+    "C compiler and libc versions"
+  ],
+  "roots": {
+    "c": "tests/abi/c/",
+    "language": "tests/abi/lang/",
+    "assembly": "tests/abi/asm/",
+    "results": "tests/abi/results/"
+  },
+  "fixtures": [
+    {
+      "id": "ABI-S01",
+      "name": "c_scalar_void_and_returns",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "both",
+      "c_source": "c_scalar_void_and_returns.c",
+      "language_source": "c_scalar_void_and_returns.lang",
+      "assertion": "C void return maps to language unit; scalar int/float returns; C unit parameters rejected",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-S02",
+      "name": "c_scalar_type_matrix",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "both",
+      "c_source": "c_scalar_type_matrix.c",
+      "language_source": "c_scalar_type_matrix.lang",
+      "assertion": "supported exact-width integers, intptr/uintptr, float, double, bool, raw pointers",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-S03",
+      "name": "c_narrow_extension",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "both",
+      "c_source": "c_narrow_extension.c",
+      "language_source": "c_narrow_extension.lang",
+      "assertion": "narrow argument interpretation and return normalization",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-S04",
+      "name": "integer_register_bank",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "both",
+      "c_source": "integer_register_bank.c",
+      "language_source": "integer_register_bank.lang",
+      "assertion": "RDI RSI RDX RCX R8 R9 then stack",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-S05",
+      "name": "sse_register_bank",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "both",
+      "c_source": "sse_register_bank.c",
+      "language_source": "sse_register_bank.lang",
+      "assertion": "XMM0-XMM7 then stack",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-S06",
+      "name": "mixed_register_banks",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "both",
+      "c_source": "mixed_register_banks.c",
+      "language_source": "mixed_register_banks.lang",
+      "assertion": "independent INTEGER and SSE banks",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-S07",
+      "name": "mixed_stack_overflow",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "both",
+      "c_source": "mixed_stack_overflow.c",
+      "language_source": "mixed_stack_overflow.lang",
+      "assertion": "Use source-order signature pattern (i0,f0,i1,f1,i2,f2,i3,f3,i4,f4,i5,f5,f6,f7,i6,f8,i7,f9), with iN as INTEGER-class 64-bit scalar and fN as SSE-class double. i0-i5 use the six GPR argument registers; f0-f7 use XMM0-XMM7. The memory-assigned subsequence is exactly i6,f8,i7,f9 and must be observed at callee `[rsp+8]`, `[rsp+16]`, `[rsp+24]` and `[rsp+32]`, respectively. Validate outgoing-area size and alignment without imposing a temporal store order.",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-S08",
+      "name": "nested_calls_recursion",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "both",
+      "c_source": "nested_calls_recursion.c",
+      "language_source": "nested_calls_recursion.lang",
+      "assertion": "call clobbers, callee-save and stack alignment",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-S09",
+      "name": "pointer_values",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "both",
+      "c_source": "pointer_values.c",
+      "language_source": "pointer_values.lang",
+      "assertion": "null/non-null pointer pass-through without dereference",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-S10",
+      "name": "bool_normalization",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "both",
+      "c_source": "bool_normalization.c",
+      "language_source": "bool_normalization.lang",
+      "assertion": "_Bool normalized exactly to 0 or 1",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-S11",
+      "name": "repr_c_struct_pointer",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "both",
+      "c_source": "repr_c_struct_pointer.c",
+      "language_source": "repr_c_struct_pointer.lang",
+      "assertion": "C struct size/alignment/offsets and pointer crossing",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-S12",
+      "name": "external_function_plt",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "language_calls_c",
+      "c_source": "external_function_plt.c",
+      "language_source": "external_function_plt.lang",
+      "assertion": "PLT relocation, symbol resolution and PIE execution",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-S13",
+      "name": "stack_and_register_preservation",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "both",
+      "c_source": "stack_and_register_preservation.c",
+      "language_source": "stack_and_register_preservation.lang",
+      "assertion": "16-byte stack alignment, RBX/RBP/R12-R15 and DF clear",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-S14",
+      "name": "unsupported_ffi_rejections",
+      "class": "system_v_amd64_scalar_subset",
+      "direction": "compile_negative",
+      "c_source": "unsupported_ffi_rejections.c",
+      "language_source": "unsupported_ffi_rejections.lang",
+      "assertion": "reject variadics, long double, function-pointer interop, external data, aggregates by value, char, generics, unit params",
+      "expected": "compile_error_expected",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L00",
+      "name": "private_unit_parameter_erasure",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "private_unit_parameter_erasure.lang",
+      "assertion": "unit parameters create no ABI slot",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L01",
+      "name": "copy_struct_argument",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "copy_struct_argument.lang",
+      "assertion": "caller copy and callee field values correct",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L02",
+      "name": "move_struct_argument",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "move_struct_argument.lang",
+      "assertion": "source moved; callee owns and drops exactly once",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L03",
+      "name": "aggregate_return_sret",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "aggregate_return_sret.lang",
+      "assertion": "first lowered INTEGER argument is sret; ownership transfers",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L04",
+      "name": "mixed_aggregate_scalar",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "mixed_aggregate_scalar.lang",
+      "assertion": "aggregate pointer/scalar parameters follow lowered order",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L05",
+      "name": "integer_bank_exhaustion_after_sret",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "integer_bank_exhaustion_after_sret.lang",
+      "assertion": "sret and aggregate pointers consume INTEGER slots",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L06",
+      "name": "drop_bearing_argument",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "drop_bearing_argument.lang",
+      "assertion": "callee drops only un-moved parameter values",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L07",
+      "name": "conditional_drop_flag",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "conditional_drop_flag.lang",
+      "assertion": "path-dependent init/move drops exactly once",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L08",
+      "name": "nested_aggregate_array",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "nested_aggregate_array.lang",
+      "assertion": "layout, copy/move and return storage correct",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L09",
+      "name": "recursive_aggregate_calls",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "recursive_aggregate_calls.lang",
+      "assertion": "each invocation has disjoint arg/result storage",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L10",
+      "name": "closure_environment_call",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "closure_environment_call.lang",
+      "assertion": "Fn/FnMut/FnOnce mode and capture ownership",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L11",
+      "name": "function_pointer",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "function_pointer.lang",
+      "assertion": "fn.addr and exact-signature indirect call",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L12",
+      "name": "closure_aggregate_return",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "closure_aggregate_return.lang",
+      "assertion": "sret then closure environment then explicit args",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L13",
+      "name": "hidden_argument_unit_order",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "hidden_argument_unit_order.lang",
+      "assertion": "sret, env, erased unit, aggregate/scalar parameter mapping",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L14",
+      "name": "stack_scalar_slot_layout",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "stack_scalar_slot_layout.lang",
+      "assertion": "after register assignment in lowered-parameter order, memory-assigned scalar arguments occupy 8-byte slots in source/lowered order at increasing callee-entry addresses; first memory-assigned argument is at callee `[rsp+8]`; conceptual ABI push order is right-to-left; validate complete outgoing area and high-address alignment padding without imposing temporal store order",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L15",
+      "name": "zero_sized_aggregate",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "zero_sized_aggregate.lang",
+      "assertion": "Drop ZST address token without byte access",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L16",
+      "name": "callee_save_stack_restore",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "callee_save_stack_restore.lang",
+      "assertion": "callee-save registers and RSP restored across spills/recursion",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L17",
+      "name": "unit_enum_payload",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "language_source": "unit_enum_payload.lang",
+      "assertion": "Result<(), E>/Option<()> unit payload stores only discriminant; match binds zero-sized unit without payload address/copy/move/drop",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L18",
+      "name": "private_fat_reference_argument_and_return",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "c_source": null,
+      "language_source": "fat_reference_argument_and_return.lang",
+      "assertion": "&[T], &mut [T] and &str are passed by pointer to a 16-byte descriptor (data pointer offset 0, usize length offset 8); fat-reference results use sret; no pointer/length split into independent ABI arguments",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L19",
+      "name": "fat_reference_descriptor_storage_and_merge",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "c_source": null,
+      "language_source": "fat_reference_descriptor_storage_and_merge.lang",
+      "assertion": "Descriptor local load/store preserves data pointer and length as one carrier; branch merge keeps paired components with matching incoming edges and creates one fresh merged carrier with the borrow-checker-approved union of incoming loans",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    },
+    {
+      "id": "ABI-L20",
+      "name": "array_to_slice_and_empty_slice",
+      "class": "private_language_abi",
+      "direction": "language_to_language",
+      "c_source": null,
+      "language_source": "array_to_slice_and_empty_slice.lang",
+      "assertion": "Shared/mutable array-to-slice coercion preserves pointer, length, mutability and borrow region; zero-length array produces aligned zero-length slice and indexing traps",
+      "expected": "pass",
+      "execution_status": "not_implemented"
+    }
+  ]
+}

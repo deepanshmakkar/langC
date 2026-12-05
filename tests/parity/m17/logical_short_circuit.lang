@@ -1,0 +1,18 @@
+fn boom() -> bool {
+    let zero: i32 = 0;
+    return (1 / zero) == 0;
+}
+fn and_value(left: bool, right: bool) -> bool { return left && right; }
+fn or_value(left: bool, right: bool) -> bool { return left || right; }
+fn main() -> i32 {
+    let mut result: i32 = 0;
+    if and_value(false, false) { result = result + 1; }
+    if and_value(true, true) { result = result + 2; }
+    if or_value(false, true) { result = result + 4; }
+    if or_value(false, false) == false { result = result + 8; }
+    let lazy_and: bool = false && boom();
+    let lazy_or: bool = true || boom();
+    if lazy_and { result = result + 16; }
+    if lazy_or { result = result + 32; }
+    return result;
+}

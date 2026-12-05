@@ -168,3 +168,13 @@ before the typed projection (`src/driver/main.cpp`).
 ## D17 — Post-M16 language expansion programme (2026-12-01)
 
 Owner authorization: implement previously deferred language capabilities (structs, enums, arrays, slices, strings, traits, generics, closures, source-level loops, full ownership/borrowing checker), plus extensive fuzzing, benchmarking, additional optimizations and complete documentation. M1–M16 remain closed and are not reopened; historical deferrals preserved. Normative spec files remain read-only. Delivered as new milestones M17+ in dependency order; see `reports/post-m16/ROADMAP.md`. Implementer: opencode-go/hungerg-free; reviewer: deepseek/deepseek-flash (max).
+
+## D18 — M17 closure scope: source-level loops, mutable bindings, logical operators (2026-12-02)
+
+- Context: M17 was the live roadmap milestone but shipped without accepted evidence. HEAD additionally contained unauthorised source-level work: C-style `for` loops (`d83f844`), `let mut` bindings and assignment (`505a592`), and `&&`/`||` (`80a3a65`). The M2 gates `langc_check_contract` and `langc_m2_golden` failed because `tests/golden/negative/logical.lang` still asserted `E0701` for `&&`.
+- Decision: owner `m00224` chose option B from `reports/m17/OWNER_BLOCKER.md`. M17 closes with `while`, `break`, `continue`, `let mut` bindings and assignment expressions, C-style `for` loops, and short-circuit `&&`/`||`. These capabilities are the M17 subset and are recorded in `SCOPE.md` §12. No roadmap renumbering: M18 remains structs and enums per `reports/post-m16/ROADMAP.md`.
+- Explicitly not authorised: `!` on `bool`, `loop` expressions, `match`, structs, enums, arrays, slices, strings, traits, generics, closures, ownership/borrowing expansion beyond the loop-aware initialization fixes below.
+- Semantics fixed by this concentration: `continue` inside `for` runs the step clause (`for` is a first-class AST/HIR node with a MIR latch block, not a `while` desugar); `break`/`continue` outside a loop is `E0503`; block-like statements do not require a trailing `;`.
+- Ownership fixes required to make loops usable: loop-local `let` initialisation is no longer reported as `E0409`; the initialization fixpoint terminates on blocks that both kill and re-initialise a local; MIR locals carry binding names so diagnostics name the binding instead of `#N`.
+- Records: `SCOPE.md` §12, this D18 entry, `PROJECT_LEDGER.md`, `reports/m17/`.
+- Evidence: owner message `m00224`; `reports/m17/OWNER_BLOCKER.md`.

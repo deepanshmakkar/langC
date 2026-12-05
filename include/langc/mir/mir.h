@@ -92,6 +92,7 @@ struct MirInst {
     MirPlace source_place;
     MirPlace dest_place;
     bool reborrow = false;
+    bool declaration = false;
     bool slice_coercion = false;
     std::uint64_t slice_length = 0;
     std::uint32_t bounds_index = kNoValue;

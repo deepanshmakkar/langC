@@ -120,6 +120,9 @@ class Builder final {
         case sema::HirStmt::Kind::Let: {
             const std::uint32_t value = lowerExpr(*statement.expr);
             setLocalType(static_cast<std::uint32_t>(statement.local), statement.type);
+            if (!statement.name.empty()) {
+                function_.locals[static_cast<std::uint32_t>(statement.local)].name = statement.name;
+            }
             function_.locals[static_cast<std::uint32_t>(statement.local)].mutable_binding =
                 statement.mutable_binding;
             if (value != kNoValue) {
@@ -128,6 +131,7 @@ class Builder final {
                 copy.dest = static_cast<std::uint32_t>(statement.local);
                 copy.type = statement.type;
                 copy.lhs = value;
+                copy.declaration = true;
                 copy.span = statement.span;
                 emit(std::move(copy));
             }
@@ -352,6 +356,8 @@ class Builder final {
             return lowerIf(expression);
         case sema::HirExpr::Kind::While:
             return lowerWhile(expression);
+        case sema::HirExpr::Kind::For:
+            return lowerFor(expression);
         case sema::HirExpr::Kind::Block:
             return lowerBlockValue(*expression.block);
         }
@@ -456,6 +462,60 @@ class Builder final {
             back.kind = MirTerminator::Kind::Jump;
             back.target = header_block;
             back.span = expression.while_body->span;
+            terminate(back);
+        }
+
+        if (!loop_stack_.empty()) loop_stack_.pop_back();
+        current_ = exit_block;
+        return kNoValue;
+    }
+
+    std::uint32_t lowerFor(const sema::HirExpr& expression) {
+        if (expression.for_init) {
+            lowerStatement(*expression.for_init);
+        }
+        const std::uint32_t header_block = newBlock();
+        const std::uint32_t body_block = newBlock();
+        const std::uint32_t step_block = newBlock();
+        const std::uint32_t exit_block = newBlock();
+
+        MirTerminator jump;
+        jump.kind = MirTerminator::Kind::Jump;
+        jump.target = header_block;
+        jump.span = expression.span;
+        terminate(jump);
+
+        // `continue` reaches the step clause, matching `for` semantics.
+        loop_stack_.emplace_back(step_block, exit_block);
+        current_ = header_block;
+        const std::uint32_t condition = lowerExpr(*expression.condition);
+        MirTerminator branch;
+        branch.kind = MirTerminator::Kind::Branch;
+        branch.condition = condition;
+        branch.true_target = body_block;
+        branch.false_target = exit_block;
+        branch.span = expression.span;
+        terminate(branch);
+
+        current_ = body_block;
+        (void)lowerBlockValue(*expression.for_body);
+        if (function_.blocks[current_].terminator.kind == MirTerminator::Kind::None) {
+            MirTerminator to_step;
+            to_step.kind = MirTerminator::Kind::Jump;
+            to_step.target = step_block;
+            to_step.span = expression.for_body->span;
+            terminate(to_step);
+        }
+
+        current_ = step_block;
+        if (expression.for_step) {
+            lowerStatement(*expression.for_step);
+        }
+        if (function_.blocks[current_].terminator.kind == MirTerminator::Kind::None) {
+            MirTerminator back;
+            back.kind = MirTerminator::Kind::Jump;
+            back.target = header_block;
+            back.span = expression.span;
             terminate(back);
         }
 

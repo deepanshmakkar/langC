@@ -40,6 +40,7 @@ struct HirStmt {
     std::size_t local = 0;
     TypeKind type = TypeKind::Unit;
     bool mutable_binding = false;
+    std::string name;
     std::unique_ptr<HirExpr> expr;
 };
 
@@ -69,6 +70,7 @@ struct HirExpr {
         Call,
         If,
         While,
+        For,
         Block,
         Cast,
     };
@@ -113,6 +115,9 @@ struct HirExpr {
     std::unique_ptr<HirBlock> then_block;
     std::unique_ptr<HirBlock> else_block;
     std::unique_ptr<HirBlock> while_body;
+    std::unique_ptr<HirStmt> for_init;
+    std::unique_ptr<HirStmt> for_step;
+    std::unique_ptr<HirBlock> for_body;
     std::unique_ptr<HirBlock> block;
     TypeKind cast_target = TypeKind::Error;
 };

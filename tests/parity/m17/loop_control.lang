@@ -1,0 +1,15 @@
+fn main() -> i32 {
+    let mut i: i32 = 0;
+    let mut sum: i32 = 0;
+    while i < 20 {
+        i = i + 1;
+        if (i % 2) == 0 {
+            continue;
+        }
+        if i > 14 {
+            break;
+        }
+        sum = sum + i;
+    }
+    return sum;
+}

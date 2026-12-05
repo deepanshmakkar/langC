@@ -36,6 +36,15 @@ for file in "$corpus_dir"/*.lang; do
     if ! cmp -s "$tmpdir/llvm.err" "$tmpdir/native.err"; then
         echo "FAIL $name: stderr differs"; diff "$tmpdir/llvm.err" "$tmpdir/native.err" || true; failures=$((failures+1)); continue
     fi
+    expected="${file%.lang}.expected"
+    if [ -f "$expected" ]; then
+        if [ "$(tr -d '[:space:]' < "$expected")" != "$llvm_rc" ]; then
+            echo "FAIL $name: exit $llvm_rc, expected $(cat "$expected")"; failures=$((failures+1)); continue
+        fi
+        if [ -s "$tmpdir/llvm.err" ]; then
+            echo "FAIL $name: expected a clean run, got diagnostics"; cat "$tmpdir/llvm.err"; failures=$((failures+1)); continue
+        fi
+    fi
     echo "PASS $name: rc=$llvm_rc"
 done
 echo "Cross-backend parity checks: $checks, failures: $failures"

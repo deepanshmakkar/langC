@@ -147,14 +147,17 @@ EOF
 check test "$?" -eq 1
 check grep -q 'E0701' "$tmpdir/mut.err"
 
-cat >"$tmpdir/logical.lang" <<'EOF'
-fn f() -> bool {
-    return true && false;
+cat >"$tmpdir/struct.lang" <<'EOF'
+struct Point {
+    x: i32,
+}
+fn f() -> i32 {
+    return 0;
 }
 EOF
-"$langc" check "$tmpdir/logical.lang" >"$tmpdir/logical.out" 2>"$tmpdir/logical.err"
+"$langc" check "$tmpdir/struct.lang" >"$tmpdir/struct.out" 2>"$tmpdir/struct.err"
 check test "$?" -eq 1
-check grep -q 'E0701' "$tmpdir/logical.err"
+check grep -q 'E0701' "$tmpdir/struct.err"
 
 cat >"$tmpdir/shift.lang" <<'EOF'
 fn f() -> i32 {

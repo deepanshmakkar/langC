@@ -1,0 +1,30 @@
+ M CMakeLists.txt
+ M include/langc/frontend/ast.h
+ M include/langc/mir/mir.h
+ M include/langc/sema/hir.h
+ M research/DECISION_LOG.md
+ M src/analysis/ownership.cpp
+ M src/frontend/ast.cpp
+ M src/frontend/formatter.cpp
+ M src/frontend/package.cpp
+ M src/frontend/parser.cpp
+ M src/mir/mir.cpp
+ M src/sema/analyzer.cpp
+ M src/sema/evaluator.cpp
+ M src/sema/hir.cpp
+D  tests/golden/negative/logical.lang
+RM tests/golden/negative/unsupported_while.lang -> tests/golden/negative/unsupported_loop.lang
+R  tests/golden/negative/let_mut.lang -> tests/golden/negative/var_binding.lang
+ M tests/m2/frontend_contract_test.sh
+ M tests/m2/golden_test.sh
+?? AGENTS.md
+?? PROJECT_LEDGER.md
+?? REPOSITORY_MAP.md
+?? SCOPE.md
+?? docs/
+?? package-lock.json
+?? package.json
+?? reports/m17/
+?? spec/
+?? tests/golden/negative/struct_decl.lang
+?? tests/parity/m17/

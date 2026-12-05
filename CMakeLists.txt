@@ -229,6 +229,11 @@ set_tests_properties(langc_m15_tooling PROPERTIES
 set_tests_properties(langc_cross_backend_parity PROPERTIES
                      TIMEOUT 120)
 
+    add_test(NAME langc_m17_parity
+         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/parity/cross_backend.sh $<TARGET_FILE:langc> ${CMAKE_CURRENT_SOURCE_DIR}/tests/parity/m17)
+set_tests_properties(langc_m17_parity PROPERTIES
+                     TIMEOUT 120)
+
     add_test(NAME langc_reference_compare
          COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/parity/reference_compare.sh $<TARGET_FILE:langc> $<TARGET_FILE:langc_evaluator_driver>)
 set_tests_properties(langc_reference_compare PROPERTIES

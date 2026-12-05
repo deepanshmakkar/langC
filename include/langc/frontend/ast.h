@@ -69,6 +69,7 @@ struct Expr {
         Call,
         If,
         While,
+        For,
         Block,
         Cast,
         Unsafe,
@@ -112,6 +113,9 @@ struct Expr {
     std::unique_ptr<Block> then_block;
     std::unique_ptr<Block> else_block;
     std::unique_ptr<Block> while_body;
+    std::unique_ptr<Stmt> for_init;
+    std::unique_ptr<Stmt> for_step;
+    std::unique_ptr<Block> for_body;
     std::unique_ptr<Expr> else_if;
     std::unique_ptr<Block> block;
     Type cast_type;

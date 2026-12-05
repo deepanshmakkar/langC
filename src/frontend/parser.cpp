@@ -25,6 +25,19 @@ std::unique_ptr<Expr> makeError(const Span span) {
     return makeExpr(Expr::Kind::Error, span);
 }
 
+[[nodiscard]] bool isBlockLike(const Expr& expression) {
+    switch (expression.kind) {
+    case Expr::Kind::If:
+    case Expr::Kind::While:
+    case Expr::Kind::For:
+    case Expr::Kind::Block:
+    case Expr::Kind::Unsafe:
+        return true;
+    default:
+        return false;
+    }
+}
+
 [[nodiscard]] bool isReservedName(const std::string_view name) {
     constexpr std::string_view names[] = {
         "Self", "unit", "never", "bool", "i8",    "i16",   "i32",    "i64",
@@ -922,29 +935,13 @@ std::unique_ptr<Expr> Parser::parseFor() {
     }
     auto body = parseBlock();
     if (aborted_) { leaveNesting(); return makeError(start.span); }
-    // append step to body
-    if (step_stmt != nullptr) {
-        body->statements.push_back(std::move(*step_stmt));
-    }
-    // build while expression
-    auto while_expr = makeExpr(Expr::Kind::While, Span{start.span.byte_start, previous().span.byte_end});
-    while_expr->condition = std::move(condition);
-    while_expr->while_body = std::move(body);
-    // build outer block
-    auto outer = std::make_unique<Block>();
-    outer->span = Span{start.span.byte_start, previous().span.byte_end};
-    if (init_stmt != nullptr) {
-        outer->statements.push_back(std::move(*init_stmt));
-    }
-    Stmt while_stmt;
-    while_stmt.kind = Stmt::Kind::ExprStmt;
-    while_stmt.span = while_expr->span;
-    while_stmt.expr = std::move(while_expr);
-    outer->statements.push_back(std::move(while_stmt));
-    auto result = makeExpr(Expr::Kind::Block, outer->span);
-    result->block = std::move(outer);
+    auto expression = makeExpr(Expr::Kind::For, Span{start.span.byte_start, previous().span.byte_end});
+    expression->condition = std::move(condition);
+    expression->for_body = std::move(body);
+    expression->for_init = std::move(init_stmt);
+    expression->for_step = std::move(step_stmt);
     leaveNesting();
-    return result;
+    return expression;
 }
 
 std::unique_ptr<Block> Parser::parseBlock() {
@@ -979,8 +976,12 @@ std::unique_ptr<Block> Parser::parseBlock() {
             continue;
         }
         if (at(TokenKind::KwContinue)) {
-            unsupported(current(), "this statement");
-            skipStatement();
+            advance();
+            if (!expect(TokenKind::Semicolon, "';'")) { synchronizeStatement(); continue; }
+            Stmt statement;
+            statement.kind = Stmt::Kind::Continue;
+            statement.span = previous().span;
+            block.statements.push_back(std::move(statement));
             continue;
         }
         if (at(TokenKind::KwVar)) {
@@ -1045,6 +1046,7 @@ std::unique_ptr<Block> Parser::parseBlock() {
         }
         if (at(TokenKind::Semicolon)) {
             if (expression->kind != Expr::Kind::Call && expression->kind != Expr::Kind::If &&
+                expression->kind != Expr::Kind::While && expression->kind != Expr::Kind::For &&
                 expression->kind != Expr::Kind::Error) {
                 unsupported(Token{TokenKind::Semicolon, expression->span, {}},
                             "non-call expression statements");
@@ -1061,6 +1063,15 @@ std::unique_ptr<Block> Parser::parseBlock() {
         if (at(TokenKind::RBrace)) {
             block.tail = std::move(expression);
             break;
+        }
+        if (isBlockLike(*expression)) {
+            // A block-like expression is a complete statement without `;`.
+            Stmt statement;
+            statement.kind = Stmt::Kind::ExprStmt;
+            statement.span = expression->span;
+            statement.expr = std::move(expression);
+            block.statements.push_back(std::move(statement));
+            continue;
         }
         error("E0101", current(), "expected `;` or `}`");
         synchronizeStatement();

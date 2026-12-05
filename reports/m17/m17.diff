@@ -1,0 +1,762 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a71da5a..039477d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -229,6 +229,11 @@ set_tests_properties(langc_m15_tooling PROPERTIES
+ set_tests_properties(langc_cross_backend_parity PROPERTIES
+                      TIMEOUT 120)
+ 
++    add_test(NAME langc_m17_parity
++         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/parity/cross_backend.sh $<TARGET_FILE:langc> ${CMAKE_CURRENT_SOURCE_DIR}/tests/parity/m17)
++set_tests_properties(langc_m17_parity PROPERTIES
++                     TIMEOUT 120)
++
+     add_test(NAME langc_reference_compare
+          COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/parity/reference_compare.sh $<TARGET_FILE:langc> $<TARGET_FILE:langc_evaluator_driver>)
+ set_tests_properties(langc_reference_compare PROPERTIES
+diff --git a/include/langc/frontend/ast.h b/include/langc/frontend/ast.h
+index 10a8b87..d406077 100644
+--- a/include/langc/frontend/ast.h
++++ b/include/langc/frontend/ast.h
+@@ -69,6 +69,7 @@ struct Expr {
+         Call,
+         If,
+         While,
++        For,
+         Block,
+         Cast,
+         Unsafe,
+@@ -112,6 +113,9 @@ struct Expr {
+     std::unique_ptr<Block> then_block;
+     std::unique_ptr<Block> else_block;
+     std::unique_ptr<Block> while_body;
++    std::unique_ptr<Stmt> for_init;
++    std::unique_ptr<Stmt> for_step;
++    std::unique_ptr<Block> for_body;
+     std::unique_ptr<Expr> else_if;
+     std::unique_ptr<Block> block;
+     Type cast_type;
+diff --git a/include/langc/mir/mir.h b/include/langc/mir/mir.h
+index 18e0744..49384ad 100644
+--- a/include/langc/mir/mir.h
++++ b/include/langc/mir/mir.h
+@@ -92,6 +92,7 @@ struct MirInst {
+     MirPlace source_place;
+     MirPlace dest_place;
+     bool reborrow = false;
++    bool declaration = false;
+     bool slice_coercion = false;
+     std::uint64_t slice_length = 0;
+     std::uint32_t bounds_index = kNoValue;
+diff --git a/include/langc/sema/hir.h b/include/langc/sema/hir.h
+index 48722f6..02baf63 100644
+--- a/include/langc/sema/hir.h
++++ b/include/langc/sema/hir.h
+@@ -40,6 +40,7 @@ struct HirStmt {
+     std::size_t local = 0;
+     TypeKind type = TypeKind::Unit;
+     bool mutable_binding = false;
++    std::string name;
+     std::unique_ptr<HirExpr> expr;
+ };
+ 
+@@ -69,6 +70,7 @@ struct HirExpr {
+         Call,
+         If,
+         While,
++        For,
+         Block,
+         Cast,
+     };
+@@ -113,6 +115,9 @@ struct HirExpr {
+     std::unique_ptr<HirBlock> then_block;
+     std::unique_ptr<HirBlock> else_block;
+     std::unique_ptr<HirBlock> while_body;
++    std::unique_ptr<HirStmt> for_init;
++    std::unique_ptr<HirStmt> for_step;
++    std::unique_ptr<HirBlock> for_body;
+     std::unique_ptr<HirBlock> block;
+     TypeKind cast_target = TypeKind::Error;
+ };
+diff --git a/reports/post-m16/ROADMAP.md b/reports/post-m16/ROADMAP.md
+index e5d9b61..8ba3e60 100644
+--- a/reports/post-m16/ROADMAP.md
++++ b/reports/post-m16/ROADMAP.md
+@@ -4,7 +4,7 @@ Owner authorization D17 (2026-12-01). M1–M16 closed; normative spec read-only.
+ 
+ Milestones (dependency order):
+ 
+-- M17: Source-level loops (`while`) + control-flow lowering. (First implementation.)
++- M17: Source-level loops (`while`, `for`, `break`, `continue`), mutable bindings and assignment, short-circuit `&&`/`||` + control-flow lowering. Closed 2026-12-05 under owner `m00224` (D18); see `reports/m17/FINAL_REPORT.md`.
+ - M18: Structs and enums (aggregates, construction, field access, pattern matching minimal).
+ - M19: Arrays, slices, strings (layouts, indexing, bounds, ownership).
+ - M20: Generics (functions + types, monomorphization).
+diff --git a/research/DECISION_LOG.md b/research/DECISION_LOG.md
+index 71390d3..48ed306 100644
+--- a/research/DECISION_LOG.md
++++ b/research/DECISION_LOG.md
+@@ -168,3 +168,13 @@ before the typed projection (`src/driver/main.cpp`).
+ ## D17 — Post-M16 language expansion programme (2026-12-01)
+ 
+ Owner authorization: implement previously deferred language capabilities (structs, enums, arrays, slices, strings, traits, generics, closures, source-level loops, full ownership/borrowing checker), plus extensive fuzzing, benchmarking, additional optimizations and complete documentation. M1–M16 remain closed and are not reopened; historical deferrals preserved. Normative spec files remain read-only. Delivered as new milestones M17+ in dependency order; see `reports/post-m16/ROADMAP.md`. Implementer: opencode-go/hungerg-free; reviewer: deepseek/deepseek-flash (max).
++
++## D18 — M17 closure scope: source-level loops, mutable bindings, logical operators (2026-12-02)
++
++- Context: M17 was the live roadmap milestone but shipped without accepted evidence. HEAD additionally contained unauthorised source-level work: C-style `for` loops (`d83f844`), `let mut` bindings and assignment (`505a592`), and `&&`/`||` (`80a3a65`). The M2 gates `langc_check_contract` and `langc_m2_golden` failed because `tests/golden/negative/logical.lang` still asserted `E0701` for `&&`.
++- Decision: owner `m00224` chose option B from `reports/m17/OWNER_BLOCKER.md`. M17 closes with `while`, `break`, `continue`, `let mut` bindings and assignment expressions, C-style `for` loops, and short-circuit `&&`/`||`. These capabilities are the M17 subset and are recorded in `SCOPE.md` §12. No roadmap renumbering: M18 remains structs and enums per `reports/post-m16/ROADMAP.md`.
++- Explicitly not authorised: `!` on `bool`, `loop` expressions, `match`, structs, enums, arrays, slices, strings, traits, generics, closures, ownership/borrowing expansion beyond the loop-aware initialization fixes below.
++- Semantics fixed by this concentration: `continue` inside `for` runs the step clause (`for` is a first-class AST/HIR node with a MIR latch block, not a `while` desugar); `break`/`continue` outside a loop is `E0503`; block-like statements do not require a trailing `;`.
++- Ownership fixes required to make loops usable: loop-local `let` initialisation is no longer reported as `E0409`; the initialization fixpoint terminates on blocks that both kill and re-initialise a local; MIR locals carry binding names so diagnostics name the binding instead of `#N`.
++- Records: `SCOPE.md` §12, this D18 entry, `PROJECT_LEDGER.md`, `reports/m17/`.
++- Evidence: owner message `m00224`; `reports/m17/OWNER_BLOCKER.md`.
+diff --git a/src/analysis/ownership.cpp b/src/analysis/ownership.cpp
+index f46793b..1b95db9 100644
+--- a/src/analysis/ownership.cpp
++++ b/src/analysis/ownership.cpp
+@@ -13,6 +13,7 @@
+ namespace langc::analysis {
+ namespace {
+ 
++
+ constexpr std::uint8_t kUninitialized = 1U;
+ constexpr std::uint8_t kInitialized = 2U;
+ constexpr std::uint8_t kMoved = 4U;
+@@ -223,6 +224,7 @@ Solution solve(const mir::MirFunction& function,
+     solution.in[function.entry] = entryState(function);
+     solution.reachable[function.entry] = true;
+     work.push_back(function.entry);
++    std::vector<std::vector<State>> seen(count);
+     while (!work.empty()) {
+         const std::uint32_t id = work.front();
+         work.pop_front();
+@@ -241,6 +243,39 @@ Solution solve(const mir::MirFunction& function,
+         for (const mir::MirInst& inst : function.blocks[id].instructions) {
+             applyState(state, inst);
+         }
++        // A block that kills initialization can alternate between two states across a loop
++        // back edge; reuse the first state seen so the fixpoint terminates.
++        const bool repeated = std::any_of(seen[id].begin(), seen[id].end(),
++                                          [&](const State& prior) {
++                                              return sameState(prior, state);
++                                          });
++        if (repeated) {
++            // A block that kills initialization can alternate between two states across a
++            // loop back edge. Widen to the union of the states seen, and treat a local that
++            // any state shows initialized as initialized so the loop keeps that fixpoint.
++            State widened = State(function.locals.size());
++            const auto widen = [&widened](const State& from) {
++                for (std::size_t index = 0; index < from.size(); ++index) {
++                    LocalState& target = widened[index];
++                    const std::uint8_t bits = from[index].atoms;
++                    target.atoms = static_cast<std::uint8_t>(target.atoms | bits);
++                    if ((bits & kInitialized) != 0) {
++                        target.atoms = static_cast<std::uint8_t>(target.atoms & ~kUninitialized);
++                    }
++                    if ((from[index].atoms & kMoved) != 0) {
++                        target.moved_at = from[index].moved_at;
++                    }
++                    target.destroyed = target.destroyed || from[index].destroyed;
++                }
++            };
++            for (const State& prior : seen[id]) {
++                widen(prior);
++            }
++            widen(state);
++            state = std::move(widened);
++        } else {
++            seen[id].push_back(state);
++        }
+         const bool changed = !sameState(state, solution.out[id]);
+         if (changed) {
+             solution.out[id] = std::move(state);
+@@ -330,11 +365,17 @@ void requireRead(InitializationReport& report, const mir::MirFunction& function,
+ }
+ 
+ void requireWrite(InitializationReport& report, const mir::MirFunction& function,
+-                  const State& state, const std::uint32_t local, const frontend::Span span) {
++                  const State& state, const std::uint32_t local, const frontend::Span span,
++                  const bool declaration = false) {
+     if (local >= state.size()) {
+         addDiagnostic(report, "E0401", local, span, "invalid local", function.file);
+         return;
+     }
++    // A declaration write targets a fresh local, which cannot be an assignment to an
++    // existing binding; only a `let` that reuses an initialized parameter local is checked.
++    if (declaration && !function.locals[local].parameter) {
++        return;
++    }
+     if ((state[local].atoms & (kInitialized | kMoved)) != 0 &&
+         !function.locals[local].mutable_binding) {
+         addDiagnostic(report, "E0409", local, span,
+@@ -351,7 +392,7 @@ void checkBlock(InitializationReport& report, const mir::MirFunction& function,
+         case mir::MirInst::Kind::Cast:
+         case mir::MirInst::Kind::Copy:
+             requireRead(report, function, state, inst.lhs, inst.span);
+-            requireWrite(report, function, state, inst.dest, inst.span);
++            requireWrite(report, function, state, inst.dest, inst.span, inst.declaration);
+             writeLocal(state, inst.dest);
+             break;
+         case mir::MirInst::Kind::Binary:
+diff --git a/src/frontend/ast.cpp b/src/frontend/ast.cpp
+index 7f509ee..9ec6534 100644
+--- a/src/frontend/ast.cpp
++++ b/src/frontend/ast.cpp
+@@ -45,6 +45,18 @@ void detachChildren(Expr& expr, std::vector<std::unique_ptr<Expr>>& pending,
+         pushExpr(expr.condition, pending);
+         pushBlock(expr.while_body, blocks);
+         break;
++    case Expr::Kind::For:
++        pushExpr(expr.condition, pending);
++        pushBlock(expr.for_body, blocks);
++        if (expr.for_init != nullptr) {
++            pushExpr(expr.for_init->expr, pending);
++            expr.for_init.reset();
++        }
++        if (expr.for_step != nullptr) {
++            pushExpr(expr.for_step->expr, pending);
++            expr.for_step.reset();
++        }
++        break;
+     case Expr::Kind::Block:
+         pushBlock(expr.block, blocks);
+         break;
+diff --git a/src/frontend/formatter.cpp b/src/frontend/formatter.cpp
+index 31f2e1c..b0058bc 100644
+--- a/src/frontend/formatter.cpp
++++ b/src/frontend/formatter.cpp
+@@ -104,24 +104,15 @@ bool binaryOperator(const TokenKind kind) {
+ }
+ 
+ bool wordLike(const TokenKind kind) {
++    if (kind >= TokenKind::KwModule && kind <= TokenKind::KwSelfType) {
++        return true;
++    }
+     switch (kind) {
+     case TokenKind::Identifier:
+     case TokenKind::Integer:
+     case TokenKind::Float:
+     case TokenKind::Char:
+     case TokenKind::String:
+-    case TokenKind::KwModule:
+-    case TokenKind::KwUse:
+-    case TokenKind::KwAs:
+-    case TokenKind::KwPub:
+-    case TokenKind::KwExtern:
+-    case TokenKind::KwUnsafe:
+-    case TokenKind::KwFn:
+-    case TokenKind::KwConst:
+-    case TokenKind::KwLet:
+-    case TokenKind::KwReturn:
+-    case TokenKind::KwTrue:
+-    case TokenKind::KwFalse:
+         return true;
+     default:
+         return false;
+diff --git a/src/frontend/package.cpp b/src/frontend/package.cpp
+index 9252aa5..b2e9eb5 100644
+--- a/src/frontend/package.cpp
++++ b/src/frontend/package.cpp
+@@ -340,6 +340,16 @@ struct Loader {
+             if (expression.while_body)
+                 blocks.push_back(expression.while_body.get());
+             break;
++        case Expr::Kind::For:
++            if (expression.condition)
++                exprs.push_back(expression.condition.get());
++            if (expression.for_body)
++                blocks.push_back(expression.for_body.get());
++            if (expression.for_init && expression.for_init->expr)
++                exprs.push_back(expression.for_init->expr.get());
++            if (expression.for_step && expression.for_step->expr)
++                exprs.push_back(expression.for_step->expr.get());
++            break;
+         case Expr::Kind::Block:
+             if (expression.block)
+                 blocks.push_back(expression.block.get());
+@@ -525,6 +535,16 @@ struct Loader {
+                 if (expression->while_body)
+                     blocks.push_back(expression->while_body.get());
+                 break;
++            case Expr::Kind::For:
++                if (expression->condition)
++                    expressions.push_back(expression->condition.get());
++                if (expression->for_body)
++                    blocks.push_back(expression->for_body.get());
++                if (expression->for_init && expression->for_init->expr)
++                    expressions.push_back(expression->for_init->expr.get());
++                if (expression->for_step && expression->for_step->expr)
++                    expressions.push_back(expression->for_step->expr.get());
++                break;
+             case Expr::Kind::Cast:
+                 if (expression->operand)
+                     expressions.push_back(expression->operand.get());
+@@ -634,6 +654,16 @@ struct Loader {
+                 if (expression->while_body)
+                     blocks.push_back(expression->while_body.get());
+                 break;
++            case Expr::Kind::For:
++                if (expression->condition)
++                    expressions.push_back(expression->condition.get());
++                if (expression->for_body)
++                    blocks.push_back(expression->for_body.get());
++                if (expression->for_init && expression->for_init->expr)
++                    expressions.push_back(expression->for_init->expr.get());
++                if (expression->for_step && expression->for_step->expr)
++                    expressions.push_back(expression->for_step->expr.get());
++                break;
+             default:
+                 break;
+             }
+diff --git a/src/frontend/parser.cpp b/src/frontend/parser.cpp
+index 51fef7c..32f20ea 100644
+--- a/src/frontend/parser.cpp
++++ b/src/frontend/parser.cpp
+@@ -25,6 +25,19 @@ std::unique_ptr<Expr> makeError(const Span span) {
+     return makeExpr(Expr::Kind::Error, span);
+ }
+ 
++[[nodiscard]] bool isBlockLike(const Expr& expression) {
++    switch (expression.kind) {
++    case Expr::Kind::If:
++    case Expr::Kind::While:
++    case Expr::Kind::For:
++    case Expr::Kind::Block:
++    case Expr::Kind::Unsafe:
++        return true;
++    default:
++        return false;
++    }
++}
++
+ [[nodiscard]] bool isReservedName(const std::string_view name) {
+     constexpr std::string_view names[] = {
+         "Self", "unit", "never", "bool", "i8",    "i16",   "i32",    "i64",
+@@ -922,29 +935,13 @@ std::unique_ptr<Expr> Parser::parseFor() {
+     }
+     auto body = parseBlock();
+     if (aborted_) { leaveNesting(); return makeError(start.span); }
+-    // append step to body
+-    if (step_stmt != nullptr) {
+-        body->statements.push_back(std::move(*step_stmt));
+-    }
+-    // build while expression
+-    auto while_expr = makeExpr(Expr::Kind::While, Span{start.span.byte_start, previous().span.byte_end});
+-    while_expr->condition = std::move(condition);
+-    while_expr->while_body = std::move(body);
+-    // build outer block
+-    auto outer = std::make_unique<Block>();
+-    outer->span = Span{start.span.byte_start, previous().span.byte_end};
+-    if (init_stmt != nullptr) {
+-        outer->statements.push_back(std::move(*init_stmt));
+-    }
+-    Stmt while_stmt;
+-    while_stmt.kind = Stmt::Kind::ExprStmt;
+-    while_stmt.span = while_expr->span;
+-    while_stmt.expr = std::move(while_expr);
+-    outer->statements.push_back(std::move(while_stmt));
+-    auto result = makeExpr(Expr::Kind::Block, outer->span);
+-    result->block = std::move(outer);
++    auto expression = makeExpr(Expr::Kind::For, Span{start.span.byte_start, previous().span.byte_end});
++    expression->condition = std::move(condition);
++    expression->for_body = std::move(body);
++    expression->for_init = std::move(init_stmt);
++    expression->for_step = std::move(step_stmt);
+     leaveNesting();
+-    return result;
++    return expression;
+ }
+ 
+ std::unique_ptr<Block> Parser::parseBlock() {
+@@ -979,8 +976,12 @@ std::unique_ptr<Block> Parser::parseBlock() {
+             continue;
+         }
+         if (at(TokenKind::KwContinue)) {
+-            unsupported(current(), "this statement");
+-            skipStatement();
++            advance();
++            if (!expect(TokenKind::Semicolon, "';'")) { synchronizeStatement(); continue; }
++            Stmt statement;
++            statement.kind = Stmt::Kind::Continue;
++            statement.span = previous().span;
++            block.statements.push_back(std::move(statement));
+             continue;
+         }
+         if (at(TokenKind::KwVar)) {
+@@ -1045,6 +1046,7 @@ std::unique_ptr<Block> Parser::parseBlock() {
+         }
+         if (at(TokenKind::Semicolon)) {
+             if (expression->kind != Expr::Kind::Call && expression->kind != Expr::Kind::If &&
++                expression->kind != Expr::Kind::While && expression->kind != Expr::Kind::For &&
+                 expression->kind != Expr::Kind::Error) {
+                 unsupported(Token{TokenKind::Semicolon, expression->span, {}},
+                             "non-call expression statements");
+@@ -1062,6 +1064,15 @@ std::unique_ptr<Block> Parser::parseBlock() {
+             block.tail = std::move(expression);
+             break;
+         }
++        if (isBlockLike(*expression)) {
++            // A block-like expression is a complete statement without `;`.
++            Stmt statement;
++            statement.kind = Stmt::Kind::ExprStmt;
++            statement.span = expression->span;
++            statement.expr = std::move(expression);
++            block.statements.push_back(std::move(statement));
++            continue;
++        }
+         error("E0101", current(), "expected `;` or `}`");
+         synchronizeStatement();
+     }
+diff --git a/src/mir/mir.cpp b/src/mir/mir.cpp
+index c85e87b..22e30b2 100644
+--- a/src/mir/mir.cpp
++++ b/src/mir/mir.cpp
+@@ -120,6 +120,9 @@ class Builder final {
+         case sema::HirStmt::Kind::Let: {
+             const std::uint32_t value = lowerExpr(*statement.expr);
+             setLocalType(static_cast<std::uint32_t>(statement.local), statement.type);
++            if (!statement.name.empty()) {
++                function_.locals[static_cast<std::uint32_t>(statement.local)].name = statement.name;
++            }
+             function_.locals[static_cast<std::uint32_t>(statement.local)].mutable_binding =
+                 statement.mutable_binding;
+             if (value != kNoValue) {
+@@ -128,6 +131,7 @@ class Builder final {
+                 copy.dest = static_cast<std::uint32_t>(statement.local);
+                 copy.type = statement.type;
+                 copy.lhs = value;
++                copy.declaration = true;
+                 copy.span = statement.span;
+                 emit(std::move(copy));
+             }
+@@ -352,6 +356,8 @@ class Builder final {
+             return lowerIf(expression);
+         case sema::HirExpr::Kind::While:
+             return lowerWhile(expression);
++        case sema::HirExpr::Kind::For:
++            return lowerFor(expression);
+         case sema::HirExpr::Kind::Block:
+             return lowerBlockValue(*expression.block);
+         }
+@@ -464,6 +470,60 @@ class Builder final {
+         return kNoValue;
+     }
+ 
++    std::uint32_t lowerFor(const sema::HirExpr& expression) {
++        if (expression.for_init) {
++            lowerStatement(*expression.for_init);
++        }
++        const std::uint32_t header_block = newBlock();
++        const std::uint32_t body_block = newBlock();
++        const std::uint32_t step_block = newBlock();
++        const std::uint32_t exit_block = newBlock();
++
++        MirTerminator jump;
++        jump.kind = MirTerminator::Kind::Jump;
++        jump.target = header_block;
++        jump.span = expression.span;
++        terminate(jump);
++
++        // `continue` reaches the step clause, matching `for` semantics.
++        loop_stack_.emplace_back(step_block, exit_block);
++        current_ = header_block;
++        const std::uint32_t condition = lowerExpr(*expression.condition);
++        MirTerminator branch;
++        branch.kind = MirTerminator::Kind::Branch;
++        branch.condition = condition;
++        branch.true_target = body_block;
++        branch.false_target = exit_block;
++        branch.span = expression.span;
++        terminate(branch);
++
++        current_ = body_block;
++        (void)lowerBlockValue(*expression.for_body);
++        if (function_.blocks[current_].terminator.kind == MirTerminator::Kind::None) {
++            MirTerminator to_step;
++            to_step.kind = MirTerminator::Kind::Jump;
++            to_step.target = step_block;
++            to_step.span = expression.for_body->span;
++            terminate(to_step);
++        }
++
++        current_ = step_block;
++        if (expression.for_step) {
++            lowerStatement(*expression.for_step);
++        }
++        if (function_.blocks[current_].terminator.kind == MirTerminator::Kind::None) {
++            MirTerminator back;
++            back.kind = MirTerminator::Kind::Jump;
++            back.target = header_block;
++            back.span = expression.span;
++            terminate(back);
++        }
++
++        if (!loop_stack_.empty()) loop_stack_.pop_back();
++        current_ = exit_block;
++        return kNoValue;
++    }
++
+     const sema::HirFunction& hir_;
+     MirFunction function_;
+     std::uint32_t current_ = 0;
+diff --git a/src/sema/analyzer.cpp b/src/sema/analyzer.cpp
+index 7daa1a5..967e7bd 100644
+--- a/src/sema/analyzer.cpp
++++ b/src/sema/analyzer.cpp
+@@ -347,6 +347,8 @@ class Analyzer final {
+         }
+         case frontend::Expr::Kind::While:
+             return TypeKind::Unit;
++        case frontend::Expr::Kind::For:
++            return TypeKind::Unit;
+         case frontend::Expr::Kind::Block:
+             return expression.block ? constBlockType(*expression.block, depth + 1)
+                                     : TypeKind::Error;
+@@ -882,6 +884,15 @@ class Analyzer final {
+                 break;
+             case frontend::Stmt::Kind::Break:
+             case frontend::Stmt::Kind::Continue: {
++                if (loop_depth_ == 0) {
++                    add("E0503", statement.span,
++                        statement.kind == frontend::Stmt::Kind::Break
++                            ? "`break` outside of a loop"
++                            : "`continue` outside of a loop");
++                    // The statement diverges, so the block carries no value of its own.
++                    last_return = true;
++                    break;
++                }
+                 HirStmt out;
+                 out.kind = statement.kind == frontend::Stmt::Kind::Break ? HirStmt::Kind::Break : HirStmt::Kind::Continue;
+                 out.span = statement.span;
+@@ -932,6 +943,7 @@ class Analyzer final {
+         out.local = local_count_++;
+         out.type = type;
+         out.mutable_binding = statement.mutable_binding;
++        out.name = statement.name;
+         if (scopes_.back().contains(statement.name)) {
+             add("E0202", statement.span, "duplicate local binding `" + statement.name + "`");
+         } else {
+@@ -953,7 +965,7 @@ class Analyzer final {
+             return;
+         }
+         if (!local->mutable_binding) {
+-            add("E0410", statement.span, "cannot assign to immutable binding `" + statement.name + "`");
++            add("E0409", statement.span, "cannot assign to immutable binding `" + statement.name + "`");
+             HirStmt out;
+             out.kind = HirStmt::Kind::Assign;
+             out.span = statement.span;
+@@ -1000,6 +1012,7 @@ class Analyzer final {
+         const bool allowed_statement =
+             (out.expr->kind == HirExpr::Kind::Call ||
+              out.expr->kind == HirExpr::Kind::While ||
++             out.expr->kind == HirExpr::Kind::For ||
+              out.expr->kind == HirExpr::Kind::If ||
+              out.expr->kind == HirExpr::Kind::Block) &&
+             out.type == TypeKind::Unit;
+@@ -1011,6 +1024,56 @@ class Analyzer final {
+         hir.statements.push_back(std::move(out));
+     }
+ 
++    [[nodiscard]] std::unique_ptr<HirStmt> analyzeForPart(const frontend::Stmt& statement) {
++        HirBlock scratch;
++        switch (statement.kind) {
++        case frontend::Stmt::Kind::Let:
++            analyzeLet(statement, scratch);
++            break;
++        case frontend::Stmt::Kind::Assign:
++            analyzeAssign(statement, scratch);
++            break;
++        case frontend::Stmt::Kind::ExprStmt:
++            analyzeStatementExpression(statement, scratch);
++            break;
++        default:
++            add("E0101", statement.span, "unsupported `for` clause");
++            return nullptr;
++        }
++        if (scratch.statements.empty()) {
++            return nullptr;
++        }
++        return std::make_unique<HirStmt>(std::move(scratch.statements.front()));
++    }
++
++    TypeKind analyzeFor(const frontend::Expr& expression, std::unique_ptr<HirExpr>& out) {
++        if (!expression.condition || !expression.for_body) {
++            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
++            return TypeKind::Error;
++        }
++        out = makeExpr(HirExpr::Kind::For, TypeKind::Unit, expression.span);
++        scopes_.emplace_back();
++        if (expression.for_init) {
++            out->for_init = analyzeForPart(*expression.for_init);
++        }
++        const TypeKind condition_type = analyzeExpr(*expression.condition, out->condition);
++        if (!isError(condition_type) && condition_type != TypeKind::Bool) {
++            add("E0301", expression.condition->span,
++                "for condition must be `bool`, found `" +
++                    std::string(typeName(condition_type)) + "`");
++        }
++        out->for_body = std::make_unique<HirBlock>();
++        ++loop_depth_;
++        analyzeBlock(*expression.for_body, *out->for_body);
++        --loop_depth_;
++        if (expression.for_step) {
++            out->for_step = analyzeForPart(*expression.for_step);
++        }
++        warnUnusedScope(scopes_.back());
++        scopes_.pop_back();
++        return TypeKind::Unit;
++    }
++
+     [[nodiscard]] TypeKind analyzeExpr(const frontend::Expr& expression,
+                                        std::unique_ptr<HirExpr>& out) {
+         switch (expression.kind) {
+@@ -1050,9 +1113,13 @@ class Analyzer final {
+                     "while condition must be `bool`, found `" + std::string(typeName(condition_type)) + "`");
+             }
+             out->while_body = std::make_unique<HirBlock>();
++            ++loop_depth_;
+             analyzeBlock(*expression.while_body, *out->while_body);
++            --loop_depth_;
+             return TypeKind::Unit;
+         }
++        case frontend::Expr::Kind::For:
++            return analyzeFor(expression, out);
+         case frontend::Expr::Kind::Block:
+             return analyzeBlockExpression(expression, out);
+         case frontend::Expr::Kind::Unsafe:
+@@ -1502,6 +1569,7 @@ class Analyzer final {
+     std::unordered_set<std::string> duplicate_functions_;
+     std::vector<std::unordered_map<std::string, Local>> scopes_;
+     std::size_t local_count_ = 0;
++    std::size_t loop_depth_ = 0;
+     TypeKind current_result_ = TypeKind::Unit;
+ };
+ 
+diff --git a/src/sema/evaluator.cpp b/src/sema/evaluator.cpp
+index 28b425e..85aa1f4 100644
+--- a/src/sema/evaluator.cpp
++++ b/src/sema/evaluator.cpp
+@@ -258,6 +258,8 @@ class Evaluator final {
+             return evalIf(expression, locals);
+         case HirExpr::Kind::While:
+             return trapOutcome("while is not supported by the evaluator");
++        case HirExpr::Kind::For:
++            return trapOutcome("for is not supported by the evaluator");
+         case HirExpr::Kind::Block:
+             if (!expression.block) {
+                 return trapOutcome("invalid block expression");
+diff --git a/src/sema/hir.cpp b/src/sema/hir.cpp
+index e0b4662..ba85d6d 100644
+--- a/src/sema/hir.cpp
++++ b/src/sema/hir.cpp
+@@ -55,6 +55,12 @@ HirExpr::~HirExpr() {
+         release(expression.lhs);
+         release(expression.rhs);
+         release(expression.condition);
++        if (expression.for_init) {
++            release(expression.for_init->expr);
++        }
++        if (expression.for_step) {
++            release(expression.for_step->expr);
++        }
+         for (std::unique_ptr<HirExpr>& argument : expression.arguments) {
+             release(argument);
+         }
+diff --git a/tests/golden/negative/logical.lang b/tests/golden/negative/logical.lang
+deleted file mode 100644
+index 56ec9ea..0000000
+--- a/tests/golden/negative/logical.lang
++++ /dev/null
+@@ -1,3 +0,0 @@
+-fn f() -> bool {
+-    return true && false;
+-}
+diff --git a/tests/golden/negative/unsupported_while.lang b/tests/golden/negative/unsupported_loop.lang
+similarity index 65%
+rename from tests/golden/negative/unsupported_while.lang
+rename to tests/golden/negative/unsupported_loop.lang
+index 8fc7aec..4e081d8 100644
+--- a/tests/golden/negative/unsupported_while.lang
++++ b/tests/golden/negative/unsupported_loop.lang
+@@ -1,4 +1,5 @@
+ fn f() -> i32 {
+-    var x = 0;
++    loop {
++    }
+     return 0;
+ }
+diff --git a/tests/golden/negative/let_mut.lang b/tests/golden/negative/var_binding.lang
+similarity index 100%
+rename from tests/golden/negative/let_mut.lang
+rename to tests/golden/negative/var_binding.lang
+diff --git a/tests/m2/frontend_contract_test.sh b/tests/m2/frontend_contract_test.sh
+index d7cff35..d9684f8 100755
+--- a/tests/m2/frontend_contract_test.sh
++++ b/tests/m2/frontend_contract_test.sh
+@@ -147,14 +147,17 @@ EOF
+ check test "$?" -eq 1
+ check grep -q 'E0701' "$tmpdir/mut.err"
+ 
+-cat >"$tmpdir/logical.lang" <<'EOF'
+-fn f() -> bool {
+-    return true && false;
++cat >"$tmpdir/struct.lang" <<'EOF'
++struct Point {
++    x: i32,
++}
++fn f() -> i32 {
++    return 0;
+ }
+ EOF
+-"$langc" check "$tmpdir/logical.lang" >"$tmpdir/logical.out" 2>"$tmpdir/logical.err"
++"$langc" check "$tmpdir/struct.lang" >"$tmpdir/struct.out" 2>"$tmpdir/struct.err"
+ check test "$?" -eq 1
+-check grep -q 'E0701' "$tmpdir/logical.err"
++check grep -q 'E0701' "$tmpdir/struct.err"
+ 
+ cat >"$tmpdir/shift.lang" <<'EOF'
+ fn f() -> i32 {
+diff --git a/tests/m2/golden_test.sh b/tests/m2/golden_test.sh
+index e1d8307..6e40270 100755
+--- a/tests/m2/golden_test.sh
++++ b/tests/m2/golden_test.sh
+@@ -36,15 +36,17 @@ while read -r source expected; do
+         failures=$((failures + 1))
+     fi
+ done <<'EOF'
+-unsupported_while.lang E0701
++unsupported_loop.lang E0701
++break_outside_loop.lang E0503
++continue_outside_loop.lang E0503
+ nonassoc.lang E0101
+ unterminated_comment.lang E0102
+ missing_brace.lang E0101
+ unsupported_float.lang E0701
+ empty_char.lang E0003
+ else_if.lang E0701
+-let_mut.lang E0701
+-logical.lang E0701
++var_binding.lang E0701
++struct_decl.lang E0701
+ shift.lang E0701
+ EOF
+ 
+diff --git a/tests/parity/cross_backend.sh b/tests/parity/cross_backend.sh
+index 7969f5f..9be4291 100755
+--- a/tests/parity/cross_backend.sh
++++ b/tests/parity/cross_backend.sh
+@@ -36,6 +36,15 @@ for file in "$corpus_dir"/*.lang; do
+     if ! cmp -s "$tmpdir/llvm.err" "$tmpdir/native.err"; then
+         echo "FAIL $name: stderr differs"; diff "$tmpdir/llvm.err" "$tmpdir/native.err" || true; failures=$((failures+1)); continue
+     fi
++    expected="${file%.lang}.expected"
++    if [ -f "$expected" ]; then
++        if [ "$(tr -d '[:space:]' < "$expected")" != "$llvm_rc" ]; then
++            echo "FAIL $name: exit $llvm_rc, expected $(cat "$expected")"; failures=$((failures+1)); continue
++        fi
++        if [ -s "$tmpdir/llvm.err" ]; then
++            echo "FAIL $name: expected a clean run, got diagnostics"; cat "$tmpdir/llvm.err"; failures=$((failures+1)); continue
++        fi
++    fi
+     echo "PASS $name: rc=$llvm_rc"
+ done
+ echo "Cross-backend parity checks: $checks, failures: $failures"

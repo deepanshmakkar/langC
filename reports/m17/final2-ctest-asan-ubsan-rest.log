@@ -1,0 +1,76 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/asan-ubsan
+Test project /home/debianuser/projects/compiler/build/asan-ubsan
+      Start  1: langc_support_tests
+ 1/35 Test  #1: langc_support_tests ..............   Passed    0.12 sec
+      Start  2: langc_runtime_tests
+ 2/35 Test  #2: langc_runtime_tests ..............   Passed    0.07 sec
+      Start  3: langc_runtime_abi_tests
+ 3/35 Test  #3: langc_runtime_abi_tests ..........   Passed    0.18 sec
+      Start  4: langc_m15_tooling
+ 4/35 Test  #4: langc_m15_tooling ................   Passed    5.04 sec
+      Start  5: langc_cross_backend_parity
+ 5/35 Test  #5: langc_cross_backend_parity .......   Passed   11.98 sec
+      Start  6: langc_m17_parity
+ 6/35 Test  #6: langc_m17_parity .................   Passed    9.22 sec
+      Start  7: langc_reference_compare
+ 7/35 Test  #7: langc_reference_compare ..........   Passed    7.52 sec
+      Start  8: langc_frontend_tests
+ 8/35 Test  #8: langc_frontend_tests .............   Passed    0.04 sec
+      Start  9: langc_frontend_fuzz_smoke
+ 9/35 Test  #9: langc_frontend_fuzz_smoke ........   Passed    0.92 sec
+      Start 10: langc_m2_golden
+10/35 Test #10: langc_m2_golden ..................   Passed    0.85 sec
+      Start 11: langc_sema_tests
+11/35 Test #11: langc_sema_tests .................   Passed    3.64 sec
+      Start 12: langc_sema_contract
+12/35 Test #12: langc_sema_contract ..............   Passed    1.75 sec
+      Start 13: langc_ssa_ir_tests
+13/35 Test #13: langc_ssa_ir_tests ...............   Passed    0.19 sec
+      Start 14: langc_machine_ir_tests
+14/35 Test #14: langc_machine_ir_tests ...........   Passed    0.19 sec
+      Start 15: langc_m13_machine_alloc
+15/35 Test #15: langc_m13_machine_alloc ..........   Passed    0.03 sec
+      Start 16: langc_m13_backend
+16/35 Test #16: langc_m13_backend ................   Passed    0.05 sec
+      Start 17: langc_m14_backend
+17/35 Test #17: langc_m14_backend ................   Passed    0.05 sec
+      Start 18: langc_m14_native_compare
+18/35 Test #18: langc_m14_native_compare .........   Passed    5.24 sec
+      Start 19: langc_m13_source_backend
+19/35 Test #19: langc_m13_source_backend .........   Passed    4.86 sec
+      Start 20: langc_m12_call_abi
+20/35 Test #20: langc_m12_call_abi ...............   Passed    0.66 sec
+      Start 21: langc_m12_fat_abi
+21/35 Test #21: langc_m12_fat_abi ................   Passed    0.35 sec
+      Start 22: langc_ssa_opt_tests
+22/35 Test #22: langc_ssa_opt_tests ..............   Passed    3.25 sec
+      Start 23: langc_llvm_memory_tests
+23/35 Test #23: langc_llvm_memory_tests ..........   Passed    0.03 sec
+      Start 24: langc_ssa_tests
+24/35 Test #24: langc_ssa_tests ..................   Passed    0.03 sec
+      Start 25: langc_ownership_tests
+25/35 Test #25: langc_ownership_tests ............   Passed    0.05 sec
+      Start 26: langc_borrow_tests
+26/35 Test #26: langc_borrow_tests ...............   Passed    0.08 sec
+      Start 27: langc_generics_tests
+27/35 Test #27: langc_generics_tests .............   Passed    0.36 sec
+      Start 28: langc_closure_tests
+28/35 Test #28: langc_closure_tests ..............   Passed    0.03 sec
+      Start 29: langc_m4_e2e
+29/35 Test #29: langc_m4_e2e .....................   Passed    9.73 sec
+      Start 30: langc_m11_native
+30/35 Test #30: langc_m11_native .................   Passed    5.83 sec
+      Start 31: langc_m11_no_llvm
+31/35 Test #31: langc_m11_no_llvm ................   Passed    0.38 sec
+      Start 32: langc_bridge_contract
+32/35 Test #32: langc_bridge_contract ............   Passed   10.40 sec
+      Start 33: langc_m4_differential
+33/35 Test #33: langc_m4_differential ............   Passed    4.07 sec
+      Start 34: langc_help
+34/35 Test #34: langc_help .......................   Passed    0.02 sec
+      Start 35: langc_version_contract
+35/35 Test #35: langc_version_contract ...........   Passed    0.08 sec
+
+100% tests passed, 0 tests failed out of 35
+
+Total Test time (real) =  87.37 sec

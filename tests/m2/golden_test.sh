@@ -36,15 +36,17 @@ while read -r source expected; do
         failures=$((failures + 1))
     fi
 done <<'EOF'
-unsupported_while.lang E0701
+unsupported_loop.lang E0701
+break_outside_loop.lang E0503
+continue_outside_loop.lang E0503
 nonassoc.lang E0101
 unterminated_comment.lang E0102
 missing_brace.lang E0101
 unsupported_float.lang E0701
 empty_char.lang E0003
 else_if.lang E0701
-let_mut.lang E0701
-logical.lang E0701
+var_binding.lang E0701
+struct_decl.lang E0701
 shift.lang E0701
 EOF
 

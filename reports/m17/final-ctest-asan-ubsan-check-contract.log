@@ -1,0 +1,3 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/asan-ubsan
+Test project /home/debianuser/projects/compiler/build/asan-ubsan
+    Start 10: langc_check_contract

@@ -340,6 +340,16 @@ struct Loader {
             if (expression.while_body)
                 blocks.push_back(expression.while_body.get());
             break;
+        case Expr::Kind::For:
+            if (expression.condition)
+                exprs.push_back(expression.condition.get());
+            if (expression.for_body)
+                blocks.push_back(expression.for_body.get());
+            if (expression.for_init && expression.for_init->expr)
+                exprs.push_back(expression.for_init->expr.get());
+            if (expression.for_step && expression.for_step->expr)
+                exprs.push_back(expression.for_step->expr.get());
+            break;
         case Expr::Kind::Block:
             if (expression.block)
                 blocks.push_back(expression.block.get());
@@ -525,6 +535,16 @@ struct Loader {
                 if (expression->while_body)
                     blocks.push_back(expression->while_body.get());
                 break;
+            case Expr::Kind::For:
+                if (expression->condition)
+                    expressions.push_back(expression->condition.get());
+                if (expression->for_body)
+                    blocks.push_back(expression->for_body.get());
+                if (expression->for_init && expression->for_init->expr)
+                    expressions.push_back(expression->for_init->expr.get());
+                if (expression->for_step && expression->for_step->expr)
+                    expressions.push_back(expression->for_step->expr.get());
+                break;
             case Expr::Kind::Cast:
                 if (expression->operand)
                     expressions.push_back(expression->operand.get());
@@ -633,6 +653,16 @@ struct Loader {
                     expressions.push_back(expression->condition.get());
                 if (expression->while_body)
                     blocks.push_back(expression->while_body.get());
+                break;
+            case Expr::Kind::For:
+                if (expression->condition)
+                    expressions.push_back(expression->condition.get());
+                if (expression->for_body)
+                    blocks.push_back(expression->for_body.get());
+                if (expression->for_init && expression->for_init->expr)
+                    expressions.push_back(expression->for_init->expr.get());
+                if (expression->for_step && expression->for_step->expr)
+                    expressions.push_back(expression->for_step->expr.get());
                 break;
             default:
                 break;

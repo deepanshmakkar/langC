@@ -1,0 +1,21 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/asan-ubsan
+Test project /home/debianuser/projects/compiler/build/asan-ubsan
+      Start  1: langc_support_tests
+ 1/36 Test  #1: langc_support_tests ..............   Passed    0.37 sec
+      Start  2: langc_runtime_tests
+ 2/36 Test  #2: langc_runtime_tests ..............   Passed    0.30 sec
+      Start  3: langc_runtime_abi_tests
+ 3/36 Test  #3: langc_runtime_abi_tests ..........   Passed    0.17 sec
+      Start  4: langc_m15_tooling
+ 4/36 Test  #4: langc_m15_tooling ................   Passed   10.91 sec
+      Start  5: langc_cross_backend_parity
+ 5/36 Test  #5: langc_cross_backend_parity .......   Passed    9.12 sec
+      Start  6: langc_m17_parity
+ 6/36 Test  #6: langc_m17_parity .................   Passed    9.45 sec
+      Start  7: langc_reference_compare
+ 7/36 Test  #7: langc_reference_compare ..........   Passed    6.94 sec
+      Start  8: langc_frontend_tests
+ 8/36 Test  #8: langc_frontend_tests .............   Passed    0.03 sec
+      Start  9: langc_frontend_fuzz_smoke
+ 9/36 Test  #9: langc_frontend_fuzz_smoke ........   Passed    0.95 sec
+      Start 10: langc_check_contract

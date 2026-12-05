@@ -1,4 +1,5 @@
 fn f() -> i32 {
-    var x = 0;
+    loop {
+    }
     return 0;
 }

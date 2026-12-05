@@ -55,6 +55,12 @@ HirExpr::~HirExpr() {
         release(expression.lhs);
         release(expression.rhs);
         release(expression.condition);
+        if (expression.for_init) {
+            release(expression.for_init->expr);
+        }
+        if (expression.for_step) {
+            release(expression.for_step->expr);
+        }
         for (std::unique_ptr<HirExpr>& argument : expression.arguments) {
             release(argument);
         }

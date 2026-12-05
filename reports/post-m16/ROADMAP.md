@@ -4,7 +4,7 @@ Owner authorization D17 (2026-12-01). M1–M16 closed; normative spec read-only.
 
 Milestones (dependency order):
 
-- M17: Source-level loops (`while`) + control-flow lowering. (First implementation.)
+- M17: Source-level loops (`while`, `for`, `break`, `continue`), mutable bindings and assignment, short-circuit `&&`/`||` + control-flow lowering. Closed 2026-12-05 under owner `m00224` (D18); see `reports/m17/FINAL_REPORT.md`.
 - M18: Structs and enums (aggregates, construction, field access, pattern matching minimal).
 - M19: Arrays, slices, strings (layouts, indexing, bounds, ownership).
 - M20: Generics (functions + types, monomorphization).

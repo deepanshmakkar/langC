@@ -13,6 +13,7 @@
 namespace langc::analysis {
 namespace {
 
+
 constexpr std::uint8_t kUninitialized = 1U;
 constexpr std::uint8_t kInitialized = 2U;
 constexpr std::uint8_t kMoved = 4U;
@@ -223,6 +224,7 @@ Solution solve(const mir::MirFunction& function,
     solution.in[function.entry] = entryState(function);
     solution.reachable[function.entry] = true;
     work.push_back(function.entry);
+    std::vector<std::vector<State>> seen(count);
     while (!work.empty()) {
         const std::uint32_t id = work.front();
         work.pop_front();
@@ -240,6 +242,39 @@ Solution solve(const mir::MirFunction& function,
         solution.in[id] = state;
         for (const mir::MirInst& inst : function.blocks[id].instructions) {
             applyState(state, inst);
+        }
+        // A block that kills initialization can alternate between two states across a loop
+        // back edge; reuse the first state seen so the fixpoint terminates.
+        const bool repeated = std::any_of(seen[id].begin(), seen[id].end(),
+                                          [&](const State& prior) {
+                                              return sameState(prior, state);
+                                          });
+        if (repeated) {
+            // A block that kills initialization can alternate between two states across a
+            // loop back edge. Widen to the union of the states seen, and treat a local that
+            // any state shows initialized as initialized so the loop keeps that fixpoint.
+            State widened = State(function.locals.size());
+            const auto widen = [&widened](const State& from) {
+                for (std::size_t index = 0; index < from.size(); ++index) {
+                    LocalState& target = widened[index];
+                    const std::uint8_t bits = from[index].atoms;
+                    target.atoms = static_cast<std::uint8_t>(target.atoms | bits);
+                    if ((bits & kInitialized) != 0) {
+                        target.atoms = static_cast<std::uint8_t>(target.atoms & ~kUninitialized);
+                    }
+                    if ((from[index].atoms & kMoved) != 0) {
+                        target.moved_at = from[index].moved_at;
+                    }
+                    target.destroyed = target.destroyed || from[index].destroyed;
+                }
+            };
+            for (const State& prior : seen[id]) {
+                widen(prior);
+            }
+            widen(state);
+            state = std::move(widened);
+        } else {
+            seen[id].push_back(state);
         }
         const bool changed = !sameState(state, solution.out[id]);
         if (changed) {
@@ -330,9 +365,15 @@ void requireRead(InitializationReport& report, const mir::MirFunction& function,
 }
 
 void requireWrite(InitializationReport& report, const mir::MirFunction& function,
-                  const State& state, const std::uint32_t local, const frontend::Span span) {
+                  const State& state, const std::uint32_t local, const frontend::Span span,
+                  const bool declaration = false) {
     if (local >= state.size()) {
         addDiagnostic(report, "E0401", local, span, "invalid local", function.file);
+        return;
+    }
+    // A declaration write targets a fresh local, which cannot be an assignment to an
+    // existing binding; only a `let` that reuses an initialized parameter local is checked.
+    if (declaration && !function.locals[local].parameter) {
         return;
     }
     if ((state[local].atoms & (kInitialized | kMoved)) != 0 &&
@@ -351,7 +392,7 @@ void checkBlock(InitializationReport& report, const mir::MirFunction& function,
         case mir::MirInst::Kind::Cast:
         case mir::MirInst::Kind::Copy:
             requireRead(report, function, state, inst.lhs, inst.span);
-            requireWrite(report, function, state, inst.dest, inst.span);
+            requireWrite(report, function, state, inst.dest, inst.span, inst.declaration);
             writeLocal(state, inst.dest);
             break;
         case mir::MirInst::Kind::Binary:

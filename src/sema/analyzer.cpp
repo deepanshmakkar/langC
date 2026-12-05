@@ -347,6 +347,8 @@ class Analyzer final {
         }
         case frontend::Expr::Kind::While:
             return TypeKind::Unit;
+        case frontend::Expr::Kind::For:
+            return TypeKind::Unit;
         case frontend::Expr::Kind::Block:
             return expression.block ? constBlockType(*expression.block, depth + 1)
                                     : TypeKind::Error;
@@ -882,6 +884,15 @@ class Analyzer final {
                 break;
             case frontend::Stmt::Kind::Break:
             case frontend::Stmt::Kind::Continue: {
+                if (loop_depth_ == 0) {
+                    add("E0503", statement.span,
+                        statement.kind == frontend::Stmt::Kind::Break
+                            ? "`break` outside of a loop"
+                            : "`continue` outside of a loop");
+                    // The statement diverges, so the block carries no value of its own.
+                    last_return = true;
+                    break;
+                }
                 HirStmt out;
                 out.kind = statement.kind == frontend::Stmt::Kind::Break ? HirStmt::Kind::Break : HirStmt::Kind::Continue;
                 out.span = statement.span;
@@ -932,6 +943,7 @@ class Analyzer final {
         out.local = local_count_++;
         out.type = type;
         out.mutable_binding = statement.mutable_binding;
+        out.name = statement.name;
         if (scopes_.back().contains(statement.name)) {
             add("E0202", statement.span, "duplicate local binding `" + statement.name + "`");
         } else {
@@ -953,7 +965,7 @@ class Analyzer final {
             return;
         }
         if (!local->mutable_binding) {
-            add("E0410", statement.span, "cannot assign to immutable binding `" + statement.name + "`");
+            add("E0409", statement.span, "cannot assign to immutable binding `" + statement.name + "`");
             HirStmt out;
             out.kind = HirStmt::Kind::Assign;
             out.span = statement.span;
@@ -1000,6 +1012,7 @@ class Analyzer final {
         const bool allowed_statement =
             (out.expr->kind == HirExpr::Kind::Call ||
              out.expr->kind == HirExpr::Kind::While ||
+             out.expr->kind == HirExpr::Kind::For ||
              out.expr->kind == HirExpr::Kind::If ||
              out.expr->kind == HirExpr::Kind::Block) &&
             out.type == TypeKind::Unit;
@@ -1009,6 +1022,56 @@ class Analyzer final {
             out.type = TypeKind::Error;
         }
         hir.statements.push_back(std::move(out));
+    }
+
+    [[nodiscard]] std::unique_ptr<HirStmt> analyzeForPart(const frontend::Stmt& statement) {
+        HirBlock scratch;
+        switch (statement.kind) {
+        case frontend::Stmt::Kind::Let:
+            analyzeLet(statement, scratch);
+            break;
+        case frontend::Stmt::Kind::Assign:
+            analyzeAssign(statement, scratch);
+            break;
+        case frontend::Stmt::Kind::ExprStmt:
+            analyzeStatementExpression(statement, scratch);
+            break;
+        default:
+            add("E0101", statement.span, "unsupported `for` clause");
+            return nullptr;
+        }
+        if (scratch.statements.empty()) {
+            return nullptr;
+        }
+        return std::make_unique<HirStmt>(std::move(scratch.statements.front()));
+    }
+
+    TypeKind analyzeFor(const frontend::Expr& expression, std::unique_ptr<HirExpr>& out) {
+        if (!expression.condition || !expression.for_body) {
+            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+            return TypeKind::Error;
+        }
+        out = makeExpr(HirExpr::Kind::For, TypeKind::Unit, expression.span);
+        scopes_.emplace_back();
+        if (expression.for_init) {
+            out->for_init = analyzeForPart(*expression.for_init);
+        }
+        const TypeKind condition_type = analyzeExpr(*expression.condition, out->condition);
+        if (!isError(condition_type) && condition_type != TypeKind::Bool) {
+            add("E0301", expression.condition->span,
+                "for condition must be `bool`, found `" +
+                    std::string(typeName(condition_type)) + "`");
+        }
+        out->for_body = std::make_unique<HirBlock>();
+        ++loop_depth_;
+        analyzeBlock(*expression.for_body, *out->for_body);
+        --loop_depth_;
+        if (expression.for_step) {
+            out->for_step = analyzeForPart(*expression.for_step);
+        }
+        warnUnusedScope(scopes_.back());
+        scopes_.pop_back();
+        return TypeKind::Unit;
     }
 
     [[nodiscard]] TypeKind analyzeExpr(const frontend::Expr& expression,
@@ -1050,9 +1113,13 @@ class Analyzer final {
                     "while condition must be `bool`, found `" + std::string(typeName(condition_type)) + "`");
             }
             out->while_body = std::make_unique<HirBlock>();
+            ++loop_depth_;
             analyzeBlock(*expression.while_body, *out->while_body);
+            --loop_depth_;
             return TypeKind::Unit;
         }
+        case frontend::Expr::Kind::For:
+            return analyzeFor(expression, out);
         case frontend::Expr::Kind::Block:
             return analyzeBlockExpression(expression, out);
         case frontend::Expr::Kind::Unsafe:
@@ -1502,6 +1569,7 @@ class Analyzer final {
     std::unordered_set<std::string> duplicate_functions_;
     std::vector<std::unordered_map<std::string, Local>> scopes_;
     std::size_t local_count_ = 0;
+    std::size_t loop_depth_ = 0;
     TypeKind current_result_ = TypeKind::Unit;
 };
 

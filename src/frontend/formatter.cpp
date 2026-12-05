@@ -104,24 +104,15 @@ bool binaryOperator(const TokenKind kind) {
 }
 
 bool wordLike(const TokenKind kind) {
+    if (kind >= TokenKind::KwModule && kind <= TokenKind::KwSelfType) {
+        return true;
+    }
     switch (kind) {
     case TokenKind::Identifier:
     case TokenKind::Integer:
     case TokenKind::Float:
     case TokenKind::Char:
     case TokenKind::String:
-    case TokenKind::KwModule:
-    case TokenKind::KwUse:
-    case TokenKind::KwAs:
-    case TokenKind::KwPub:
-    case TokenKind::KwExtern:
-    case TokenKind::KwUnsafe:
-    case TokenKind::KwFn:
-    case TokenKind::KwConst:
-    case TokenKind::KwLet:
-    case TokenKind::KwReturn:
-    case TokenKind::KwTrue:
-    case TokenKind::KwFalse:
         return true;
     default:
         return false;
