@@ -1,0 +1,12 @@
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+fn main() -> i32 {
+    let mut a: Point = Point { x: 2, y: 3 };
+    let b: Point = a;
+    a.x = 99;
+    a.y = 99;
+    return b.x + b.y;
+}

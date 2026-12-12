@@ -28,6 +28,8 @@ enum class TypeKind : std::uint8_t {
     Error
 };
 
+inline constexpr std::uint32_t kNoTypeId = 0xFFFFFFFFU;
+
 [[nodiscard]] const char* typeName(TypeKind type) noexcept;
 
 struct HirExpr;

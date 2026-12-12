@@ -49,6 +49,7 @@ class Parser final {
                                             bool is_declaration = false, bool is_test = false);
     [[nodiscard]] std::vector<std::unique_ptr<Function>> parseExtern();
     std::unique_ptr<Const> parseConst(bool is_public);
+    AggregateDecl parseAggregate(bool is_public);
     std::unique_ptr<Parameter> parseParameter();
     Type parseType(bool allow_unit, std::string_view unit_error = "unit parameters");
     std::unique_ptr<Block> parseBlock();
@@ -65,6 +66,8 @@ class Parser final {
     std::unique_ptr<Expr> parseIf();
     std::unique_ptr<Expr> parseWhile();
     std::unique_ptr<Expr> parseFor();
+    std::unique_ptr<Expr> parseMatch();
+    Pattern parsePattern();
 
     const std::vector<Token>& tokens_;
     std::string file_;

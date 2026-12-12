@@ -1,0 +1,2399 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 039477d..f5fb19e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -234,6 +234,11 @@ set_tests_properties(langc_cross_backend_parity PROPERTIES
+ set_tests_properties(langc_m17_parity PROPERTIES
+                      TIMEOUT 120)
+ 
++    add_test(NAME langc_m18_parity
++         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/parity/cross_backend.sh $<TARGET_FILE:langc> ${CMAKE_CURRENT_SOURCE_DIR}/tests/parity/m18)
++set_tests_properties(langc_m18_parity PROPERTIES
++                     TIMEOUT 120)
++
+     add_test(NAME langc_reference_compare
+          COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/parity/reference_compare.sh $<TARGET_FILE:langc> $<TARGET_FILE:langc_evaluator_driver>)
+ set_tests_properties(langc_reference_compare PROPERTIES
+diff --git a/SCOPE.md b/SCOPE.md
+index d071fcf..f246a73 100644
+--- a/SCOPE.md
++++ b/SCOPE.md
+@@ -590,3 +590,40 @@ Owner authorization `m00224` closes M17 as the §3 subset plus:
+ Still excluded and unchanged: unary `!` on `bool`, `loop` expressions, labelled or nested-function control flow, `match`, `var` bindings, structs, enums, arrays, slices, strings, traits, generics, closures, and every other §3/§5 exclusion.
+ 
+ M17 acceptance requires the six build configurations, the M17 cross-backend parity corpus (`tests/parity/m17`), the corrected M2 negative goldens (`unsupported_loop.lang`, `var_binding.lang`, `struct_decl.lang`) and an independent reviewer verdict. See `reports/m17/` and `research/DECISION_LOG.md` (D18).
++
++### M18 owner decision — structs and enums (2026-12-06)
++
++Owner authorization `m00885` continues the D17 programme with M18: nominal `struct` and `enum`
++declarations, construction, field access and minimal pattern matching.
++
++- Declarations: `struct Name { field: type, ... }` and `enum Name { Variant, Variant(type), ... }`
++  at module top level, `pub` accepted. Fields and variants must have unique names (`E0202`).
++  A field or variant type that is not a declared aggregate or a scalar is `E0201` when unknown.
++- Types: a declared aggregate name is usable as a local type annotation. Aggregate values are
++  copied by value on binding and assignment.
++- Construction: struct literals `Name { field: expression, ... }` require every field exactly once
++  (missing or unknown field is `E0201`, wrong field type is `E0301`); enum values are built with
++  `Enum::Variant` (no payload) or `Enum::Variant(expression)` (one payload). A payload supplied for
++  a payload-less variant, or omitted for a payload-carrying variant, is `E0201`.
++- Access: `place.field` reads a scalar field; `place.field = expression;` and nested field
++  assignment write one. Reading a whole aggregate, or a sub-aggregate, outside a `let` initializer
++  or assignment target is `E0701`.
++- Pattern matching: `match scrutinee { pattern => block-or-unit-expression, ... }` over an enum, a
++  `bool` or an integer. Patterns are `_`, `true`/`false`, integer literals and `Enum::Variant`
++  (optionally `(binding)` to name the payload). Non-exhaustive matches are `E0501`; duplicate or
++  unreachable arms, including arms after `_`, are `E0502`; a payload binding on a payload-less
++  variant is `E0201`; a variant from another enum is `E0301`. Match arms must evaluate to `unit`
++  in this milestone (`E0701`); the match expression is `unit`.
++- Implementation boundary: aggregates are flattened during analysis into one scalar local per
++  leaf, so HIR, MIR, SSA and both backends remain scalar; aggregate layout is one contiguous slot
++  per leaf in declaration order.
++
++Still excluded and unchanged: aggregate function parameters and results (the ABI work is deferred),
++enum payloads of aggregate type, pointers/references to aggregates, generic or recursive
++aggregates by value, cross-module aggregate references, `impl` blocks, `Drop`, `match` on a
++struct, direct field access on an enum without matching, `if let`/`while let`, OR/guard/range/
++nested patterns, and every M17 exclusion that remains (`!` on `bool`, `loop`, `var`).
++
++M18 acceptance requires the six build configurations, the M18 cross-backend parity corpus
++(`tests/parity/m18`), the extended M2 negative goldens and an independent reviewer verdict. See
++`reports/m18/` and `research/DECISION_LOG.md` (D19).
+diff --git a/include/langc/frontend/ast.h b/include/langc/frontend/ast.h
+index d406077..5c7b955 100644
+--- a/include/langc/frontend/ast.h
++++ b/include/langc/frontend/ast.h
+@@ -2,12 +2,16 @@
+ 
+ #include "langc/frontend/source.h"
+ 
++#include <cstdint>
+ #include <memory>
+ #include <string>
++#include <unordered_map>
+ #include <vector>
+ 
+ namespace langc::frontend {
+ 
++inline constexpr std::uint32_t kNoAggregate = 0xFFFFFFFFU;
++
+ struct Type {
+     enum class Kind : std::uint8_t {
+         I8,
+@@ -24,14 +28,52 @@ struct Type {
+         F64,
+         Bool,
+         Unit,
++        // A declared `struct`/`enum` name; sema resolves it against `Program::aggregates`.
++        Named,
+         Error
+     };
++    Type() = default;
++    Type(const Kind kind_value, const Span span_value) noexcept
++        : kind(kind_value), span(span_value) {}
++    Type(const Kind kind_value, const Span span_value, std::string name_value) noexcept
++        : kind(kind_value), span(span_value), name(std::move(name_value)) {}
++
+     Kind kind = Kind::Error;
+     Span span;
++    // Name of the declared aggregate for `Named`; sema fills the resolved type id.
++    std::string name;
++    std::uint32_t type_id = kNoAggregate;
+ };
+ 
+ struct Expr;
+ struct Block;
++struct Stmt;
++
++struct FieldInit {
++    std::string name;
++    std::unique_ptr<Expr> value;
++    Span span;
++};
++
++// M18 pattern subset: wildcard, `bool`/integer literals, and one enum variant with an
++// optional payload binding. Anything richer stays unsupported.
++struct Pattern {
++    enum class Kind : std::uint8_t { Wildcard, BoolLiteral, IntegerLiteral, Variant };
++    Kind kind = Kind::Wildcard;
++    bool bool_value = false;
++    std::string integer_text;
++    std::string variant;
++    std::uint32_t variant_index = kNoAggregate;
++    std::string binding;
++    bool has_binding = false;
++    Span span;
++};
++
++struct MatchArm {
++    Pattern pattern;
++    std::unique_ptr<Expr> value;
++    Span span;
++};
+ 
+ struct Stmt {
+     enum class Kind : std::uint8_t { Let, Assign, Return, ExprStmt, Break, Continue, Error };
+@@ -42,6 +84,8 @@ struct Stmt {
+     bool has_type = false;
+     bool mutable_binding = false;
+     std::unique_ptr<Expr> expr;
++    // Assignment target when it is a field place such as `point.x`.
++    std::unique_ptr<Expr> place;
+ };
+ 
+ struct Block {
+@@ -73,6 +117,9 @@ struct Expr {
+         Block,
+         Cast,
+         Unsafe,
++        StructLiteral,
++        Field,
++        Match,
+         Error,
+     };
+     enum class UnaryOp : std::uint8_t { Negate, BoolNot, BitNot, Unsupported };
+@@ -119,6 +166,15 @@ struct Expr {
+     std::unique_ptr<Expr> else_if;
+     std::unique_ptr<Block> block;
+     Type cast_type;
++    // Aggregate construction, field access and `match`. Enum variants reuse `Name`/`Call`
++    // with a `Enum::Variant` path resolved by sema.
++    std::string aggregate_name;
++    std::uint32_t type_id = kNoAggregate;
++    std::vector<FieldInit> field_inits;
++    std::unique_ptr<Expr> base;
++    std::string field_name;
++    std::unique_ptr<Expr> scrutinee;
++    std::vector<MatchArm> match_arms;
+ };
+ 
+ struct Parameter {
+@@ -160,11 +216,34 @@ struct Const {
+     std::string module_path;
+ };
+ 
++struct FieldDecl {
++    std::string name;
++    Type type;
++    bool has_type = true;
++    Span span;
++};
++
++// A struct declaration lists fields in order; an enum lists variants in order, where a
++// variant may carry one payload type (`has_type`).
++struct AggregateDecl {
++    enum class Kind : std::uint8_t { Struct, Enum };
++    Kind kind = Kind::Struct;
++    std::string name;
++    std::vector<FieldDecl> fields;
++    std::uint32_t type_id = kNoAggregate;
++    Span span;
++    bool is_public = false;
++    std::string module_path;
++};
++
+ struct Program {
+     std::vector<std::string> module_path;
+     std::vector<Use> uses;
+     std::vector<Function> functions;
+     std::vector<Const> constants;
++    std::vector<AggregateDecl> aggregates;
++    std::unordered_map<std::string, std::uint32_t> aggregate_ids;
++    std::string root_module;
+     std::string file;
+ };
+ 
+diff --git a/include/langc/frontend/parser.h b/include/langc/frontend/parser.h
+index f66467d..2702d32 100644
+--- a/include/langc/frontend/parser.h
++++ b/include/langc/frontend/parser.h
+@@ -49,6 +49,7 @@ class Parser final {
+                                             bool is_declaration = false, bool is_test = false);
+     [[nodiscard]] std::vector<std::unique_ptr<Function>> parseExtern();
+     std::unique_ptr<Const> parseConst(bool is_public);
++    AggregateDecl parseAggregate(bool is_public);
+     std::unique_ptr<Parameter> parseParameter();
+     Type parseType(bool allow_unit, std::string_view unit_error = "unit parameters");
+     std::unique_ptr<Block> parseBlock();
+@@ -65,6 +66,8 @@ class Parser final {
+     std::unique_ptr<Expr> parseIf();
+     std::unique_ptr<Expr> parseWhile();
+     std::unique_ptr<Expr> parseFor();
++    std::unique_ptr<Expr> parseMatch();
++    Pattern parsePattern();
+ 
+     const std::vector<Token>& tokens_;
+     std::string file_;
+diff --git a/include/langc/sema/hir.h b/include/langc/sema/hir.h
+index 02baf63..dd18931 100644
+--- a/include/langc/sema/hir.h
++++ b/include/langc/sema/hir.h
+@@ -28,6 +28,8 @@ enum class TypeKind : std::uint8_t {
+     Error
+ };
+ 
++inline constexpr std::uint32_t kNoTypeId = 0xFFFFFFFFU;
++
+ [[nodiscard]] const char* typeName(TypeKind type) noexcept;
+ 
+ struct HirExpr;
+diff --git a/reports/post-m16/ROADMAP.md b/reports/post-m16/ROADMAP.md
+index 8ba3e60..5b10f00 100644
+--- a/reports/post-m16/ROADMAP.md
++++ b/reports/post-m16/ROADMAP.md
+@@ -5,7 +5,7 @@ Owner authorization D17 (2026-12-01). M1–M16 closed; normative spec read-only.
+ Milestones (dependency order):
+ 
+ - M17: Source-level loops (`while`, `for`, `break`, `continue`), mutable bindings and assignment, short-circuit `&&`/`||` + control-flow lowering. Closed 2026-12-05 under owner `m00224` (D18); see `reports/m17/FINAL_REPORT.md`.
+-- M18: Structs and enums (aggregates, construction, field access, pattern matching minimal).
++- M18: Structs and enums (aggregates, construction, field access, pattern matching minimal). In progress under owner `m00885` (D19); see `reports/m18/FINAL_REPORT.md`.
+ - M19: Arrays, slices, strings (layouts, indexing, bounds, ownership).
+ - M20: Generics (functions + types, monomorphization).
+ - M21: Traits (definitions, impls, resolution, coherence).
+diff --git a/research/DECISION_LOG.md b/research/DECISION_LOG.md
+index 48ed306..3414fb5 100644
+--- a/research/DECISION_LOG.md
++++ b/research/DECISION_LOG.md
+@@ -178,3 +178,13 @@ Owner authorization: implement previously deferred language capabilities (struct
+ - Ownership fixes required to make loops usable: loop-local `let` initialisation is no longer reported as `E0409`; the initialization fixpoint terminates on blocks that both kill and re-initialise a local; MIR locals carry binding names so diagnostics name the binding instead of `#N`.
+ - Records: `SCOPE.md` §12, this D18 entry, `PROJECT_LEDGER.md`, `reports/m17/`.
+ - Evidence: owner message `m00224`; `reports/m17/OWNER_BLOCKER.md`.
++
++## D19 — M18 scope: structs and enums, sema-flattened aggregates (2026-12-06)
++
++- Context: M17 closed (`reports/m17/review-round2.txt`, commit `affe1fe`). M18 is the next D17 roadmap milestone: "structs and enums (aggregates, construction, field access, pattern matching minimal)".
++- Decision: owner `m00885` ("continue on the next milestone"). M18 delivers same-module nominal structs and enums, struct literals, `Enum::Variant`/`Enum::Variant(payload)` construction, scalar field read/write (including nested paths), and `match` over enums, `bool` and integer scrutinees with `_`, literal and variant patterns. Full statement of the accepted subset in `SCOPE.md` §15.
++- Implementation boundary chosen to keep the milestone reviewable: sema flattens each aggregate value into one scalar local per leaf (`__tag`/`__payload.<V>` for enums, dotted paths for nested structs), so no new HIR/MIR/SSA value kind, aggregate ABI, or backend lowering is introduced.
++- Deferred to later milestones (all `E0701`): aggregate parameters and results (ABI/sret work), enum payloads of aggregate type, aggregate pointers/references, generic/recursive aggregates, cross-module aggregates, `impl`/`Drop`, `match` on structs, `if let`/`while let`, OR/guard/nested patterns.
++- Consequential test changes: `tests/golden/negative/struct_decl.lang` no longer holds (structs are legal); it is replaced by `trait_decl.lang E0701`, and `tests/m2/frontend_contract_test.sh` checks a `trait` declaration instead of a `struct` declaration. New M18 negatives cover `E0201`, `E0202`, `E0301`, `E0409`, `E0501`, `E0502` and `E0701`.
++- Records: `SCOPE.md` §15, this D19 entry, `PROJECT_LEDGER.md`, `reports/m18/`.
++- Evidence: owner message `m00885`; `reports/m18/FINAL_REPORT.md`.
+diff --git a/src/frontend/ast.cpp b/src/frontend/ast.cpp
+index 9ec6534..4793278 100644
+--- a/src/frontend/ast.cpp
++++ b/src/frontend/ast.cpp
+@@ -66,6 +66,22 @@ void detachChildren(Expr& expr, std::vector<std::unique_ptr<Expr>>& pending,
+     case Expr::Kind::Cast:
+         pushExpr(expr.operand, pending);
+         break;
++    case Expr::Kind::StructLiteral:
++        for (FieldInit& init : expr.field_inits) {
++            pushExpr(init.value, pending);
++        }
++        expr.field_inits.clear();
++        break;
++    case Expr::Kind::Field:
++        pushExpr(expr.base, pending);
++        break;
++    case Expr::Kind::Match:
++        pushExpr(expr.scrutinee, pending);
++        for (MatchArm& arm : expr.match_arms) {
++            pushExpr(arm.value, pending);
++        }
++        expr.match_arms.clear();
++        break;
+     case Expr::Kind::Integer:
+     case Expr::Kind::Float:
+     case Expr::Kind::Bool:
+@@ -79,6 +95,7 @@ void detachChildren(Expr& expr, std::vector<std::unique_ptr<Expr>>& pending,
+ void detachChildren(Block& block, std::vector<std::unique_ptr<Expr>>& pending) {
+     for (Stmt& statement : block.statements) {
+         pushExpr(statement.expr, pending);
++        pushExpr(statement.place, pending);
+     }
+     block.statements.clear();
+     pushExpr(block.tail, pending);
+diff --git a/src/frontend/package.cpp b/src/frontend/package.cpp
+index b2e9eb5..2060f6c 100644
+--- a/src/frontend/package.cpp
++++ b/src/frontend/package.cpp
+@@ -430,6 +430,18 @@ struct Loader {
+         return false;
+     }
+ 
++    [[nodiscard]] bool isAggregateName(const std::string& name) const {
++        for (const Loaded& loaded : modules) {
++            for (const AggregateDecl& declaration : loaded.program.aggregates) {
++                if (declaration.name == name) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+     void rewriteFunction(Function& function, const std::string& module,
+                          const std::unordered_map<std::string, std::string>& imports,
+                          const std::map<std::string, std::string>& items) {
+@@ -478,7 +490,8 @@ struct Loader {
+                                 message += "` is private";
+                                 addError(function.file, expression->span, "E0203", message);
+                             }
+-                        } else {
++                        } else if (!isAggregateName(prefix)) {
++                            // `Enum::Variant(payload)` is resolved by sema.
+                             addError(function.file, expression->span, "E0701",
+                                      "qualified path `" + original +
+                                          "` does not resolve to an imported module item");
+@@ -549,6 +562,24 @@ struct Loader {
+                 if (expression->operand)
+                     expressions.push_back(expression->operand.get());
+                 break;
++            case Expr::Kind::StructLiteral:
++                for (const FieldInit& init : expression->field_inits) {
++                    if (init.value)
++                        expressions.push_back(init.value.get());
++                }
++                break;
++            case Expr::Kind::Field:
++                if (expression->base)
++                    expressions.push_back(expression->base.get());
++                break;
++            case Expr::Kind::Match:
++                if (expression->scrutinee)
++                    expressions.push_back(expression->scrutinee.get());
++                for (const MatchArm& arm : expression->match_arms) {
++                    if (arm.value)
++                        expressions.push_back(arm.value.get());
++                }
++                break;
+             case Expr::Kind::Name: {
+                 const std::string original = expression->text;
+                 const std::size_t split = original.rfind("::");
+@@ -563,7 +594,8 @@ struct Loader {
+                                      "`" + key + "` is private");
+                         }
+                         expression->text = found->second;
+-                    } else {
++                    } else if (!isAggregateName(prefix)) {
++                        // `Enum::Variant` paths are resolved by sema, not by module imports.
+                         addError(function.file, expression->span, "E0701",
+                                  "path expression `" + original + "` does not resolve");
+                     }
+@@ -797,6 +829,7 @@ struct Loader {
+         package.ok = !diagnostics.hasErrors();
+         package.diagnostics = diagnostics.diagnostics();
+         package.program.file = modules.empty() ? "" : modules.front().path;
++        package.program.root_module = modules.empty() ? "crate" : modules.front().module_path;
+         for (Loaded& loaded : modules) {
+             for (frontend::Const& constant : loaded.program.constants) {
+                 constant.file = loaded.path;
+@@ -806,6 +839,10 @@ struct Loader {
+             for (Function& function : loaded.program.functions) {
+                 package.program.functions.push_back(std::move(function));
+             }
++            for (frontend::AggregateDecl& declaration : loaded.program.aggregates) {
++                declaration.module_path = loaded.module_path;
++                package.program.aggregates.push_back(std::move(declaration));
++            }
+             package.sources.push_back(std::move(loaded.source));
+         }
+         return package;
+diff --git a/src/frontend/parser.cpp b/src/frontend/parser.cpp
+index 32f20ea..e31a6ae 100644
+--- a/src/frontend/parser.cpp
++++ b/src/frontend/parser.cpp
+@@ -32,6 +32,7 @@ std::unique_ptr<Expr> makeError(const Span span) {
+     case Expr::Kind::For:
+     case Expr::Kind::Block:
+     case Expr::Kind::Unsafe:
++    case Expr::Kind::Match:
+         return true;
+     default:
+         return false;
+@@ -427,6 +428,10 @@ Program Parser::parse() {
+                 }
+                 continue;
+             }
++            if (!unsafe_fn && (at(TokenKind::KwStruct) || at(TokenKind::KwEnum))) {
++                program.aggregates.push_back(parseAggregate(true));
++                continue;
++            }
+             unsupported(current(), "this public item");
+             skipBalancedItem();
+             continue;
+@@ -481,8 +486,11 @@ Program Parser::parse() {
+             skipBalancedItem();
+             continue;
+         }
+-        if (at(TokenKind::KwStruct) || at(TokenKind::KwEnum) || at(TokenKind::KwTrait) ||
+-            at(TokenKind::KwImpl)) {
++        if (at(TokenKind::KwStruct) || at(TokenKind::KwEnum)) {
++            program.aggregates.push_back(parseAggregate(false));
++            continue;
++        }
++        if (at(TokenKind::KwTrait) || at(TokenKind::KwImpl)) {
+             unsupported(current(), "this top-level item");
+             skipBalancedItem();
+             continue;
+@@ -526,6 +534,64 @@ std::unique_ptr<Const> Parser::parseConst(const bool is_public) {
+     return constant;
+ }
+ 
++AggregateDecl Parser::parseAggregate(const bool is_public) {
++    const Token start = current();
++    const bool is_enum = at(TokenKind::KwEnum);
++    advance();
++    AggregateDecl declaration;
++    declaration.kind = is_enum ? AggregateDecl::Kind::Enum : AggregateDecl::Kind::Struct;
++    declaration.is_public = is_public;
++    if (!at(TokenKind::Identifier)) {
++        error("E0101", current(), "expected a name");
++        skipBalancedItem();
++        declaration.span = Span{start.span.byte_start, previous().span.byte_end};
++        return declaration;
++    }
++    declaration.name = std::string(current().text);
++    advance();
++    if (!expect(TokenKind::LBrace, "'{'")) {
++        skipBalancedItem();
++        declaration.span = Span{start.span.byte_start, previous().span.byte_end};
++        return declaration;
++    }
++    while (!at(TokenKind::RBrace) && !atEnd() && !aborted_) {
++        if (!at(TokenKind::Identifier)) {
++            error("E0101", current(), is_enum ? "expected a variant name" : "expected a field name");
++            skipStatement();
++            continue;
++        }
++        FieldDecl field;
++        field.name = std::string(current().text);
++        field.span = current().span;
++        advance();
++        if (is_enum) {
++            if (at(TokenKind::LParen)) {
++                advance();
++                field.type = parseType(false);
++                field.has_type = true;
++                expect(TokenKind::RParen, "')'");
++            } else {
++                field.type = Type{Type::Kind::Unit, field.span};
++                field.has_type = false;
++            }
++        } else {
++            if (!expect(TokenKind::Colon, "':'")) {
++                skipStatement();
++                continue;
++            }
++            field.type = parseType(false);
++            field.has_type = true;
++        }
++        declaration.fields.push_back(std::move(field));
++        if (!match(TokenKind::Comma)) {
++            break;
++        }
++    }
++    expect(TokenKind::RBrace, "'}'");
++    declaration.span = Span{start.span.byte_start, previous().span.byte_end};
++    return declaration;
++}
++
+ std::vector<std::string> Parser::parseAttributes() {
+     std::vector<std::string> attributes;
+     while (at(TokenKind::Hash)) {
+@@ -773,8 +839,15 @@ Type Parser::parseType(const bool allow_unit, const std::string_view unit_error)
+             }
+             return Type{Type::Kind::Unit, token.span};
+         }
+-        unsupported(token, "type `" + std::string(name) + "`");
+-        return Type{Type::Kind::Error, token.span};
++        if (name == "char" || name == "str" || name == "Self") {
++            unsupported(token, "type `" + std::string(name) + "`");
++            return Type{Type::Kind::Error, token.span};
++        }
++        Type named;
++        named.kind = Type::Kind::Named;
++        named.span = token.span;
++        named.name = std::string(name);
++        return named;
+     }
+     if (at(TokenKind::LParen)) {
+         advance();
+@@ -1022,7 +1095,8 @@ std::unique_ptr<Block> Parser::parseBlock() {
+             break;
+         }
+         if (at(TokenKind::Assign)) {
+-            if (expression->kind != Expr::Kind::Name) {
++            const bool field_place = expression->kind == Expr::Kind::Field;
++            if (expression->kind != Expr::Kind::Name && !field_place) {
+                 unsupported(current(), "assignments to non-variables");
+                 skipToSemicolon();
+                 continue;
+@@ -1039,7 +1113,11 @@ std::unique_ptr<Block> Parser::parseBlock() {
+             Stmt statement;
+             statement.kind = Stmt::Kind::Assign;
+             statement.span = Span{expression->span.byte_start, previous().span.byte_end};
+-            statement.name = expression->text;
++            if (field_place) {
++                statement.place = std::move(expression);
++            } else {
++                statement.name = expression->text;
++            }
+             statement.expr = std::move(rhs);
+             block.statements.push_back(std::move(statement));
+             continue;
+@@ -1411,20 +1489,58 @@ std::unique_ptr<Expr> Parser::parsePostfix() {
+         }
+         if (at(TokenKind::LBrace) && expression->kind == Expr::Kind::Name &&
+             allow_struct_literals_) {
+-            const std::uint32_t start = expression->span.byte_start;
+-            unsupported(current(), "struct literals");
+-            skipBalanced(TokenKind::LBrace, TokenKind::RBrace);
+-            expression = makeError(Span{start, previous().span.byte_end});
++            const Token open = current();
++            if (!enterNesting()) {
++                return makeError(Span{expression->span.byte_start, open.span.byte_end});
++            }
++            advance();
++            auto literal = makeExpr(Expr::Kind::StructLiteral, Span{expression->span.byte_start,
++                                                                    open.span.byte_end});
++            literal->aggregate_name = expression->text;
++            while (!at(TokenKind::RBrace) && !atEnd() && !aborted_) {
++                if (!at(TokenKind::Identifier)) {
++                    error("E0101", current(), "expected a field name");
++                    synchronizeStatement();
++                    continue;
++                }
++                FieldInit init;
++                init.name = std::string(current().text);
++                init.span = current().span;
++                advance();
++                if (!expect(TokenKind::Colon, "':'" ) ) {
++                    synchronizeStatement();
++                    continue;
++                }
++                init.value = parseExpression();
++                literal->field_inits.push_back(std::move(init));
++                if (!match(TokenKind::Comma)) {
++                    break;
++                }
++            }
++            leaveNesting();
++            if (aborted_) {
++                return makeError(Span{expression->span.byte_start, previous().span.byte_end});
++            }
++            if (!expect(TokenKind::RBrace, "'}'")) {
++                return makeError(Span{expression->span.byte_start, previous().span.byte_end});
++            }
++            literal->span.byte_end = previous().span.byte_end;
++            expression = std::move(literal);
+             continue;
+         }
+         if (at(TokenKind::Dot)) {
+-            const std::uint32_t start = expression->span.byte_start;
+-            unsupported(current(), "field access");
+             advance();
+-            if (at(TokenKind::Identifier) || at(TokenKind::Integer)) {
+-                advance();
++            if (!at(TokenKind::Identifier)) {
++                error("E0101", current(), "expected a field name");
++                expression = makeError(Span{expression->span.byte_start, previous().span.byte_end});
++                continue;
+             }
+-            expression = makeError(Span{start, previous().span.byte_end});
++            auto field = makeExpr(Expr::Kind::Field,
++                                  Span{expression->span.byte_start, current().span.byte_end});
++            field->base = std::move(expression);
++            field->field_name = std::string(current().text);
++            advance();
++            expression = std::move(field);
+             continue;
+         }
+         if (at(TokenKind::KwAs)) {
+@@ -1585,6 +1701,7 @@ std::unique_ptr<Expr> Parser::parsePrimary() {
+         advance();
+         return makeError(token.span);
+     case TokenKind::KwMatch:
++        return parseMatch();
+     case TokenKind::KwLoop:
+     case TokenKind::KwWhile:
+     case TokenKind::KwMove:
+@@ -1657,4 +1774,117 @@ std::unique_ptr<Expr> Parser::parseIf() {
+     return expression;
+ }
+ 
++std::unique_ptr<Expr> Parser::parseMatch() {
++    const Token start = current();
++    if (!enterNesting()) {
++        return makeError(start.span);
++    }
++    advance();
++    const bool previous_struct_setting = allow_struct_literals_;
++    allow_struct_literals_ = false;
++    auto scrutinee = parseExpression();
++    allow_struct_literals_ = previous_struct_setting;
++    if (aborted_) {
++        leaveNesting();
++        return makeError(start.span);
++    }
++    auto expression = makeExpr(Expr::Kind::Match, Span{start.span.byte_start, previous().span.byte_end});
++    expression->scrutinee = std::move(scrutinee);
++    if (!expect(TokenKind::LBrace, "'{'")) {
++        leaveNesting();
++        return expression;
++    }
++    while (!at(TokenKind::RBrace) && !atEnd() && !aborted_) {
++        MatchArm arm;
++        arm.pattern = parsePattern();
++        arm.span = arm.pattern.span;
++        if (!expect(TokenKind::FatArrow, "'=>'")) {
++            synchronizeStatement();
++            continue;
++        }
++        arm.value = parseExpression();
++        if (arm.value != nullptr) {
++            arm.span = Span{arm.pattern.span.byte_start, arm.value->span.byte_end};
++        }
++        expression->match_arms.push_back(std::move(arm));
++        // A block-bodied arm needs no trailing comma, so only `}` ends the list.
++        match(TokenKind::Comma);
++        if (at(TokenKind::RBrace) || atEnd()) {
++            break;
++        }
++    }
++    expect(TokenKind::RBrace, "'}'");
++    leaveNesting();
++    expression->span.byte_end = previous().span.byte_end;
++    return expression;
++}
++
++Pattern Parser::parsePattern() {
++    Pattern pattern;
++    if (at(TokenKind::Identifier)) {
++        const Token token = current();
++        if (token.text == "_") {
++            advance();
++            pattern.kind = Pattern::Kind::Wildcard;
++            pattern.span = token.span;
++            return pattern;
++        }
++        advance();
++        std::string path(token.text);
++        while (at(TokenKind::ColonColon)) {
++            advance();
++            if (!at(TokenKind::Identifier)) {
++                error("E0101", current(), "expected a path segment");
++                break;
++            }
++            path += "::";
++            path += current().text;
++            advance();
++        }
++        pattern.kind = Pattern::Kind::Variant;
++        pattern.variant = std::move(path);
++        pattern.span = Span{token.span.byte_start, previous().span.byte_end};
++        if (at(TokenKind::LParen)) {
++            advance();
++            if (!at(TokenKind::Identifier)) {
++                error("E0101", current(), "expected a binding name");
++                pattern.span.byte_end = previous().span.byte_end;
++                return pattern;
++            }
++            pattern.binding = std::string(current().text);
++            pattern.has_binding = true;
++            advance();
++            if (at(TokenKind::Comma)) {
++                error("E0101", current(), "expected `)`");
++                return pattern;
++            }
++            expect(TokenKind::RParen, "')'");
++            pattern.span.byte_end = previous().span.byte_end;
++        }
++        return pattern;
++    }
++    if (at(TokenKind::KwTrue) || at(TokenKind::KwFalse)) {
++        const Token token = current();
++        advance();
++        pattern.kind = Pattern::Kind::BoolLiteral;
++        pattern.bool_value = token.kind == TokenKind::KwTrue;
++        pattern.span = token.span;
++        return pattern;
++    }
++    if (at(TokenKind::Integer)) {
++        const Token token = current();
++        advance();
++        pattern.kind = Pattern::Kind::IntegerLiteral;
++        pattern.integer_text = std::string(token.text);
++        pattern.span = token.span;
++        return pattern;
++    }
++    error("E0701", current(), "unsupported pattern");
++    const Token token = current();
++    advance();
++    pattern.kind = Pattern::Kind::Wildcard;
++    pattern.span = token.span;
++    return pattern;
++}
++
+ } // namespace langc::frontend
+diff --git a/src/sema/analyzer.cpp b/src/sema/analyzer.cpp
+index 967e7bd..e81697d 100644
+--- a/src/sema/analyzer.cpp
++++ b/src/sema/analyzer.cpp
+@@ -50,6 +50,7 @@ TypeKind convertType(const frontend::Type& type) {
+         return TypeKind::Bool;
+     case frontend::Type::Kind::Unit:
+         return TypeKind::Unit;
++    case frontend::Type::Kind::Named:
+     case frontend::Type::Kind::Error:
+         return TypeKind::Error;
+     }
+@@ -201,6 +202,7 @@ class Analyzer final {
+         for (const frontend::Function& function : program_.functions) {
+             function_names_.insert(function.name);
+         }
++        indexAggregates();
+         indexConsts();
+         indexFunctions();
+         for (const frontend::Function& function : program_.functions) {
+@@ -417,6 +419,28 @@ class Analyzer final {
+         bool boolean = false;
+     };
+ 
++    // One flattened scalar local per aggregate leaf; see `flattenAggregate`.
++    struct Leaf {
++        std::string path;
++        std::size_t local = 0;
++        TypeKind type = TypeKind::Error;
++    };
++
++    struct AggregateFieldInfo {
++        std::string name;
++        TypeKind type = TypeKind::Error;
++        std::uint32_t aggregate = kNoTypeId;
++        bool has_payload = true;
++        frontend::Span span;
++    };
++
++    struct AggregateInfo {
++        std::string name;
++        bool is_enum = false;
++        std::vector<AggregateFieldInfo> fields;
++        frontend::Span span;
++    };
++
+     struct Local {
+         std::size_t id = 0;
+         TypeKind type = TypeKind::Error;
+@@ -424,6 +448,20 @@ class Analyzer final {
+         frontend::Span span;
+         bool used = false;
+         bool mutable_binding = false;
++        std::uint32_t aggregate = kNoTypeId;
++        std::vector<Leaf> leaves;
++    };
++
++    struct Place {
++        bool ok = false;
++        bool aggregate = false;
++        bool mutable_binding = false;
++        std::size_t local = 0;
++        TypeKind type = TypeKind::Error;
++        std::uint32_t aggregate_id = kNoTypeId;
++        std::string path;
++        std::string name;
++        const Local* binding = nullptr;
+     };
+ 
+     struct FunctionInfo {
+@@ -830,6 +868,15 @@ class Analyzer final {
+             }
+         }
+         hir.link_name = function.link_name;
++        {
++            TypeKind result = TypeKind::Error;
++            std::uint32_t result_id = kNoTypeId;
++            resolveType(function.result, result, result_id);
++            if (result_id != kNoTypeId) {
++                add("E0701", function.span,
++                    "aggregate return types are unsupported in this milestone");
++            }
++        }
+         local_count_ = 0;
+         scopes_.clear();
+         scopes_.emplace_back();
+@@ -840,10 +887,18 @@ class Analyzer final {
+                 add("E0202", parameter.span, "duplicate parameter `" + parameter.name + "`");
+                 continue;
+             }
++            TypeKind type = TypeKind::Error;
++            std::uint32_t parameter_id = kNoTypeId;
++            resolveType(parameter.type, type, parameter_id);
++            if (parameter_id != kNoTypeId) {
++                add("E0701", parameter.span,
++                    "aggregate parameters are unsupported in this milestone");
++                continue;
++            }
+             const std::size_t id = local_count_++;
+-            const TypeKind type = convertType(parameter.type);
+             scopes_.back().emplace(parameter.name,
+-                                   Local{id, type, parameter.name, parameter.span, false});
++                                   Local{id, type, parameter.name, parameter.span, false, false,
++                                         kNoTypeId, {}});
+             hir.parameters.push_back(HirParameter{parameter.name, type, parameter.span});
+         }
+ 
+@@ -918,7 +973,567 @@ class Analyzer final {
+         scopes_.pop_back();
+     }
+ 
++    // ---- M18: structs and enums ------------------------------------------------
++    // Aggregate values are flattened into one scalar local per leaf during analysis, so
++    // HIR, MIR, SSA and both backends stay scalar. Layout, ABI use and pointers to
++    // aggregates stay deferred until a milestone that needs them.
++
++    const AggregateInfo* aggregateInfo(const std::uint32_t id) const {
++        if (id == kNoTypeId || id >= aggregates_.size()) {
++            return nullptr;
++        }
++        return &aggregates_[id];
++    }
++
++    [[nodiscard]] const AggregateFieldInfo* findField(const AggregateInfo& info,
++                                                      const std::string_view name) const {
++        for (const AggregateFieldInfo& field : info.fields) {
++            if (field.name == name) {
++                return &field;
++            }
++        }
++        return nullptr;
++    }
++
++    [[nodiscard]] const Leaf* findLeaf(const Local& local, const std::string_view path) const {
++        for (const Leaf& leaf : local.leaves) {
++            if (leaf.path == path) {
++                return &leaf;
++            }
++        }
++        return nullptr;
++    }
++
++    void indexAggregates() {
++        const std::string root =
++            program_.root_module.empty() ? std::string("crate") : program_.root_module;
++        for (const frontend::AggregateDecl& declaration : program_.aggregates) {
++            if (!declaration.module_path.empty() && declaration.module_path != root) {
++                foreign_aggregates_.emplace(declaration.name, declaration.module_path);
++                continue;
++            }
++            if (aggregate_index_.contains(declaration.name)) {
++                add("E0202", declaration.span,
++                    "duplicate `" +
++                        std::string(declaration.kind == frontend::AggregateDecl::Kind::Enum ? "enum"
++                                                                                           : "struct") +
++                        " `" + declaration.name + "`");
++                continue;
++            }
++            AggregateInfo info;
++            info.name = declaration.name;
++            info.is_enum = declaration.kind == frontend::AggregateDecl::Kind::Enum;
++            info.span = declaration.span;
++            aggregate_index_.emplace(declaration.name,
++                                     static_cast<std::uint32_t>(aggregates_.size()));
++            aggregates_.push_back(std::move(info));
++        }
++        for (const frontend::AggregateDecl& declaration : program_.aggregates) {
++            const auto found = aggregate_index_.find(declaration.name);
++            if (found == aggregate_index_.end()) {
++                continue;
++            }
++            AggregateInfo& info = aggregates_[found->second];
++            if (!info.fields.empty()) {
++                continue;
++            }
++            for (const frontend::FieldDecl& field : declaration.fields) {
++                if (findField(info, field.name) != nullptr) {
++                    add("E0202", field.span, "duplicate field or variant `" + field.name + "`");
++                    continue;
++                }
++                AggregateFieldInfo out;
++                out.name = field.name;
++                out.span = field.span;
++                if (info.is_enum && !field.has_type) {
++                    out.has_payload = false;
++                    out.type = TypeKind::Unit;
++                    info.fields.push_back(std::move(out));
++                    continue;
++                }
++                TypeKind type = TypeKind::Error;
++                std::uint32_t aggregate = kNoTypeId;
++                resolveType(field.type, type, aggregate);
++                if (type == TypeKind::Error) {
++                    continue;
++                }
++                if (info.is_enum && aggregate != kNoTypeId) {
++                    add("E0701", field.span,
++                        "enum payloads must be scalar in this milestone");
++                    continue;
++                }
++                out.type = type;
++                out.aggregate = aggregate;
++                info.fields.push_back(std::move(out));
++            }
++        }
++    }
++
++    void resolveType(const frontend::Type& type, TypeKind& out_type, std::uint32_t& out_id) {
++        out_type = TypeKind::Error;
++        out_id = kNoTypeId;
++        if (type.kind != frontend::Type::Kind::Named) {
++            out_type = convertType(type);
++            return;
++        }
++        const auto found = aggregate_index_.find(type.name);
++        if (found == aggregate_index_.end()) {
++            const auto foreign = foreign_aggregates_.find(type.name);
++            if (foreign != foreign_aggregates_.end()) {
++                add("E0701", type.span,
++                    "`" + type.name + "` is declared in module `" + foreign->second +
++                        "`; cross-module aggregates are unsupported in this milestone");
++                return;
++            }
++            add("E0201", type.span, "unknown type `" + type.name + "`");
++            return;
++        }
++        out_id = found->second;
++        out_type = TypeKind::Unit;  // aggregate; the type id carries the real type
++    }
++
++    void flattenAggregate(const std::uint32_t id, const std::string& prefix,
++                          const std::size_t depth,
++                          std::vector<std::pair<std::string, TypeKind>>& out) {
++        const AggregateInfo& info = aggregates_[id];
++        if (depth > 32) {
++            add("E0701", info.span,
++                "aggregate `" + info.name + "` is recursive or nested too deeply");
++            return;
++        }
++        if (info.is_enum) {
++            out.emplace_back(prefix + "__tag", TypeKind::U32);
++            for (const AggregateFieldInfo& field : info.fields) {
++                if (!field.has_payload) {
++                    continue;
++                }
++                if (field.aggregate != kNoTypeId) {
++                    add("E0701", field.span,
++                        "aggregate enum payloads are unsupported in this milestone");
++                    continue;
++                }
++                out.emplace_back(prefix + "__payload." + field.name, field.type);
++            }
++            return;
++        }
++        for (const AggregateFieldInfo& field : info.fields) {
++            const std::string path = prefix + field.name;
++            if (field.aggregate == kNoTypeId) {
++                out.emplace_back(path, field.type);
++            } else {
++                flattenAggregate(field.aggregate, path + ".", depth + 1, out);
++            }
++        }
++    }
++
++    [[nodiscard]] Local viewOf(const Local& binding, const std::string& prefix,
++                               const std::uint32_t id) const {
++        Local view;
++        view.aggregate = id;
++        view.name = binding.name;
++        view.mutable_binding = binding.mutable_binding;
++        view.used = true;
++        view.type = TypeKind::Unit;
++        const std::string lead = prefix.empty() ? std::string() : prefix + ".";
++        for (const Leaf& leaf : binding.leaves) {
++            if (!leaf.path.starts_with(lead)) {
++                continue;
++            }
++            view.leaves.push_back(Leaf{leaf.path.substr(lead.size()), leaf.local, leaf.type});
++        }
++        return view;
++    }
++
++    void emitLeafWrite(HirBlock& out, const Leaf& leaf, const bool declare,
++                       const bool mutable_binding, std::unique_ptr<HirExpr> expr,
++                       const frontend::Span span) {
++        HirStmt statement;
++        statement.kind = declare ? HirStmt::Kind::Let : HirStmt::Kind::Assign;
++        statement.span = span;
++        statement.local = leaf.local;
++        statement.type = leaf.type;
++        statement.name = declare ? leaf.path : std::string();
++        statement.mutable_binding = mutable_binding;
++        statement.expr = std::move(expr);
++        out.statements.push_back(std::move(statement));
++    }
++
++    bool emitAggregateCopy(const Place& source, const Local& target, const bool declare,
++                           HirBlock& out, const frontend::Span span) {
++        if (!source.aggregate || source.binding == nullptr) {
++            add("E0301", span,
++                "type mismatch: expected `" + aggregates_[target.aggregate].name +
++                    "`, found a scalar value");
++            return false;
++        }
++        if (source.aggregate_id != target.aggregate) {
++            add("E0301", span,
++                "type mismatch: expected `" + aggregates_[target.aggregate].name + "`, found `" +
++                    aggregates_[source.aggregate_id].name + "`");
++            return false;
++        }
++        const Local view = viewOf(*source.binding, source.path, source.aggregate_id);
++        for (const Leaf& leaf : target.leaves) {
++            const Leaf* from = findLeaf(view, leaf.path);
++            if (from == nullptr) {
++                add("E0701", span, "unsupported aggregate copy");
++                return false;
++            }
++            auto expr = makeExpr(HirExpr::Kind::Local, leaf.type, span);
++            expr->local = from->local;
++            emitLeafWrite(out, leaf, declare, target.mutable_binding, std::move(expr), span);
++        }
++        return true;
++    }
++
++    bool emitVariantValue(const std::string& path, const frontend::Expr* payload,
++                          const frontend::Expr& value, const Local& target, const bool declare,
++                          HirBlock& out) {
++        const std::size_t separator = path.find("::");
++        const AggregateInfo& target_info = aggregates_[target.aggregate];
++        if (separator == std::string::npos) {
++            return false;
++        }
++        const std::string enum_name = path.substr(0, separator);
++        const std::string variant_name = path.substr(separator + 2);
++        const auto found = aggregate_index_.find(enum_name);
++        if (found == aggregate_index_.end()) {
++            add("E0201", value.span, "unknown enum `" + enum_name + "`");
++            return false;
++        }
++        const AggregateInfo& info = aggregates_[found->second];
++        if (!info.is_enum) {
++            add("E0301", value.span, "`" + enum_name + "` is not an enum");
++            return false;
++        }
++        if (found->second != target.aggregate) {
++            add("E0301", value.span,
++                "type mismatch: expected `" + target_info.name + "`, found `" + enum_name + "`");
++            return false;
++        }
++        const AggregateFieldInfo* variant = findField(info, variant_name);
++        if (variant == nullptr) {
++            add("E0201", value.span,
++                "unknown variant `" + variant_name + "` on `" + enum_name + "`");
++            return false;
++        }
++        const std::size_t index = static_cast<std::size_t>(variant - info.fields.data());
++        const Leaf* tag = findLeaf(target, "__tag");
++        if (tag == nullptr) {
++            return false;
++        }
++        auto tag_expr = makeExpr(HirExpr::Kind::Integer, TypeKind::U32, value.span);
++        tag_expr->integer = static_cast<std::int64_t>(index);
++        emitLeafWrite(out, *tag, declare, target.mutable_binding, std::move(tag_expr), value.span);
++        if (!variant->has_payload) {
++            if (payload != nullptr) {
++                add("E0201", value.span, "variant `" + variant_name + "` takes no payload");
++            }
++            for (const AggregateFieldInfo& field : info.fields) {
++                if (!field.has_payload) {
++                    continue;
++                }
++                const Leaf* other = findLeaf(target, "__payload." + field.name);
++                if (other == nullptr) {
++                    continue;
++                }
++                std::unique_ptr<HirExpr> zero;
++                if (field.type == TypeKind::F32 || field.type == TypeKind::F64) {
++                    zero = makeExpr(HirExpr::Kind::Float, field.type, value.span);
++                    zero->floating = 0.0;
++                } else if (field.type == TypeKind::Bool) {
++                    zero = makeExpr(HirExpr::Kind::Bool, field.type, value.span);
++                } else {
++                    zero = makeExpr(HirExpr::Kind::Integer, field.type, value.span);
++                    zero->integer = 0;
++                }
++                emitLeafWrite(out, *other, declare, target.mutable_binding, std::move(zero),
++                              value.span);
++            }
++            return true;
++        }
++        if (payload == nullptr) {
++            add("E0201", value.span, "variant `" + variant_name + "` requires a payload");
++            return false;
++        }
++        const Leaf* slot = findLeaf(target, "__payload." + variant_name);
++        if (slot == nullptr) {
++            add("E0701", value.span, "unsupported enum payload");
++            return false;
++        }
++        std::unique_ptr<HirExpr> payload_expr;
++        const TypeKind payload_type = analyzeExpr(*payload, payload_expr);
++        checkAssignable(payload_type, variant->type, value.span, "enum payload");
++        emitLeafWrite(out, *slot, declare, target.mutable_binding, std::move(payload_expr),
++                      value.span);
++        // Every payload slot is written so an arm reached only through another variant cannot
++        // read an uninitialized slot; the values are unobservable because the tag excludes them.
++        for (const AggregateFieldInfo& field : info.fields) {
++            if (!field.has_payload || field.name == variant_name) {
++                continue;
++            }
++            const Leaf* other = findLeaf(target, "__payload." + field.name);
++            if (other == nullptr) {
++                continue;
++            }
++            std::unique_ptr<HirExpr> zero;
++            if (field.type == TypeKind::F32 || field.type == TypeKind::F64) {
++                zero = makeExpr(HirExpr::Kind::Float, field.type, value.span);
++                zero->floating = 0.0;
++            } else if (field.type == TypeKind::Bool) {
++                zero = makeExpr(HirExpr::Kind::Bool, field.type, value.span);
++            } else {
++                zero = makeExpr(HirExpr::Kind::Integer, field.type, value.span);
++                zero->integer = 0;
++            }
++            emitLeafWrite(out, *other, declare, target.mutable_binding, std::move(zero), value.span);
++        }
++        return true;
++    }
++
++    bool emitAggregateValue(const frontend::Expr& value, const Local& target, const bool declare,
++                            HirBlock& out) {
++        const AggregateInfo& info = aggregates_[target.aggregate];
++        switch (value.kind) {
++        case frontend::Expr::Kind::StructLiteral: {
++            if (info.is_enum) {
++                add("E0301", value.span,
++                    "type mismatch: expected `" + info.name + "`, found a struct literal");
++                return false;
++            }
++            bool ok = true;
++            const auto declared = aggregate_index_.find(value.aggregate_name);
++            if (declared != aggregate_index_.end() && declared->second != target.aggregate) {
++                add("E0301", value.span,
++                    "type mismatch: expected `" + info.name + "`, found `" +
++                        aggregates_[declared->second].name + "`");
++                return false;
++            }
++            for (const frontend::FieldInit& init : value.field_inits) {
++                if (findField(info, init.name) == nullptr) {
++                    add("E0201", value.span, "unknown field `" + init.name + "` on `" + info.name + "`");
++                    ok = false;
++                }
++            }
++            for (const AggregateFieldInfo& field : info.fields) {
++                const frontend::FieldInit* init = nullptr;
++                for (const frontend::FieldInit& candidate : value.field_inits) {
++                    if (candidate.name == field.name) {
++                        if (init != nullptr) {
++                            add("E0202", candidate.span,
++                                "duplicate field `" + field.name + "` in `" + info.name +
++                                    "` initializer");
++                            ok = false;
++                            continue;
++                        }
++                        init = &candidate;
++                    }
++                }
++                if (init == nullptr || init->value == nullptr) {
++                    add("E0201", value.span,
++                        "missing field `" + field.name + "` in `" + info.name + "`");
++                    ok = false;
++                    continue;
++                }
++                if (field.aggregate != kNoTypeId) {
++                    const Local nested = viewOf(target, field.name, field.aggregate);
++                    if (!emitAggregateValue(*init->value, nested, declare, out)) {
++                        ok = false;
++                    }
++                    continue;
++                }
++                const Leaf* leaf = findLeaf(target, field.name);
++                if (leaf == nullptr) {
++                    add("E0701", init->span, "unsupported field");
++                    ok = false;
++                    continue;
++                }
++                std::unique_ptr<HirExpr> expr;
++                const TypeKind type = analyzeExpr(*init->value, expr);
++                checkAssignable(type, leaf->type, init->span, "field initializer");
++                if (isError(type)) {
++                    ok = false;
++                }
++                emitLeafWrite(out, *leaf, declare, target.mutable_binding, std::move(expr),
++                              init->span);
++            }
++            return ok;
++        }
++        case frontend::Expr::Kind::Name:
++            if (value.text.find("::") != std::string::npos) {
++                return emitVariantValue(value.text, nullptr, value, target, declare, out);
++            }
++            return emitAggregateCopy(resolvePlace(value), target, declare, out, value.span);
++        case frontend::Expr::Kind::Call:
++            if (value.callee.find("::") != std::string::npos) {
++                if (value.arguments.size() != 1) {
++                    add("E0201", value.span, "variant constructor expects one payload");
++                    return false;
++                }
++                return emitVariantValue(value.callee, value.arguments.front().get(), value, target,
++                                        declare, out);
++            }
++            add("E0701", value.span,
++                "function results of aggregate type are unsupported in this milestone");
++            return false;
++        case frontend::Expr::Kind::Field:
++            return emitAggregateCopy(resolvePlace(value), target, declare, out, value.span);
++        default:
++            add("E0701", value.span, "unsupported aggregate initializer");
++            return false;
++        }
++    }
++
++    [[nodiscard]] Place resolvePlace(const frontend::Expr& expression) {
++        Place place;
++        if (expression.kind == frontend::Expr::Kind::Name) {
++            Local* local = lookup(expression.text);
++            if (local == nullptr) {
++                add("E0201", expression.span, "unknown variable `" + expression.text + "`");
++                return place;
++            }
++            local->used = true;
++            place.ok = true;
++            place.name = expression.text;
++            place.mutable_binding = local->mutable_binding;
++            place.binding = local;
++            place.aggregate = local->aggregate != kNoTypeId;
++            place.aggregate_id = local->aggregate;
++            place.local = local->id;
++            place.type = local->type;
++            return place;
++        }
++        if (expression.kind == frontend::Expr::Kind::Field) {
++            if (expression.base == nullptr) {
++                return place;
++            }
++            const Place base = resolvePlace(*expression.base);
++            if (!base.ok) {
++                return place;
++            }
++            if (!base.aggregate) {
++                add("E0301", expression.span, "field access on a non-aggregate value");
++                return place;
++            }
++            const AggregateInfo& info = aggregates_[base.aggregate_id];
++            if (info.is_enum) {
++                add("E0701", expression.span,
++                    "enum fields are not accessible; match the variant instead");
++                return place;
++            }
++            const AggregateFieldInfo* field = findField(info, expression.field_name);
++            if (field == nullptr) {
++                add("E0201", expression.span,
++                    "unknown field `" + expression.field_name + "` on `" + info.name + "`");
++                return place;
++            }
++            const std::string path =
++                base.path.empty() ? field->name : base.path + "." + field->name;
++            place.ok = true;
++            place.name = base.name;
++            place.mutable_binding = base.mutable_binding;
++            place.binding = base.binding;
++            place.path = path;
++            if (field->aggregate != kNoTypeId) {
++                place.aggregate = true;
++                place.aggregate_id = field->aggregate;
++                return place;
++            }
++            const Leaf* leaf = findLeaf(*base.binding, path);
++            if (leaf == nullptr) {
++                add("E0701", expression.span, "unsupported field access");
++                place.ok = false;
++                return place;
++            }
++            place.local = leaf->local;
++            place.type = leaf->type;
++            return place;
++        }
++        add("E0701", expression.span, "unsupported assignment target");
++        return place;
++    }
++
++    [[nodiscard]] bool inferAggregate(const frontend::Expr& expression, std::uint32_t& out) {
++        if (expression.kind == frontend::Expr::Kind::StructLiteral) {
++            const auto found = aggregate_index_.find(expression.aggregate_name);
++            if (found == aggregate_index_.end()) {
++                add("E0201", expression.span, "unknown struct `" + expression.aggregate_name + "`");
++                return false;
++            }
++            out = found->second;
++            return true;
++        }
++        if (expression.kind == frontend::Expr::Kind::Name &&
++            expression.text.find("::") != std::string::npos) {
++            const auto found = aggregate_index_.find(expression.text.substr(0, expression.text.find("::")));
++            if (found == aggregate_index_.end()) {
++                return false;
++            }
++            out = found->second;
++            return true;
++        }
++        if (expression.kind == frontend::Expr::Kind::Call &&
++            expression.callee.find("::") != std::string::npos) {
++            const auto found =
++                aggregate_index_.find(expression.callee.substr(0, expression.callee.find("::")));
++            if (found == aggregate_index_.end()) {
++                return false;
++            }
++            out = found->second;
++            return true;
++        }
++        if (expression.kind == frontend::Expr::Kind::Name ||
++            expression.kind == frontend::Expr::Kind::Field) {
++            const Place place = resolvePlace(expression);
++            if (place.ok && place.aggregate) {
++                out = place.aggregate_id;
++                return true;
++            }
++        }
++        return false;
++    }
++
++    void lowerAggregateLet(const frontend::Stmt& statement, const std::uint32_t id, HirBlock& hir) {
++        Local binding;
++        binding.name = statement.name;
++        binding.span = statement.span;
++        binding.mutable_binding = statement.mutable_binding;
++        binding.aggregate = id;
++        binding.type = TypeKind::Unit;
++        std::vector<std::pair<std::string, TypeKind>> leaves;
++        flattenAggregate(id, "", 0, leaves);
++        for (const auto& [path, type] : leaves) {
++            binding.leaves.push_back(Leaf{path, local_count_++, type});
++        }
++        if (statement.expr) {
++            emitAggregateValue(*statement.expr, binding, true, hir);
++        } else {
++            add("E0101", statement.span, "aggregate binding requires an initializer");
++        }
++        if (scopes_.back().contains(statement.name)) {
++            add("E0202", statement.span, "duplicate local binding `" + statement.name + "`");
++            return;
++        }
++        scopes_.back().emplace(statement.name, std::move(binding));
++    }
++
+     void analyzeLet(const frontend::Stmt& statement, HirBlock& hir) {
++        if (statement.has_type) {
++            TypeKind declared = TypeKind::Error;
++            std::uint32_t declared_id = kNoTypeId;
++            resolveType(statement.type, declared, declared_id);
++            if (declared_id != kNoTypeId) {
++                lowerAggregateLet(statement, declared_id, hir);
++                return;
++            }
++        }
++        if (!statement.has_type && statement.expr) {
++            std::uint32_t inferred = kNoTypeId;
++            if (inferAggregate(*statement.expr, inferred)) {
++                lowerAggregateLet(statement, inferred, hir);
++                return;
++            }
++        }
+         HirStmt out;
+         out.kind = HirStmt::Kind::Let;
+         out.span = statement.span;
+@@ -948,12 +1563,54 @@ class Analyzer final {
+             add("E0202", statement.span, "duplicate local binding `" + statement.name + "`");
+         } else {
+             scopes_.back().emplace(statement.name,
+-                                   Local{out.local, type, statement.name, statement.span, false, statement.mutable_binding});
++                                   Local{out.local, type, statement.name, statement.span, false,
++                                         statement.mutable_binding, kNoTypeId, {}});
+         }
+         hir.statements.push_back(std::move(out));
+     }
+ 
+     void analyzeAssign(const frontend::Stmt& statement, HirBlock& hir) {
++        if (statement.place) {
++            const Place place = resolvePlace(*statement.place);
++            if (!place.ok) {
++                HirStmt failed;
++                failed.kind = HirStmt::Kind::Assign;
++                failed.span = statement.span;
++                failed.type = TypeKind::Error;
++                hir.statements.push_back(std::move(failed));
++                return;
++            }
++            if (!place.mutable_binding) {
++                add("E0409", statement.span,
++                    "cannot assign to immutable binding `" + place.name + "`");
++                HirStmt failed;
++                failed.kind = HirStmt::Kind::Assign;
++                failed.span = statement.span;
++                failed.type = TypeKind::Error;
++                hir.statements.push_back(std::move(failed));
++                return;
++            }
++            if (place.aggregate) {
++                const Local target = viewOf(*place.binding, place.path, place.aggregate_id);
++                if (statement.expr) {
++                    emitAggregateValue(*statement.expr, target, false, hir);
++                }
++                return;
++            }
++            HirStmt out;
++            out.kind = HirStmt::Kind::Assign;
++            out.span = statement.span;
++            out.local = place.local;
++            out.type = analyzeExpr(*statement.expr, out.expr);
++            if (!isError(out.type) && out.type != place.type) {
++                add("E0301", statement.span,
++                    "assignment type mismatch: expected `" + std::string(typeName(place.type)) +
++                        "`, found `" + std::string(typeName(out.type)) + "`");
++                out.type = TypeKind::Error;
++            }
++            hir.statements.push_back(std::move(out));
++            return;
++        }
+         Local* local = lookup(statement.name);
+         if (local == nullptr) {
+             add("E0201", statement.span, "unknown variable `" + statement.name + "`");
+@@ -973,6 +1630,13 @@ class Analyzer final {
+             hir.statements.push_back(std::move(out));
+             return;
+         }
++        if (local->aggregate != kNoTypeId) {
++            const Local target = viewOf(*local, "", local->aggregate);
++            if (statement.expr != nullptr) {
++                emitAggregateValue(*statement.expr, target, false, hir);
++            }
++            return;
++        }
+         HirStmt out;
+         out.kind = HirStmt::Kind::Assign;
+         out.span = statement.span;
+@@ -1074,6 +1738,286 @@ class Analyzer final {
+         return TypeKind::Unit;
+     }
+ 
++    [[nodiscard]] TypeKind analyzeField(const frontend::Expr& expression,
++                                        std::unique_ptr<HirExpr>& out) {
++        const Place place = resolvePlace(expression);
++        if (!place.ok) {
++            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
++            return TypeKind::Error;
++        }
++        if (place.aggregate) {
++            add("E0701", expression.span,
++                "aggregate values are only supported in `let` initializers and assignments");
++            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
++            return TypeKind::Error;
++        }
++        out = makeExpr(HirExpr::Kind::Local, place.type, expression.span);
++        out->local = place.local;
++        return place.type;
++    }
++
++    [[nodiscard]] std::unique_ptr<HirBlock> armBody(const frontend::MatchArm& arm,
++                                                    const Place& subject,
++                                                    const AggregateFieldInfo* variant) {
++        auto block = std::make_unique<HirBlock>();
++        block->span = arm.span;
++        block->type = TypeKind::Unit;
++        scopes_.emplace_back();
++        if (arm.pattern.has_binding && variant != nullptr && variant->has_payload) {
++            const Local view = viewOf(*subject.binding, subject.path, subject.aggregate_id);
++            const Leaf* slot = findLeaf(view, "__payload." + variant->name);
++            if (slot != nullptr) {
++                Local binding;
++                binding.id = slot->local;
++                binding.type = slot->type;
++                binding.name = arm.pattern.binding;
++                binding.span = arm.pattern.span;
++                binding.used = true;
++                if (scopes_.back().contains(arm.pattern.binding)) {
++                    add("E0202", arm.pattern.span,
++                        "duplicate local binding `" + arm.pattern.binding + "`");
++                } else {
++                    scopes_.back().emplace(arm.pattern.binding, std::move(binding));
++                }
++            }
++        }
++        if (arm.value != nullptr && arm.value->kind == frontend::Expr::Kind::Block &&
++            arm.value->block != nullptr) {
++            analyzeBlock(*arm.value->block, *block);
++            if (!isError(block->type) && block->type != TypeKind::Unit &&
++                block->type != TypeKind::Never) {
++                add("E0701", arm.value->span,
++                    "match arms must evaluate to `unit` in this milestone");
++            }
++        } else if (arm.value != nullptr) {
++            HirStmt statement;
++            statement.kind = HirStmt::Kind::ExprStmt;
++            statement.span = arm.value->span;
++            statement.type = analyzeExpr(*arm.value, statement.expr);
++            if (!isError(statement.type) && statement.type != TypeKind::Unit) {
++                add("E0701", arm.value->span,
++                    "match arms must evaluate to `unit` in this milestone");
++            }
++            block->statements.push_back(std::move(statement));
++        }
++        warnUnusedScope(scopes_.back());
++        scopes_.pop_back();
++        block->type = TypeKind::Unit;
++        return block;
++    }
++
++    [[nodiscard]] std::unique_ptr<HirExpr> makeEquality(std::unique_ptr<HirExpr> lhs,
++                                                        std::unique_ptr<HirExpr> rhs,
++                                                        const TypeKind type,
++                                                        const frontend::Span span) {
++        auto condition = makeExpr(HirExpr::Kind::Binary, TypeKind::Bool, span);
++        condition->binary_op = HirExpr::BinaryOp::Equal;
++        condition->lhs = std::move(lhs);
++        condition->rhs = std::move(rhs);
++        condition->lhs->type = type;
++        condition->rhs->type = type;
++        return condition;
++    }
++
++    [[nodiscard]] TypeKind analyzeMatch(const frontend::Expr& expression,
++                                        std::unique_ptr<HirExpr>& out) {
++        out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
++        if (expression.scrutinee == nullptr || expression.match_arms.empty()) {
++            add("E0501", expression.span, "match requires at least one arm");
++            return TypeKind::Error;
++        }
++        const Place subject = resolvePlace(*expression.scrutinee);
++        if (!subject.ok) {
++            return TypeKind::Error;
++        }
++        if (subject.aggregate && !aggregates_[subject.aggregate_id].is_enum) {
++            add("E0701", expression.span,
++                "match on a struct is unsupported; match a scalar or an enum");
++            return TypeKind::Error;
++        }
++        const bool is_enum = subject.aggregate;
++        const AggregateInfo* info = is_enum ? &aggregates_[subject.aggregate_id] : nullptr;
++        std::vector<bool> covered(is_enum ? info->fields.size() : 0, false);
++        std::vector<std::string> seen_integers;
++        bool covered_true = false;
++        bool covered_false = false;
++        bool wildcard = false;
++
++        struct Plan {
++            const frontend::MatchArm* arm = nullptr;
++            std::unique_ptr<HirBlock> body;
++            std::unique_ptr<HirExpr> condition;
++            bool unconditional = false;
++        };
++        std::vector<Plan> plans;
++        plans.reserve(expression.match_arms.size());
++        for (const frontend::MatchArm& arm : expression.match_arms) {
++            if (wildcard) {
++                add("E0502", arm.span, "unreachable match arm after `_`");
++            }
++            Plan plan;
++            plan.arm = &arm;
++            const AggregateFieldInfo* variant = nullptr;
++            switch (arm.pattern.kind) {
++            case frontend::Pattern::Kind::Wildcard:
++                wildcard = true;
++                plan.unconditional = true;
++                break;
++            case frontend::Pattern::Kind::BoolLiteral: {
++                if (subject.type != TypeKind::Bool) {
++                    add("E0504", arm.span, "bool pattern requires a `bool` scrutinee");
++                    break;
++                }
++                if (arm.pattern.bool_value ? covered_true : covered_false) {
++                    add("E0502", arm.span, "unreachable duplicate pattern");
++                }
++                if (arm.pattern.bool_value) {
++                    covered_true = true;
++                } else {
++                    covered_false = true;
++                }
++                auto rhs = makeExpr(HirExpr::Kind::Bool, TypeKind::Bool, arm.span);
++                rhs->bool_value = arm.pattern.bool_value;
++                auto lhs = makeExpr(HirExpr::Kind::Local, TypeKind::Bool, arm.span);
++                lhs->local = subject.local;
++                plan.condition = makeEquality(std::move(lhs), std::move(rhs), TypeKind::Bool, arm.span);
++                break;
++            }
++            case frontend::Pattern::Kind::IntegerLiteral: {
++                Literal literal;
++                if (!parseLiteral(arm.pattern.integer_text, literal)) {
++                    add("E0301", arm.span, "invalid integer pattern");
++                    break;
++                }
++                if (!isInteger(subject.type)) {
++                    add("E0504", arm.span, "integer pattern requires an integer scrutinee");
++                    break;
++                }
++                if (!literal.suffix.empty() &&
++                    literalSuffixType(literal.suffix) != subject.type) {
++                    add("E0301", arm.span, "integer pattern suffix does not match the scrutinee");
++                    break;
++                }
++                const std::string seen_key =
++                    std::to_string(static_cast<std::int64_t>(literal.magnitude));
++                for (const std::string& seen : seen_integers) {
++                    if (seen == seen_key) {
++                        add("E0502", arm.span, "unreachable duplicate pattern");
++                    }
++                }
++                seen_integers.push_back(seen_key);
++                auto rhs = makeExpr(HirExpr::Kind::Integer, subject.type, arm.span);
++                rhs->integer = static_cast<std::int64_t>(literal.magnitude);
++                auto lhs = makeExpr(HirExpr::Kind::Local, subject.type, arm.span);
++                lhs->local = subject.local;
++                plan.condition = makeEquality(std::move(lhs), std::move(rhs), subject.type, arm.span);
++                break;
++            }
++            case frontend::Pattern::Kind::Variant: {
++                if (!is_enum) {
++                    add("E0504", arm.span,
++                        "variant pattern requires an enum scrutinee, found `" +
++                            std::string(typeName(subject.type)) + "`");
++                    break;
++                }
++                std::string variant_name = arm.pattern.variant;
++                const std::size_t separator = variant_name.find("::");
++                if (separator != std::string::npos) {
++                    const std::string enum_name = variant_name.substr(0, separator);
++                    if (enum_name != info->name) {
++                        add("E0301", arm.span,
++                            "expected variant of `" + info->name + "`, found `" + enum_name + "`");
++                        break;
++                    }
++                    variant_name = variant_name.substr(separator + 2);
++                }
++                variant = findField(*info, variant_name);
++                if (variant == nullptr) {
++                    add("E0201", arm.span,
++                        "unknown variant `" + variant_name + "` on `" + info->name + "`");
++                    break;
++                }
++                const std::size_t index =
++                    static_cast<std::size_t>(variant - info->fields.data());
++                if (covered[index]) {
++                    add("E0502", arm.span, "unreachable duplicate pattern");
++                }
++                covered[index] = true;
++                if (arm.pattern.has_binding && !variant->has_payload) {
++                    add("E0201", arm.span,
++                        "variant `" + variant->name + "` takes no payload");
++                }
++                const Local view = viewOf(*subject.binding, subject.path, subject.aggregate_id);
++                const Leaf* tag = findLeaf(view, "__tag");
++                if (tag == nullptr) {
++                    add("E0701", arm.span, "unsupported enum layout");
++                    break;
++                }
++                auto lhs = makeExpr(HirExpr::Kind::Local, TypeKind::U32, arm.span);
++                lhs->local = tag->local;
++                auto rhs = makeExpr(HirExpr::Kind::Integer, TypeKind::U32, arm.span);
++                rhs->integer = static_cast<std::int64_t>(index);
++                plan.condition = makeEquality(std::move(lhs), std::move(rhs), TypeKind::U32, arm.span);
++                break;
++            }
++            }
++            plan.body = armBody(arm, subject, variant);
++            plans.push_back(std::move(plan));
++        }
++
++        if (is_enum && !wildcard) {
++            for (std::size_t index = 0; index < info->fields.size(); ++index) {
++                if (!covered[index]) {
++                    add("E0501", expression.span,
++                        "match on `" + info->name + "` is not exhaustive: missing `" +
++                            info->fields[index].name + "`");
++                }
++            }
++        } else if (!is_enum && !wildcard) {
++            if (subject.type == TypeKind::Bool) {
++                if (!covered_true || !covered_false) {
++                    add("E0501", expression.span,
++                        "match on `bool` is not exhaustive without `_`");
++                }
++            } else if (isInteger(subject.type)) {
++                add("E0501", expression.span,
++                    "match on an integer requires a `_` arm");
++            }
++        }
++
++        std::unique_ptr<HirExpr> chain;
++        for (std::size_t position = plans.size(); position > 0; --position) {
++            Plan& plan = plans[position - 1];
++            if (plan.unconditional) {
++                auto block = makeExpr(HirExpr::Kind::Block, TypeKind::Unit, plan.arm->span);
++                block->block = std::move(plan.body);
++                chain = std::move(block);
++                continue;
++            }
++            auto conditional = makeExpr(HirExpr::Kind::If, TypeKind::Unit, plan.arm->span);
++            conditional->condition = std::move(plan.condition);
++            conditional->then_block = std::move(plan.body);
++            conditional->else_block = std::make_unique<HirBlock>();
++            conditional->else_block->span = plan.arm->span;
++            conditional->else_block->type = TypeKind::Unit;
++            if (chain != nullptr) {
++                HirStmt nested;
++                nested.kind = HirStmt::Kind::ExprStmt;
++                nested.span = chain->span;
++                nested.type = TypeKind::Unit;
++                nested.expr = std::move(chain);
++                conditional->else_block->statements.push_back(std::move(nested));
++            }
++            chain = std::move(conditional);
++        }
++        if (chain == nullptr) {
++            add("E0501", expression.span, "match has no usable arm");
++            return TypeKind::Error;
++        }
++        out = std::move(chain);
++        return TypeKind::Unit;
++    }
++
+     [[nodiscard]] TypeKind analyzeExpr(const frontend::Expr& expression,
+                                        std::unique_ptr<HirExpr>& out) {
+         switch (expression.kind) {
+@@ -1099,6 +2043,15 @@ class Analyzer final {
+             return analyzeCall(expression, out);
+         case frontend::Expr::Kind::Cast:
+             return analyzeCast(expression, out);
++        case frontend::Expr::Kind::Field:
++            return analyzeField(expression, out);
++        case frontend::Expr::Kind::Match:
++            return analyzeMatch(expression, out);
++        case frontend::Expr::Kind::StructLiteral:
++            add("E0701", expression.span,
++                "struct literals are only supported in `let` initializers and assignments");
++            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
++            return TypeKind::Error;
+         case frontend::Expr::Kind::If:
+             return analyzeIf(expression, out);
+         case frontend::Expr::Kind::While: {
+@@ -1224,6 +2177,12 @@ class Analyzer final {
+             return TypeKind::Error;
+         }
+         found->used = true;
++        if (found->aggregate != kNoTypeId) {
++            add("E0701", expression.span,
++                "aggregate values are only supported in `let` initializers and assignments");
++            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
++            return TypeKind::Error;
++        }
+         out = makeExpr(HirExpr::Kind::Local, found->type, expression.span);
+         out->local = found->id;
+         return found->type;
+@@ -1567,6 +2526,9 @@ class Analyzer final {
+     std::size_t unsafe_depth_ = 0;
+     std::unordered_set<std::string> function_names_;
+     std::unordered_set<std::string> duplicate_functions_;
++    std::vector<AggregateInfo> aggregates_;
++    std::unordered_map<std::string, std::uint32_t> aggregate_index_;
++    std::unordered_map<std::string, std::string> foreign_aggregates_;
+     std::vector<std::unordered_map<std::string, Local>> scopes_;
+     std::size_t local_count_ = 0;
+     std::size_t loop_depth_ = 0;
+diff --git a/tests/golden/negative/aggregate_param.lang b/tests/golden/negative/aggregate_param.lang
+new file mode 100644
+index 0000000..79b2874
+--- /dev/null
++++ b/tests/golden/negative/aggregate_param.lang
+@@ -0,0 +1,11 @@
++struct Point {
++    x: i32,
++}
++
++fn take(p: Point) -> i32 {
++    return 0;
++}
++
++fn main() -> i32 {
++    return 0;
++}
+diff --git a/tests/golden/negative/bad_payload.lang b/tests/golden/negative/bad_payload.lang
+new file mode 100644
+index 0000000..e315d5a
+--- /dev/null
++++ b/tests/golden/negative/bad_payload.lang
+@@ -0,0 +1,9 @@
++enum Num {
++    Zero,
++    Value(i32),
++}
++
++fn main() -> i32 {
++    let n: Num = Num::Zero(1);
++    return 0;
++}
+diff --git a/tests/golden/negative/duplicate_field_init.lang b/tests/golden/negative/duplicate_field_init.lang
+new file mode 100644
+index 0000000..6d78b68
+--- /dev/null
++++ b/tests/golden/negative/duplicate_field_init.lang
+@@ -0,0 +1,9 @@
++struct Point {
++    x: i32,
++    y: i32,
++}
++
++fn main() -> i32 {
++    let p: Point = Point { x: 1, x: 2 };
++    return p.y;
++}
+diff --git a/tests/golden/negative/duplicate_integer_pattern.lang b/tests/golden/negative/duplicate_integer_pattern.lang
+new file mode 100644
+index 0000000..72639b3
+--- /dev/null
++++ b/tests/golden/negative/duplicate_integer_pattern.lang
+@@ -0,0 +1,10 @@
++fn main() -> i32 {
++    let x: i32 = 3;
++    let mut r: i32 = 0;
++    match x {
++        0 => { r = 1; }
++        0i32 => { r = 2; }
++        _ => { r = 3; }
++    }
++    return r;
++}
+diff --git a/tests/golden/negative/duplicate_pattern.lang b/tests/golden/negative/duplicate_pattern.lang
+new file mode 100644
+index 0000000..ab7c87c
+--- /dev/null
++++ b/tests/golden/negative/duplicate_pattern.lang
+@@ -0,0 +1,21 @@
++enum Color {
++    Red,
++    Green,
++}
++
++fn main() -> i32 {
++    let c: Color = Color::Red;
++    let mut r: i32 = 0;
++    match c {
++        Color::Red => {
++            r = 1;
++        }
++        Color::Red => {
++            r = 2;
++        }
++        _ => {
++            r = 3;
++        }
++    }
++    return r;
++}
+diff --git a/tests/golden/negative/duplicate_variant.lang b/tests/golden/negative/duplicate_variant.lang
+new file mode 100644
+index 0000000..71f009c
+--- /dev/null
++++ b/tests/golden/negative/duplicate_variant.lang
+@@ -0,0 +1,8 @@
++enum Color {
++    Red,
++    Red,
++}
++
++fn main() -> i32 {
++    return 0;
++}
+diff --git a/tests/golden/negative/field_on_scalar.lang b/tests/golden/negative/field_on_scalar.lang
+new file mode 100644
+index 0000000..5b07480
+--- /dev/null
++++ b/tests/golden/negative/field_on_scalar.lang
+@@ -0,0 +1,4 @@
++fn main() -> i32 {
++    let x: i32 = 1;
++    return x.y;
++}
+diff --git a/tests/golden/negative/field_type_mismatch.lang b/tests/golden/negative/field_type_mismatch.lang
+new file mode 100644
+index 0000000..67aab63
+--- /dev/null
++++ b/tests/golden/negative/field_type_mismatch.lang
+@@ -0,0 +1,8 @@
++struct Point {
++    x: i32,
++}
++
++fn main() -> i32 {
++    let p: Point = Point { x: true };
++    return 0;
++}
+diff --git a/tests/golden/negative/immutable_field.lang b/tests/golden/negative/immutable_field.lang
+new file mode 100644
+index 0000000..63a640d
+--- /dev/null
++++ b/tests/golden/negative/immutable_field.lang
+@@ -0,0 +1,9 @@
++struct Point {
++    x: i32,
++}
++
++fn main() -> i32 {
++    let p: Point = Point { x: 1 };
++    p.x = 2;
++    return p.x;
++}
+diff --git a/tests/golden/negative/nonexhaustive_match.lang b/tests/golden/negative/nonexhaustive_match.lang
+new file mode 100644
+index 0000000..d74e441
+--- /dev/null
++++ b/tests/golden/negative/nonexhaustive_match.lang
+@@ -0,0 +1,15 @@
++enum Color {
++    Red,
++    Green,
++}
++
++fn main() -> i32 {
++    let c: Color = Color::Red;
++    let mut r: i32 = 0;
++    match c {
++        Color::Red => {
++            r = 1;
++        }
++    }
++    return r;
++}
+diff --git a/tests/golden/negative/nonunit_arm.lang b/tests/golden/negative/nonunit_arm.lang
+new file mode 100644
+index 0000000..232edc8
+--- /dev/null
++++ b/tests/golden/negative/nonunit_arm.lang
+@@ -0,0 +1,8 @@
++fn main() -> i32 {
++    let flag: bool = true;
++    match flag {
++        true => { 1 }
++        false => { () }
++    }
++    return 0;
++}
+diff --git a/tests/golden/negative/pattern_scrutinee_mismatch.lang b/tests/golden/negative/pattern_scrutinee_mismatch.lang
+new file mode 100644
+index 0000000..01ee95f
+--- /dev/null
++++ b/tests/golden/negative/pattern_scrutinee_mismatch.lang
+@@ -0,0 +1,13 @@
++enum Color {
++    Red,
++    Green,
++}
++
++fn main() -> i32 {
++    let flag: bool = true;
++    match flag {
++        Color::Red => { }
++        _ => { }
++    }
++    return 0;
++}
+diff --git a/tests/golden/negative/struct_decl.lang b/tests/golden/negative/struct_decl.lang
+deleted file mode 100644
+index c1e8d50..0000000
+--- a/tests/golden/negative/struct_decl.lang
++++ /dev/null
+@@ -1,7 +0,0 @@
+-struct Point {
+-    x: i32,
+-    y: i32,
+-}
+-fn f() -> i32 {
+-    return 0;
+-}
+diff --git a/tests/golden/negative/struct_literal_mismatch.lang b/tests/golden/negative/struct_literal_mismatch.lang
+new file mode 100644
+index 0000000..cd9c990
+--- /dev/null
++++ b/tests/golden/negative/struct_literal_mismatch.lang
+@@ -0,0 +1,14 @@
++struct Point {
++    x: i32,
++    y: i32,
++}
++
++struct Other {
++    x: i32,
++    y: i32,
++}
++
++fn main() -> i32 {
++    let p: Point = Other { x: 1, y: 2 };
++    return p.y;
++}
+diff --git a/tests/golden/negative/trait_decl.lang b/tests/golden/negative/trait_decl.lang
+new file mode 100644
+index 0000000..7ab3bb6
+--- /dev/null
++++ b/tests/golden/negative/trait_decl.lang
+@@ -0,0 +1,7 @@
++trait Named {
++    fn name() -> i32;
++}
++
++fn main() -> i32 {
++    return 0;
++}
+diff --git a/tests/golden/negative/unknown_field.lang b/tests/golden/negative/unknown_field.lang
+new file mode 100644
+index 0000000..28574cd
+--- /dev/null
++++ b/tests/golden/negative/unknown_field.lang
+@@ -0,0 +1,8 @@
++struct Point {
++    x: i32,
++}
++
++fn main() -> i32 {
++    let p: Point = Point { y: 1 };
++    return p.x;
++}
+diff --git a/tests/m2/frontend_contract_test.sh b/tests/m2/frontend_contract_test.sh
+index d9684f8..763f072 100755
+--- a/tests/m2/frontend_contract_test.sh
++++ b/tests/m2/frontend_contract_test.sh
+@@ -147,17 +147,40 @@ EOF
+ check test "$?" -eq 1
+ check grep -q 'E0701' "$tmpdir/mut.err"
+ 
+-cat >"$tmpdir/struct.lang" <<'EOF'
+-struct Point {
+-    x: i32,
++cat >"$tmpdir/trait.lang" <<'EOF'
++trait Named {
++    fn name() -> i32;
+ }
+ fn f() -> i32 {
+     return 0;
+ }
+ EOF
+-"$langc" check "$tmpdir/struct.lang" >"$tmpdir/struct.out" 2>"$tmpdir/struct.err"
++"$langc" check "$tmpdir/trait.lang" >"$tmpdir/trait.out" 2>"$tmpdir/trait.err"
++check test "$?" -eq 1
++check grep -q 'E0701' "$tmpdir/trait.err"
++
++mkdir -p "$tmpdir/mods"
++cat >"$tmpdir/mods/defs.lang" <<'EOF'
++module mods::defs;
++pub struct Point {
++    x: i32,
++}
++pub fn helper() -> i32 {
++    return 0;
++}
++EOF
++cat >"$tmpdir/cross_module.lang" <<'EOF'
++module crate;
++use mods::defs::helper;
++fn main() -> i32 {
++    let p: Point = Point { x: 7 };
++    return p.x + helper();
++}
++EOF
++"$langc" check --module-root="$tmpdir" "$tmpdir/cross_module.lang" \
++    >"$tmpdir/cross_module.out" 2>"$tmpdir/cross_module.err"
+ check test "$?" -eq 1
+-check grep -q 'E0701' "$tmpdir/struct.err"
++check grep -q 'E0701' "$tmpdir/cross_module.err"
+ 
+ cat >"$tmpdir/shift.lang" <<'EOF'
+ fn f() -> i32 {
+diff --git a/tests/m2/golden_test.sh b/tests/m2/golden_test.sh
+index 6e40270..23aa311 100755
+--- a/tests/m2/golden_test.sh
++++ b/tests/m2/golden_test.sh
+@@ -46,7 +46,21 @@ unsupported_float.lang E0701
+ empty_char.lang E0003
+ else_if.lang E0701
+ var_binding.lang E0701
+-struct_decl.lang E0701
++trait_decl.lang E0701
++unknown_field.lang E0201
++duplicate_variant.lang E0202
++nonexhaustive_match.lang E0501
++duplicate_pattern.lang E0502
++bad_payload.lang E0201
++field_type_mismatch.lang E0301
++aggregate_param.lang E0701
++immutable_field.lang E0409
++duplicate_field_init.lang E0202
++nonunit_arm.lang E0701
++duplicate_integer_pattern.lang E0502
++pattern_scrutinee_mismatch.lang E0504
++field_on_scalar.lang E0301
++struct_literal_mismatch.lang E0301
+ shift.lang E0701
+ EOF
+ 
+diff --git a/tests/parity/m18/enum_payload.expected b/tests/parity/m18/enum_payload.expected
+new file mode 100644
+index 0000000..d81cc07
+--- /dev/null
++++ b/tests/parity/m18/enum_payload.expected
+@@ -0,0 +1 @@
++42
+diff --git a/tests/parity/m18/enum_payload.lang b/tests/parity/m18/enum_payload.lang
+new file mode 100644
+index 0000000..a7caebb
+--- /dev/null
++++ b/tests/parity/m18/enum_payload.lang
+@@ -0,0 +1,34 @@
++enum Num {
++    Zero,
++    Value(i32),
++}
++
++fn main() -> i32 {
++    let zero: Num = Num::Zero;
++    let value: Num = Num::Value(41);
++    let mut zero_out: i32 = 0;
++    let mut value_out: i32 = 0;
++    match zero {
++        Num::Zero => {
++            zero_out = 5;
++        }
++        Num::Value(v) => {
++            zero_out = v;
++        }
++    }
++    match value {
++        Num::Zero => {
++            value_out = 5;
++        }
++        Num::Value(v) => {
++            value_out = v + 1;
++        }
++    }
++    if zero_out != 5 {
++        return 1;
++    }
++    if value_out != 42 {
++        return 2;
++    }
++    return 42;
++}
+diff --git a/tests/parity/m18/enum_unit.expected b/tests/parity/m18/enum_unit.expected
+new file mode 100644
+index 0000000..0cfbf08
+--- /dev/null
++++ b/tests/parity/m18/enum_unit.expected
+@@ -0,0 +1 @@
++2
+diff --git a/tests/parity/m18/enum_unit.lang b/tests/parity/m18/enum_unit.lang
+new file mode 100644
+index 0000000..63b9cf8
+--- /dev/null
++++ b/tests/parity/m18/enum_unit.lang
+@@ -0,0 +1,34 @@
++enum Color {
++    Red,
++    Green,
++}
++
++fn main() -> i32 {
++    let red: Color = Color::Red;
++    let green: Color = Color::Green;
++    let mut red_code: i32 = 0;
++    let mut green_code: i32 = 0;
++    match red {
++        Color::Red => {
++            red_code = 1;
++        }
++        Color::Green => {
++            red_code = 2;
++        }
++    }
++    match green {
++        Color::Red => {
++            green_code = 1;
++        }
++        Color::Green => {
++            green_code = 2;
++        }
++    }
++    if red_code != 1 {
++        return 7;
++    }
++    if green_code != 2 {
++        return 8;
++    }
++    return 2;
++}
+diff --git a/tests/parity/m18/match_bool.expected b/tests/parity/m18/match_bool.expected
+new file mode 100644
+index 0000000..d00491f
+--- /dev/null
++++ b/tests/parity/m18/match_bool.expected
+@@ -0,0 +1 @@
++1
+diff --git a/tests/parity/m18/match_bool.lang b/tests/parity/m18/match_bool.lang
+new file mode 100644
+index 0000000..1e0ade8
+--- /dev/null
++++ b/tests/parity/m18/match_bool.lang
+@@ -0,0 +1,22 @@
++fn classify(flag: bool) -> i32 {
++    let mut r: i32 = 0;
++    match flag {
++        true => {
++            r = 1;
++        }
++        false => {
++            r = 2;
++        }
++    }
++    return r;
++}
++
++fn main() -> i32 {
++    if classify(true) != 1 {
++        return 10;
++    }
++    if classify(false) != 2 {
++        return 20;
++    }
++    return 1;
++}
+diff --git a/tests/parity/m18/match_integer.expected b/tests/parity/m18/match_integer.expected
+new file mode 100644
+index 0000000..64bb6b7
+--- /dev/null
++++ b/tests/parity/m18/match_integer.expected
+@@ -0,0 +1 @@
++30
+diff --git a/tests/parity/m18/match_integer.lang b/tests/parity/m18/match_integer.lang
+new file mode 100644
+index 0000000..68c25ab
+--- /dev/null
++++ b/tests/parity/m18/match_integer.lang
+@@ -0,0 +1,28 @@
++fn classify(x: i32) -> i32 {
++    let mut r: i32 = 0;
++    match x {
++        0 => {
++            r = 10;
++        }
++        1 => {
++            r = 20;
++        }
++        _ => {
++            r = 30;
++        }
++    }
++    return r;
++}
++
++fn main() -> i32 {
++    if classify(0) != 10 {
++        return 1;
++    }
++    if classify(1) != 20 {
++        return 2;
++    }
++    if classify(7) != 30 {
++        return 3;
++    }
++    return 30;
++}
+diff --git a/tests/parity/m18/struct_basic.expected b/tests/parity/m18/struct_basic.expected
+new file mode 100644
+index 0000000..7f8f011
+--- /dev/null
++++ b/tests/parity/m18/struct_basic.expected
+@@ -0,0 +1 @@
++7
+diff --git a/tests/parity/m18/struct_basic.lang b/tests/parity/m18/struct_basic.lang
+new file mode 100644
+index 0000000..23c917b
+--- /dev/null
++++ b/tests/parity/m18/struct_basic.lang
+@@ -0,0 +1,9 @@
++struct Point {
++    x: i32,
++    y: i32,
++}
++
++fn main() -> i32 {
++    let p: Point = Point { x: 3, y: 4 };
++    return p.x + p.y;
++}
+diff --git a/tests/parity/m18/struct_copy.expected b/tests/parity/m18/struct_copy.expected
+new file mode 100644
+index 0000000..7ed6ff8
+--- /dev/null
++++ b/tests/parity/m18/struct_copy.expected
+@@ -0,0 +1 @@
++5
+diff --git a/tests/parity/m18/struct_copy.lang b/tests/parity/m18/struct_copy.lang
+new file mode 100644
+index 0000000..222abc9
+--- /dev/null
++++ b/tests/parity/m18/struct_copy.lang
+@@ -0,0 +1,10 @@
++struct Point {
++    x: i32,
++    y: i32,
++}
++
++fn main() -> i32 {
++    let a: Point = Point { x: 2, y: 3 };
++    let b: Point = a;
++    return b.x + b.y;
++}
+diff --git a/tests/parity/m18/struct_field_assign.expected b/tests/parity/m18/struct_field_assign.expected
+new file mode 100644
+index 0000000..920a139
+--- /dev/null
++++ b/tests/parity/m18/struct_field_assign.expected
+@@ -0,0 +1 @@
++43
+diff --git a/tests/parity/m18/struct_field_assign.lang b/tests/parity/m18/struct_field_assign.lang
+new file mode 100644
+index 0000000..1bddc4c
+--- /dev/null
++++ b/tests/parity/m18/struct_field_assign.lang
+@@ -0,0 +1,11 @@
++struct Point {
++    x: i32,
++    y: i32,
++}
++
++fn main() -> i32 {
++    let mut p: Point = Point { x: 1, y: 2 };
++    p.x = 40;
++    p.y = p.y + 1;
++    return p.x + p.y;
++}
+diff --git a/tests/parity/m18/struct_nested.expected b/tests/parity/m18/struct_nested.expected
+new file mode 100644
+index 0000000..b4de394
+--- /dev/null
++++ b/tests/parity/m18/struct_nested.expected
+@@ -0,0 +1 @@
++11
+diff --git a/tests/parity/m18/struct_nested.lang b/tests/parity/m18/struct_nested.lang
+new file mode 100644
+index 0000000..4f3ec00
+--- /dev/null
++++ b/tests/parity/m18/struct_nested.lang
+@@ -0,0 +1,13 @@
++struct Inner {
++    z: i32,
++}
++
++struct Outer {
++    inner: Inner,
++    w: i32,
++}
++
++fn main() -> i32 {
++    let o: Outer = Outer { inner: Inner { z: 5 }, w: 6 };
++    return o.inner.z + o.w;
++}

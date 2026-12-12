@@ -147,17 +147,40 @@ EOF
 check test "$?" -eq 1
 check grep -q 'E0701' "$tmpdir/mut.err"
 
-cat >"$tmpdir/struct.lang" <<'EOF'
-struct Point {
-    x: i32,
+cat >"$tmpdir/trait.lang" <<'EOF'
+trait Named {
+    fn name() -> i32;
 }
 fn f() -> i32 {
     return 0;
 }
 EOF
-"$langc" check "$tmpdir/struct.lang" >"$tmpdir/struct.out" 2>"$tmpdir/struct.err"
+"$langc" check "$tmpdir/trait.lang" >"$tmpdir/trait.out" 2>"$tmpdir/trait.err"
 check test "$?" -eq 1
-check grep -q 'E0701' "$tmpdir/struct.err"
+check grep -q 'E0701' "$tmpdir/trait.err"
+
+mkdir -p "$tmpdir/mods"
+cat >"$tmpdir/mods/defs.lang" <<'EOF'
+module mods::defs;
+pub struct Point {
+    x: i32,
+}
+pub fn helper() -> i32 {
+    return 0;
+}
+EOF
+cat >"$tmpdir/cross_module.lang" <<'EOF'
+module crate;
+use mods::defs::helper;
+fn main() -> i32 {
+    let p: Point = Point { x: 7 };
+    return p.x + helper();
+}
+EOF
+"$langc" check --module-root="$tmpdir" "$tmpdir/cross_module.lang" \
+    >"$tmpdir/cross_module.out" 2>"$tmpdir/cross_module.err"
+check test "$?" -eq 1
+check grep -q 'E0701' "$tmpdir/cross_module.err"
 
 cat >"$tmpdir/shift.lang" <<'EOF'
 fn f() -> i32 {

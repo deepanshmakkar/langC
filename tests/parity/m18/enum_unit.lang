@@ -1,0 +1,34 @@
+enum Color {
+    Red,
+    Green,
+}
+
+fn main() -> i32 {
+    let red: Color = Color::Red;
+    let green: Color = Color::Green;
+    let mut red_code: i32 = 0;
+    let mut green_code: i32 = 0;
+    match red {
+        Color::Red => {
+            red_code = 1;
+        }
+        Color::Green => {
+            red_code = 2;
+        }
+    }
+    match green {
+        Color::Red => {
+            green_code = 1;
+        }
+        Color::Green => {
+            green_code = 2;
+        }
+    }
+    if red_code != 1 {
+        return 7;
+    }
+    if green_code != 2 {
+        return 8;
+    }
+    return 2;
+}

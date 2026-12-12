@@ -1,0 +1,15 @@
+I'll start by verifying the frozen diff and reading the scoped docs/reports efficiently.I verified the frozen diff (`sha256 092b3bb8…`, `git apply --check -R` clean, HEAD `affe1fe2…`) and independently reran all five required probes with `build/debug/langc` from a writable `/tmp/agents/m18probe` cwd:
+
+- M1: `Ghost {…}` → `E0201`; cross-module `Other {…}` → `E0701` (`src/sema/analyzer.cpp:1191-1206`, `src/frontend/package.cpp:435-447`).
+- M2: `e = E::B({ e = E::A; 7 });` → exit 7 on native and llvm (`src/sema/analyzer.cpp:1437-1442`).
+- M3: side-effecting struct field initializers → exit 10 on native and llvm (`src/sema/analyzer.cpp:1209-1236`).
+- M4: cross-module `Foreign::V` → `E0701`; in-module `enum_unit.lang` → exit 2.
+- M5: mutated `tests/parity/m18/struct_copy.lang` → exit 5 on native and llvm.
+
+Log tails confirm 37/37 debug and release, 36/36 for all four rest suites; gcc, asan and ubsan contract logs say `M2 contract checks passed`. `reports/m18/final3-check-contract-asan-ubsan.log` is empty: pending rerun evidence, not a code defect. I found no additional in-scope defect in the aggregate/package hunks; no repository files were modified.
+
+MILESTONE: M18
+VERDICT: PASS
+CRITICAL: 0  MAJOR: 0  MINOR: 0
+FINDINGS: NONE
+EVIDENCE: reports/m18/m18-round3.diff, reports/m18/FINAL_REPORT.md, reports/m18/review-round1.txt, reports/m18/review-round2.txt, reports/m18/final3-ctest-debug.log, reports/m18/final3-ctest-release.log, reports/m18/final3-ctest-asan-rest.log, reports/m18/final3-ctest-ubsan-rest.log, reports/m18/final3-ctest-asan-ubsan-rest.log, reports/m18/final3-ctest-gcc-rest.log, reports/m18/final3-check-contract-gcc.log, reports/m18/final3-check-contract-asan.log, reports/m18/final3-check-contract-ubsan.log, reports/m18/final3-check-contract-asan-ubsan.log (empty/pending), .tmp/review-m18c probes, /tmp/agents/m18probe scratch probes

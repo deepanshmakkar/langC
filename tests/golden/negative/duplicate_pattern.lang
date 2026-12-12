@@ -1,0 +1,21 @@
+enum Color {
+    Red,
+    Green,
+}
+
+fn main() -> i32 {
+    let c: Color = Color::Red;
+    let mut r: i32 = 0;
+    match c {
+        Color::Red => {
+            r = 1;
+        }
+        Color::Red => {
+            r = 2;
+        }
+        _ => {
+            r = 3;
+        }
+    }
+    return r;
+}

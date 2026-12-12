@@ -46,7 +46,21 @@ unsupported_float.lang E0701
 empty_char.lang E0003
 else_if.lang E0701
 var_binding.lang E0701
-struct_decl.lang E0701
+trait_decl.lang E0701
+unknown_field.lang E0201
+duplicate_variant.lang E0202
+nonexhaustive_match.lang E0501
+duplicate_pattern.lang E0502
+bad_payload.lang E0201
+field_type_mismatch.lang E0301
+aggregate_param.lang E0701
+immutable_field.lang E0409
+duplicate_field_init.lang E0202
+nonunit_arm.lang E0701
+duplicate_integer_pattern.lang E0502
+pattern_scrutinee_mismatch.lang E0504
+field_on_scalar.lang E0301
+struct_literal_mismatch.lang E0301
 shift.lang E0701
 EOF
 

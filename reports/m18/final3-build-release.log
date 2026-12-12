@@ -1,0 +1,24 @@
+[1/24] Building CXX object CMakeFiles/langc_frontend.dir/src/frontend/package.cpp.o
+[2/24] Linking CXX static library liblangc_frontend.a
+[3/24] Linking CXX executable langc_frontend_fuzz_smoke
+[4/24] Linking CXX executable langc_test_dispatcher
+[5/24] Linking CXX executable langc_frontend_tests
+[6/24] Building CXX object CMakeFiles/langc_sema.dir/src/sema/analyzer.cpp.o
+[7/24] Linking CXX static library liblangc_sema.a
+[8/24] Linking CXX executable langc_sema_tests
+[9/24] Linking CXX executable langc_machine_alloc_tests
+[10/24] Linking CXX executable langc_ownership_tests
+[11/24] Linking CXX executable langc_ssa_opt_tests
+[12/24] Linking CXX executable langc_generics_tests
+[13/24] Linking CXX executable langc_llvm_memory_tests
+[14/24] Linking CXX executable langc_ssa_tests
+[15/24] Linking CXX executable langc_ssa_ir_tests
+[16/24] Linking CXX executable langc_closure_tests
+[17/24] Linking CXX executable langc_machine_ir_tests
+[18/24] Linking CXX executable langc_m13_backend_tests
+[19/24] Linking CXX executable langc_native_fat_tests
+[20/24] Linking CXX executable langc_native_call_tests
+[21/24] Linking CXX executable langc_borrow_tests
+[22/24] Linking CXX executable langc
+[23/24] Linking CXX executable langc_m14_backend_tests
+[24/24] Linking CXX executable langc_evaluator_driver

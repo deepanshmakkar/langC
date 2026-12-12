@@ -50,6 +50,7 @@ TypeKind convertType(const frontend::Type& type) {
         return TypeKind::Bool;
     case frontend::Type::Kind::Unit:
         return TypeKind::Unit;
+    case frontend::Type::Kind::Named:
     case frontend::Type::Kind::Error:
         return TypeKind::Error;
     }
@@ -201,6 +202,7 @@ class Analyzer final {
         for (const frontend::Function& function : program_.functions) {
             function_names_.insert(function.name);
         }
+        indexAggregates();
         indexConsts();
         indexFunctions();
         for (const frontend::Function& function : program_.functions) {
@@ -417,6 +419,28 @@ class Analyzer final {
         bool boolean = false;
     };
 
+    // One flattened scalar local per aggregate leaf; see `flattenAggregate`.
+    struct Leaf {
+        std::string path;
+        std::size_t local = 0;
+        TypeKind type = TypeKind::Error;
+    };
+
+    struct AggregateFieldInfo {
+        std::string name;
+        TypeKind type = TypeKind::Error;
+        std::uint32_t aggregate = kNoTypeId;
+        bool has_payload = true;
+        frontend::Span span;
+    };
+
+    struct AggregateInfo {
+        std::string name;
+        bool is_enum = false;
+        std::vector<AggregateFieldInfo> fields;
+        frontend::Span span;
+    };
+
     struct Local {
         std::size_t id = 0;
         TypeKind type = TypeKind::Error;
@@ -424,6 +448,20 @@ class Analyzer final {
         frontend::Span span;
         bool used = false;
         bool mutable_binding = false;
+        std::uint32_t aggregate = kNoTypeId;
+        std::vector<Leaf> leaves;
+    };
+
+    struct Place {
+        bool ok = false;
+        bool aggregate = false;
+        bool mutable_binding = false;
+        std::size_t local = 0;
+        TypeKind type = TypeKind::Error;
+        std::uint32_t aggregate_id = kNoTypeId;
+        std::string path;
+        std::string name;
+        const Local* binding = nullptr;
     };
 
     struct FunctionInfo {
@@ -830,6 +868,15 @@ class Analyzer final {
             }
         }
         hir.link_name = function.link_name;
+        {
+            TypeKind result = TypeKind::Error;
+            std::uint32_t result_id = kNoTypeId;
+            resolveType(function.result, result, result_id);
+            if (result_id != kNoTypeId) {
+                add("E0701", function.span,
+                    "aggregate return types are unsupported in this milestone");
+            }
+        }
         local_count_ = 0;
         scopes_.clear();
         scopes_.emplace_back();
@@ -840,10 +887,18 @@ class Analyzer final {
                 add("E0202", parameter.span, "duplicate parameter `" + parameter.name + "`");
                 continue;
             }
+            TypeKind type = TypeKind::Error;
+            std::uint32_t parameter_id = kNoTypeId;
+            resolveType(parameter.type, type, parameter_id);
+            if (parameter_id != kNoTypeId) {
+                add("E0701", parameter.span,
+                    "aggregate parameters are unsupported in this milestone");
+                continue;
+            }
             const std::size_t id = local_count_++;
-            const TypeKind type = convertType(parameter.type);
             scopes_.back().emplace(parameter.name,
-                                   Local{id, type, parameter.name, parameter.span, false});
+                                   Local{id, type, parameter.name, parameter.span, false, false,
+                                         kNoTypeId, {}});
             hir.parameters.push_back(HirParameter{parameter.name, type, parameter.span});
         }
 
@@ -918,7 +973,625 @@ class Analyzer final {
         scopes_.pop_back();
     }
 
+    // ---- M18: structs and enums ------------------------------------------------
+    // Aggregate values are flattened into one scalar local per leaf during analysis, so
+    // HIR, MIR, SSA and both backends stay scalar. Layout, ABI use and pointers to
+    // aggregates stay deferred until a milestone that needs them.
+
+    const AggregateInfo* aggregateInfo(const std::uint32_t id) const {
+        if (id == kNoTypeId || id >= aggregates_.size()) {
+            return nullptr;
+        }
+        return &aggregates_[id];
+    }
+
+    [[nodiscard]] const AggregateFieldInfo* findField(const AggregateInfo& info,
+                                                      const std::string_view name) const {
+        for (const AggregateFieldInfo& field : info.fields) {
+            if (field.name == name) {
+                return &field;
+            }
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] const Leaf* findLeaf(const Local& local, const std::string_view path) const {
+        for (const Leaf& leaf : local.leaves) {
+            if (leaf.path == path) {
+                return &leaf;
+            }
+        }
+        return nullptr;
+    }
+
+    void indexAggregates() {
+        const std::string root =
+            program_.root_module.empty() ? std::string("crate") : program_.root_module;
+        for (const frontend::AggregateDecl& declaration : program_.aggregates) {
+            if (!declaration.module_path.empty() && declaration.module_path != root) {
+                foreign_aggregates_.emplace(declaration.name, declaration.module_path);
+                continue;
+            }
+            if (aggregate_index_.contains(declaration.name)) {
+                add("E0202", declaration.span,
+                    "duplicate `" +
+                        std::string(declaration.kind == frontend::AggregateDecl::Kind::Enum ? "enum"
+                                                                                           : "struct") +
+                        " `" + declaration.name + "`");
+                continue;
+            }
+            AggregateInfo info;
+            info.name = declaration.name;
+            info.is_enum = declaration.kind == frontend::AggregateDecl::Kind::Enum;
+            info.span = declaration.span;
+            aggregate_index_.emplace(declaration.name,
+                                     static_cast<std::uint32_t>(aggregates_.size()));
+            aggregates_.push_back(std::move(info));
+        }
+        for (const frontend::AggregateDecl& declaration : program_.aggregates) {
+            const auto found = aggregate_index_.find(declaration.name);
+            if (found == aggregate_index_.end()) {
+                continue;
+            }
+            AggregateInfo& info = aggregates_[found->second];
+            if (!info.fields.empty()) {
+                continue;
+            }
+            for (const frontend::FieldDecl& field : declaration.fields) {
+                if (findField(info, field.name) != nullptr) {
+                    add("E0202", field.span, "duplicate field or variant `" + field.name + "`");
+                    continue;
+                }
+                AggregateFieldInfo out;
+                out.name = field.name;
+                out.span = field.span;
+                if (info.is_enum && !field.has_type) {
+                    out.has_payload = false;
+                    out.type = TypeKind::Unit;
+                    info.fields.push_back(std::move(out));
+                    continue;
+                }
+                TypeKind type = TypeKind::Error;
+                std::uint32_t aggregate = kNoTypeId;
+                resolveType(field.type, type, aggregate);
+                if (type == TypeKind::Error) {
+                    continue;
+                }
+                if (info.is_enum && aggregate != kNoTypeId) {
+                    add("E0701", field.span,
+                        "enum payloads must be scalar in this milestone");
+                    continue;
+                }
+                out.type = type;
+                out.aggregate = aggregate;
+                info.fields.push_back(std::move(out));
+            }
+        }
+    }
+
+    void resolveType(const frontend::Type& type, TypeKind& out_type, std::uint32_t& out_id) {
+        out_type = TypeKind::Error;
+        out_id = kNoTypeId;
+        if (type.kind != frontend::Type::Kind::Named) {
+            out_type = convertType(type);
+            return;
+        }
+        const auto found = aggregate_index_.find(type.name);
+        if (found == aggregate_index_.end()) {
+            const auto foreign = foreign_aggregates_.find(type.name);
+            if (foreign != foreign_aggregates_.end()) {
+                add("E0701", type.span,
+                    "`" + type.name + "` is declared in module `" + foreign->second +
+                        "`; cross-module aggregates are unsupported in this milestone");
+                return;
+            }
+            add("E0201", type.span, "unknown type `" + type.name + "`");
+            return;
+        }
+        out_id = found->second;
+        out_type = TypeKind::Unit;  // aggregate; the type id carries the real type
+    }
+
+    void flattenAggregate(const std::uint32_t id, const std::string& prefix,
+                          const std::size_t depth,
+                          std::vector<std::pair<std::string, TypeKind>>& out) {
+        const AggregateInfo& info = aggregates_[id];
+        if (depth > 32) {
+            add("E0701", info.span,
+                "aggregate `" + info.name + "` is recursive or nested too deeply");
+            return;
+        }
+        if (info.is_enum) {
+            out.emplace_back(prefix + "__tag", TypeKind::U32);
+            for (const AggregateFieldInfo& field : info.fields) {
+                if (!field.has_payload) {
+                    continue;
+                }
+                if (field.aggregate != kNoTypeId) {
+                    add("E0701", field.span,
+                        "aggregate enum payloads are unsupported in this milestone");
+                    continue;
+                }
+                out.emplace_back(prefix + "__payload." + field.name, field.type);
+            }
+            return;
+        }
+        for (const AggregateFieldInfo& field : info.fields) {
+            const std::string path = prefix + field.name;
+            if (field.aggregate == kNoTypeId) {
+                out.emplace_back(path, field.type);
+            } else {
+                flattenAggregate(field.aggregate, path + ".", depth + 1, out);
+            }
+        }
+    }
+
+    [[nodiscard]] Local viewOf(const Local& binding, const std::string& prefix,
+                               const std::uint32_t id) const {
+        Local view;
+        view.aggregate = id;
+        view.name = binding.name;
+        view.mutable_binding = binding.mutable_binding;
+        view.used = true;
+        view.type = TypeKind::Unit;
+        const std::string lead = prefix.empty() ? std::string() : prefix + ".";
+        for (const Leaf& leaf : binding.leaves) {
+            if (!leaf.path.starts_with(lead)) {
+                continue;
+            }
+            view.leaves.push_back(Leaf{leaf.path.substr(lead.size()), leaf.local, leaf.type});
+        }
+        return view;
+    }
+
+    void emitLeafWrite(HirBlock& out, const Leaf& leaf, const bool declare,
+                       const bool mutable_binding, std::unique_ptr<HirExpr> expr,
+                       const frontend::Span span) {
+        HirStmt statement;
+        statement.kind = declare ? HirStmt::Kind::Let : HirStmt::Kind::Assign;
+        statement.span = span;
+        statement.local = leaf.local;
+        statement.type = leaf.type;
+        statement.name = declare ? leaf.path : std::string();
+        statement.mutable_binding = mutable_binding;
+        statement.expr = std::move(expr);
+        out.statements.push_back(std::move(statement));
+    }
+
+    bool emitAggregateCopy(const Place& source, const Local& target, const bool declare,
+                           HirBlock& out, const frontend::Span span) {
+        if (!source.aggregate || source.binding == nullptr) {
+            add("E0301", span,
+                "type mismatch: expected `" + aggregates_[target.aggregate].name +
+                    "`, found a scalar value");
+            return false;
+        }
+        if (source.aggregate_id != target.aggregate) {
+            add("E0301", span,
+                "type mismatch: expected `" + aggregates_[target.aggregate].name + "`, found `" +
+                    aggregates_[source.aggregate_id].name + "`");
+            return false;
+        }
+        const Local view = viewOf(*source.binding, source.path, source.aggregate_id);
+        for (const Leaf& leaf : target.leaves) {
+            const Leaf* from = findLeaf(view, leaf.path);
+            if (from == nullptr) {
+                add("E0701", span, "unsupported aggregate copy");
+                return false;
+            }
+            auto expr = makeExpr(HirExpr::Kind::Local, leaf.type, span);
+            expr->local = from->local;
+            emitLeafWrite(out, leaf, declare, target.mutable_binding, std::move(expr), span);
+        }
+        return true;
+    }
+
+    // Resolves an aggregate name declared in the current module; a dependency's declaration is
+    // a scope error so its types cannot leak into this module.
+    [[nodiscard]] bool lookupAggregateName(const std::string& name, const frontend::Span span,
+                                          std::uint32_t& out_id) {
+        const auto found = aggregate_index_.find(name);
+        if (found != aggregate_index_.end()) {
+            out_id = found->second;
+            return true;
+        }
+        const auto foreign = foreign_aggregates_.find(name);
+        if (foreign != foreign_aggregates_.end()) {
+            add("E0701", span,
+                "`" + name + "` is declared in module `" + foreign->second +
+                    "`; cross-module aggregates are unsupported in this milestone");
+        } else {
+            add("E0201", span, "unknown type `" + name + "`");
+        }
+        return false;
+    }
+
+    // Aggregates are built in a temporary binding first so that every initializer is evaluated
+    // before the first target leaf is written (spec 01_LANGUAGE_SPEC.md:380-383).
+    [[nodiscard]] Local stagingOf(const Local& shape) {
+        Local staging;
+        staging.name = shape.name;
+        staging.type = TypeKind::Unit;
+        staging.aggregate = shape.aggregate;
+        staging.used = true;
+        staging.leaves = shape.leaves;
+        for (Leaf& leaf : staging.leaves) {
+            leaf.local = local_count_++;
+        }
+        return staging;
+    }
+
+    void commitStaging(const Local& staging, const Local& target, const bool declare,
+                       HirBlock& out, const frontend::Span span) {
+        for (const Leaf& leaf : target.leaves) {
+            const Leaf* from = findLeaf(staging, leaf.path);
+            if (from == nullptr) {
+                add("E0701", span, "unsupported aggregate initialization");
+                continue;
+            }
+            auto expr = makeExpr(HirExpr::Kind::Local, leaf.type, span);
+            expr->local = from->local;
+            emitLeafWrite(out, leaf, declare, target.mutable_binding, std::move(expr), span);
+        }
+    }
+
+    void emitZeroLeaf(HirBlock& out, const Leaf& leaf, const TypeKind type,
+                      const frontend::Span span) {
+        std::unique_ptr<HirExpr> zero;
+        if (type == TypeKind::F32 || type == TypeKind::F64) {
+            zero = makeExpr(HirExpr::Kind::Float, type, span);
+            zero->floating = 0.0;
+        } else if (type == TypeKind::Bool) {
+            zero = makeExpr(HirExpr::Kind::Bool, type, span);
+        } else {
+            zero = makeExpr(HirExpr::Kind::Integer, type, span);
+            zero->integer = 0;
+        }
+        emitLeafWrite(out, leaf, true, false, std::move(zero), span);
+    }
+
+    bool emitVariantValue(const std::string& path, const frontend::Expr* payload,
+                          const frontend::Expr& value, const Local& target, HirBlock& out) {
+        const std::size_t separator = path.find("::");
+        if (separator == std::string::npos) {
+            return false;
+        }
+        const std::string enum_name = path.substr(0, separator);
+        const std::string variant_name = path.substr(separator + 2);
+        std::uint32_t enum_id = kNoTypeId;
+        if (!lookupAggregateName(enum_name, value.span, enum_id)) {
+            return false;
+        }
+        const AggregateInfo& info = aggregates_[enum_id];
+        if (!info.is_enum) {
+            add("E0301", value.span, "`" + enum_name + "` is not an enum");
+            return false;
+        }
+        if (enum_id != target.aggregate) {
+            add("E0301", value.span,
+                "type mismatch: expected `" + aggregates_[target.aggregate].name + "`, found `" +
+                    enum_name + "`");
+            return false;
+        }
+        const AggregateFieldInfo* variant = findField(info, variant_name);
+        if (variant == nullptr) {
+            add("E0201", value.span,
+                "unknown variant `" + variant_name + "` on `" + enum_name + "`");
+            return false;
+        }
+        const std::size_t index = static_cast<std::size_t>(variant - info.fields.data());
+        const Leaf* tag = findLeaf(target, "__tag");
+        if (tag == nullptr) {
+            return false;
+        }
+        bool ok = true;
+        auto tag_expr = makeExpr(HirExpr::Kind::Integer, TypeKind::U32, value.span);
+        tag_expr->integer = static_cast<std::int64_t>(index);
+        emitLeafWrite(out, *tag, true, false, std::move(tag_expr), value.span);
+        if (!variant->has_payload && payload != nullptr) {
+            add("E0201", value.span, "variant `" + variant_name + "` takes no payload");
+            ok = false;
+        }
+        if (variant->has_payload) {
+            if (payload == nullptr) {
+                add("E0201", value.span, "variant `" + variant_name + "` requires a payload");
+                return false;
+            }
+            const Leaf* slot = findLeaf(target, "__payload." + variant_name);
+            if (slot == nullptr) {
+                add("E0701", value.span, "unsupported enum payload");
+                return false;
+            }
+            std::unique_ptr<HirExpr> payload_expr;
+            const TypeKind payload_type = analyzeExpr(*payload, payload_expr);
+            checkAssignable(payload_type, variant->type, value.span, "enum payload");
+            emitLeafWrite(out, *slot, true, false, std::move(payload_expr), value.span);
+            if (isError(payload_type)) {
+                ok = false;
+            }
+        }
+        // Every payload slot is initialized so an arm reached only through another variant cannot
+        // read an uninitialized slot; the tag makes those values unobservable.
+        for (const AggregateFieldInfo& field : info.fields) {
+            if (!field.has_payload || field.name == variant_name) {
+                continue;
+            }
+            const Leaf* other = findLeaf(target, "__payload." + field.name);
+            if (other == nullptr) {
+                continue;
+            }
+            emitZeroLeaf(out, *other, field.type, value.span);
+        }
+        return ok;
+    }
+
+    bool emitAggregateInto(const frontend::Expr& value, const Local& target, HirBlock& out) {
+        const AggregateInfo& info = aggregates_[target.aggregate];
+        switch (value.kind) {
+        case frontend::Expr::Kind::StructLiteral: {
+            if (info.is_enum) {
+                add("E0301", value.span,
+                    "type mismatch: expected `" + info.name + "`, found a struct literal");
+                return false;
+            }
+            std::uint32_t literal_id = kNoTypeId;
+            if (!lookupAggregateName(value.aggregate_name, value.span, literal_id)) {
+                return false;
+            }
+            if (literal_id != target.aggregate) {
+                add("E0301", value.span,
+                    "type mismatch: expected `" + info.name + "`, found `" +
+                        aggregates_[literal_id].name + "`");
+                return false;
+            }
+            bool ok = true;
+            for (const frontend::FieldInit& init : value.field_inits) {
+                if (findField(info, init.name) == nullptr) {
+                    add("E0201", value.span,
+                        "unknown field `" + init.name + "` on `" + info.name + "`");
+                    ok = false;
+                }
+            }
+            for (const AggregateFieldInfo& field : info.fields) {
+                const frontend::FieldInit* init = nullptr;
+                for (const frontend::FieldInit& candidate : value.field_inits) {
+                    if (candidate.name == field.name) {
+                        if (init != nullptr) {
+                            add("E0202", candidate.span,
+                                "duplicate field `" + field.name + "` in `" + info.name +
+                                    "` initializer");
+                            ok = false;
+                            continue;
+                        }
+                        init = &candidate;
+                    }
+                }
+                if (init == nullptr || init->value == nullptr) {
+                    add("E0201", value.span,
+                        "missing field `" + field.name + "` in `" + info.name + "`");
+                    ok = false;
+                    continue;
+                }
+                if (field.aggregate != kNoTypeId) {
+                    const Local nested = viewOf(target, field.name, field.aggregate);
+                    if (!emitAggregateInto(*init->value, nested, out)) {
+                        ok = false;
+                    }
+                    continue;
+                }
+                const Leaf* leaf = findLeaf(target, field.name);
+                if (leaf == nullptr) {
+                    add("E0701", init->span, "unsupported field");
+                    ok = false;
+                    continue;
+                }
+                std::unique_ptr<HirExpr> expr;
+                const TypeKind type = analyzeExpr(*init->value, expr);
+                checkAssignable(type, leaf->type, init->span, "field initializer");
+                if (isError(type)) {
+                    ok = false;
+                }
+                emitLeafWrite(out, *leaf, true, false, std::move(expr), init->span);
+            }
+            return ok;
+        }
+        case frontend::Expr::Kind::Name:
+            if (value.text.find("::") != std::string::npos) {
+                return emitVariantValue(value.text, nullptr, value, target, out);
+            }
+            return emitAggregateCopy(resolvePlace(value), target, true, out, value.span);
+        case frontend::Expr::Kind::Call:
+            if (value.callee.find("::") != std::string::npos) {
+                if (value.arguments.size() != 1) {
+                    add("E0201", value.span, "variant constructor expects one payload");
+                    return false;
+                }
+                return emitVariantValue(value.callee, value.arguments.front().get(), value, target,
+                                        out);
+            }
+            add("E0701", value.span,
+                "function results of aggregate type are unsupported in this milestone");
+            return false;
+        default:
+            add("E0701", value.span, "unsupported aggregate initializer");
+            return false;
+        }
+    }
+
+    bool emitAggregateValue(const frontend::Expr& value, const Local& target, const bool declare,
+                            HirBlock& out) {
+        bool staged = value.kind == frontend::Expr::Kind::StructLiteral;
+        if (value.kind == frontend::Expr::Kind::Name) {
+            staged = value.text.find("::") != std::string::npos;
+        } else if (value.kind == frontend::Expr::Kind::Call) {
+            staged = value.callee.find("::") != std::string::npos;
+        }
+        if (!staged) {
+            if (value.kind == frontend::Expr::Kind::Name ||
+                value.kind == frontend::Expr::Kind::Field) {
+                return emitAggregateCopy(resolvePlace(value), target, declare, out, value.span);
+            }
+            add("E0701", value.span, "unsupported aggregate initializer");
+            return false;
+        }
+        const Local staging = stagingOf(target);
+        if (!emitAggregateInto(value, staging, out)) {
+            return false;
+        }
+        commitStaging(staging, target, declare, out, value.span);
+        return true;
+    }
+
+    [[nodiscard]] Place resolvePlace(const frontend::Expr& expression) {
+        Place place;
+        if (expression.kind == frontend::Expr::Kind::Name) {
+            Local* local = lookup(expression.text);
+            if (local == nullptr) {
+                add("E0201", expression.span, "unknown variable `" + expression.text + "`");
+                return place;
+            }
+            local->used = true;
+            place.ok = true;
+            place.name = expression.text;
+            place.mutable_binding = local->mutable_binding;
+            place.binding = local;
+            place.aggregate = local->aggregate != kNoTypeId;
+            place.aggregate_id = local->aggregate;
+            place.local = local->id;
+            place.type = local->type;
+            return place;
+        }
+        if (expression.kind == frontend::Expr::Kind::Field) {
+            if (expression.base == nullptr) {
+                return place;
+            }
+            const Place base = resolvePlace(*expression.base);
+            if (!base.ok) {
+                return place;
+            }
+            if (!base.aggregate) {
+                add("E0301", expression.span, "field access on a non-aggregate value");
+                return place;
+            }
+            const AggregateInfo& info = aggregates_[base.aggregate_id];
+            if (info.is_enum) {
+                add("E0701", expression.span,
+                    "enum fields are not accessible; match the variant instead");
+                return place;
+            }
+            const AggregateFieldInfo* field = findField(info, expression.field_name);
+            if (field == nullptr) {
+                add("E0201", expression.span,
+                    "unknown field `" + expression.field_name + "` on `" + info.name + "`");
+                return place;
+            }
+            const std::string path =
+                base.path.empty() ? field->name : base.path + "." + field->name;
+            place.ok = true;
+            place.name = base.name;
+            place.mutable_binding = base.mutable_binding;
+            place.binding = base.binding;
+            place.path = path;
+            if (field->aggregate != kNoTypeId) {
+                place.aggregate = true;
+                place.aggregate_id = field->aggregate;
+                return place;
+            }
+            const Leaf* leaf = findLeaf(*base.binding, path);
+            if (leaf == nullptr) {
+                add("E0701", expression.span, "unsupported field access");
+                place.ok = false;
+                return place;
+            }
+            place.local = leaf->local;
+            place.type = leaf->type;
+            return place;
+        }
+        add("E0701", expression.span, "unsupported assignment target");
+        return place;
+    }
+
+    [[nodiscard]] bool inferAggregate(const frontend::Expr& expression, std::uint32_t& out) {
+        if (expression.kind == frontend::Expr::Kind::StructLiteral) {
+            const auto found = aggregate_index_.find(expression.aggregate_name);
+            if (found == aggregate_index_.end()) {
+                add("E0201", expression.span, "unknown struct `" + expression.aggregate_name + "`");
+                return false;
+            }
+            out = found->second;
+            return true;
+        }
+        if (expression.kind == frontend::Expr::Kind::Name &&
+            expression.text.find("::") != std::string::npos) {
+            const auto found = aggregate_index_.find(expression.text.substr(0, expression.text.find("::")));
+            if (found == aggregate_index_.end()) {
+                return false;
+            }
+            out = found->second;
+            return true;
+        }
+        if (expression.kind == frontend::Expr::Kind::Call &&
+            expression.callee.find("::") != std::string::npos) {
+            const auto found =
+                aggregate_index_.find(expression.callee.substr(0, expression.callee.find("::")));
+            if (found == aggregate_index_.end()) {
+                return false;
+            }
+            out = found->second;
+            return true;
+        }
+        if (expression.kind == frontend::Expr::Kind::Name ||
+            expression.kind == frontend::Expr::Kind::Field) {
+            const Place place = resolvePlace(expression);
+            if (place.ok && place.aggregate) {
+                out = place.aggregate_id;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void lowerAggregateLet(const frontend::Stmt& statement, const std::uint32_t id, HirBlock& hir) {
+        Local binding;
+        binding.name = statement.name;
+        binding.span = statement.span;
+        binding.mutable_binding = statement.mutable_binding;
+        binding.aggregate = id;
+        binding.type = TypeKind::Unit;
+        std::vector<std::pair<std::string, TypeKind>> leaves;
+        flattenAggregate(id, "", 0, leaves);
+        for (const auto& [path, type] : leaves) {
+            binding.leaves.push_back(Leaf{path, local_count_++, type});
+        }
+        if (statement.expr) {
+            emitAggregateValue(*statement.expr, binding, true, hir);
+        } else {
+            add("E0101", statement.span, "aggregate binding requires an initializer");
+        }
+        if (scopes_.back().contains(statement.name)) {
+            add("E0202", statement.span, "duplicate local binding `" + statement.name + "`");
+            return;
+        }
+        scopes_.back().emplace(statement.name, std::move(binding));
+    }
+
     void analyzeLet(const frontend::Stmt& statement, HirBlock& hir) {
+        if (statement.has_type) {
+            TypeKind declared = TypeKind::Error;
+            std::uint32_t declared_id = kNoTypeId;
+            resolveType(statement.type, declared, declared_id);
+            if (declared_id != kNoTypeId) {
+                lowerAggregateLet(statement, declared_id, hir);
+                return;
+            }
+        }
+        if (!statement.has_type && statement.expr) {
+            std::uint32_t inferred = kNoTypeId;
+            if (inferAggregate(*statement.expr, inferred)) {
+                lowerAggregateLet(statement, inferred, hir);
+                return;
+            }
+        }
         HirStmt out;
         out.kind = HirStmt::Kind::Let;
         out.span = statement.span;
@@ -948,12 +1621,54 @@ class Analyzer final {
             add("E0202", statement.span, "duplicate local binding `" + statement.name + "`");
         } else {
             scopes_.back().emplace(statement.name,
-                                   Local{out.local, type, statement.name, statement.span, false, statement.mutable_binding});
+                                   Local{out.local, type, statement.name, statement.span, false,
+                                         statement.mutable_binding, kNoTypeId, {}});
         }
         hir.statements.push_back(std::move(out));
     }
 
     void analyzeAssign(const frontend::Stmt& statement, HirBlock& hir) {
+        if (statement.place) {
+            const Place place = resolvePlace(*statement.place);
+            if (!place.ok) {
+                HirStmt failed;
+                failed.kind = HirStmt::Kind::Assign;
+                failed.span = statement.span;
+                failed.type = TypeKind::Error;
+                hir.statements.push_back(std::move(failed));
+                return;
+            }
+            if (!place.mutable_binding) {
+                add("E0409", statement.span,
+                    "cannot assign to immutable binding `" + place.name + "`");
+                HirStmt failed;
+                failed.kind = HirStmt::Kind::Assign;
+                failed.span = statement.span;
+                failed.type = TypeKind::Error;
+                hir.statements.push_back(std::move(failed));
+                return;
+            }
+            if (place.aggregate) {
+                const Local target = viewOf(*place.binding, place.path, place.aggregate_id);
+                if (statement.expr) {
+                    emitAggregateValue(*statement.expr, target, false, hir);
+                }
+                return;
+            }
+            HirStmt out;
+            out.kind = HirStmt::Kind::Assign;
+            out.span = statement.span;
+            out.local = place.local;
+            out.type = analyzeExpr(*statement.expr, out.expr);
+            if (!isError(out.type) && out.type != place.type) {
+                add("E0301", statement.span,
+                    "assignment type mismatch: expected `" + std::string(typeName(place.type)) +
+                        "`, found `" + std::string(typeName(out.type)) + "`");
+                out.type = TypeKind::Error;
+            }
+            hir.statements.push_back(std::move(out));
+            return;
+        }
         Local* local = lookup(statement.name);
         if (local == nullptr) {
             add("E0201", statement.span, "unknown variable `" + statement.name + "`");
@@ -971,6 +1686,13 @@ class Analyzer final {
             out.span = statement.span;
             out.type = TypeKind::Error;
             hir.statements.push_back(std::move(out));
+            return;
+        }
+        if (local->aggregate != kNoTypeId) {
+            const Local target = viewOf(*local, "", local->aggregate);
+            if (statement.expr != nullptr) {
+                emitAggregateValue(*statement.expr, target, false, hir);
+            }
             return;
         }
         HirStmt out;
@@ -1074,6 +1796,286 @@ class Analyzer final {
         return TypeKind::Unit;
     }
 
+    [[nodiscard]] TypeKind analyzeField(const frontend::Expr& expression,
+                                        std::unique_ptr<HirExpr>& out) {
+        const Place place = resolvePlace(expression);
+        if (!place.ok) {
+            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+            return TypeKind::Error;
+        }
+        if (place.aggregate) {
+            add("E0701", expression.span,
+                "aggregate values are only supported in `let` initializers and assignments");
+            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+            return TypeKind::Error;
+        }
+        out = makeExpr(HirExpr::Kind::Local, place.type, expression.span);
+        out->local = place.local;
+        return place.type;
+    }
+
+    [[nodiscard]] std::unique_ptr<HirBlock> armBody(const frontend::MatchArm& arm,
+                                                    const Place& subject,
+                                                    const AggregateFieldInfo* variant) {
+        auto block = std::make_unique<HirBlock>();
+        block->span = arm.span;
+        block->type = TypeKind::Unit;
+        scopes_.emplace_back();
+        if (arm.pattern.has_binding && variant != nullptr && variant->has_payload) {
+            const Local view = viewOf(*subject.binding, subject.path, subject.aggregate_id);
+            const Leaf* slot = findLeaf(view, "__payload." + variant->name);
+            if (slot != nullptr) {
+                Local binding;
+                binding.id = slot->local;
+                binding.type = slot->type;
+                binding.name = arm.pattern.binding;
+                binding.span = arm.pattern.span;
+                binding.used = true;
+                if (scopes_.back().contains(arm.pattern.binding)) {
+                    add("E0202", arm.pattern.span,
+                        "duplicate local binding `" + arm.pattern.binding + "`");
+                } else {
+                    scopes_.back().emplace(arm.pattern.binding, std::move(binding));
+                }
+            }
+        }
+        if (arm.value != nullptr && arm.value->kind == frontend::Expr::Kind::Block &&
+            arm.value->block != nullptr) {
+            analyzeBlock(*arm.value->block, *block);
+            if (!isError(block->type) && block->type != TypeKind::Unit &&
+                block->type != TypeKind::Never) {
+                add("E0701", arm.value->span,
+                    "match arms must evaluate to `unit` in this milestone");
+            }
+        } else if (arm.value != nullptr) {
+            HirStmt statement;
+            statement.kind = HirStmt::Kind::ExprStmt;
+            statement.span = arm.value->span;
+            statement.type = analyzeExpr(*arm.value, statement.expr);
+            if (!isError(statement.type) && statement.type != TypeKind::Unit) {
+                add("E0701", arm.value->span,
+                    "match arms must evaluate to `unit` in this milestone");
+            }
+            block->statements.push_back(std::move(statement));
+        }
+        warnUnusedScope(scopes_.back());
+        scopes_.pop_back();
+        block->type = TypeKind::Unit;
+        return block;
+    }
+
+    [[nodiscard]] std::unique_ptr<HirExpr> makeEquality(std::unique_ptr<HirExpr> lhs,
+                                                        std::unique_ptr<HirExpr> rhs,
+                                                        const TypeKind type,
+                                                        const frontend::Span span) {
+        auto condition = makeExpr(HirExpr::Kind::Binary, TypeKind::Bool, span);
+        condition->binary_op = HirExpr::BinaryOp::Equal;
+        condition->lhs = std::move(lhs);
+        condition->rhs = std::move(rhs);
+        condition->lhs->type = type;
+        condition->rhs->type = type;
+        return condition;
+    }
+
+    [[nodiscard]] TypeKind analyzeMatch(const frontend::Expr& expression,
+                                        std::unique_ptr<HirExpr>& out) {
+        out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+        if (expression.scrutinee == nullptr || expression.match_arms.empty()) {
+            add("E0501", expression.span, "match requires at least one arm");
+            return TypeKind::Error;
+        }
+        const Place subject = resolvePlace(*expression.scrutinee);
+        if (!subject.ok) {
+            return TypeKind::Error;
+        }
+        if (subject.aggregate && !aggregates_[subject.aggregate_id].is_enum) {
+            add("E0701", expression.span,
+                "match on a struct is unsupported; match a scalar or an enum");
+            return TypeKind::Error;
+        }
+        const bool is_enum = subject.aggregate;
+        const AggregateInfo* info = is_enum ? &aggregates_[subject.aggregate_id] : nullptr;
+        std::vector<bool> covered(is_enum ? info->fields.size() : 0, false);
+        std::vector<std::string> seen_integers;
+        bool covered_true = false;
+        bool covered_false = false;
+        bool wildcard = false;
+
+        struct Plan {
+            const frontend::MatchArm* arm = nullptr;
+            std::unique_ptr<HirBlock> body;
+            std::unique_ptr<HirExpr> condition;
+            bool unconditional = false;
+        };
+        std::vector<Plan> plans;
+        plans.reserve(expression.match_arms.size());
+        for (const frontend::MatchArm& arm : expression.match_arms) {
+            if (wildcard) {
+                add("E0502", arm.span, "unreachable match arm after `_`");
+            }
+            Plan plan;
+            plan.arm = &arm;
+            const AggregateFieldInfo* variant = nullptr;
+            switch (arm.pattern.kind) {
+            case frontend::Pattern::Kind::Wildcard:
+                wildcard = true;
+                plan.unconditional = true;
+                break;
+            case frontend::Pattern::Kind::BoolLiteral: {
+                if (subject.type != TypeKind::Bool) {
+                    add("E0504", arm.span, "bool pattern requires a `bool` scrutinee");
+                    break;
+                }
+                if (arm.pattern.bool_value ? covered_true : covered_false) {
+                    add("E0502", arm.span, "unreachable duplicate pattern");
+                }
+                if (arm.pattern.bool_value) {
+                    covered_true = true;
+                } else {
+                    covered_false = true;
+                }
+                auto rhs = makeExpr(HirExpr::Kind::Bool, TypeKind::Bool, arm.span);
+                rhs->bool_value = arm.pattern.bool_value;
+                auto lhs = makeExpr(HirExpr::Kind::Local, TypeKind::Bool, arm.span);
+                lhs->local = subject.local;
+                plan.condition = makeEquality(std::move(lhs), std::move(rhs), TypeKind::Bool, arm.span);
+                break;
+            }
+            case frontend::Pattern::Kind::IntegerLiteral: {
+                Literal literal;
+                if (!parseLiteral(arm.pattern.integer_text, literal)) {
+                    add("E0301", arm.span, "invalid integer pattern");
+                    break;
+                }
+                if (!isInteger(subject.type)) {
+                    add("E0504", arm.span, "integer pattern requires an integer scrutinee");
+                    break;
+                }
+                if (!literal.suffix.empty() &&
+                    literalSuffixType(literal.suffix) != subject.type) {
+                    add("E0301", arm.span, "integer pattern suffix does not match the scrutinee");
+                    break;
+                }
+                const std::string seen_key =
+                    std::to_string(static_cast<std::int64_t>(literal.magnitude));
+                for (const std::string& seen : seen_integers) {
+                    if (seen == seen_key) {
+                        add("E0502", arm.span, "unreachable duplicate pattern");
+                    }
+                }
+                seen_integers.push_back(seen_key);
+                auto rhs = makeExpr(HirExpr::Kind::Integer, subject.type, arm.span);
+                rhs->integer = static_cast<std::int64_t>(literal.magnitude);
+                auto lhs = makeExpr(HirExpr::Kind::Local, subject.type, arm.span);
+                lhs->local = subject.local;
+                plan.condition = makeEquality(std::move(lhs), std::move(rhs), subject.type, arm.span);
+                break;
+            }
+            case frontend::Pattern::Kind::Variant: {
+                if (!is_enum) {
+                    add("E0504", arm.span,
+                        "variant pattern requires an enum scrutinee, found `" +
+                            std::string(typeName(subject.type)) + "`");
+                    break;
+                }
+                std::string variant_name = arm.pattern.variant;
+                const std::size_t separator = variant_name.find("::");
+                if (separator != std::string::npos) {
+                    const std::string enum_name = variant_name.substr(0, separator);
+                    if (enum_name != info->name) {
+                        add("E0301", arm.span,
+                            "expected variant of `" + info->name + "`, found `" + enum_name + "`");
+                        break;
+                    }
+                    variant_name = variant_name.substr(separator + 2);
+                }
+                variant = findField(*info, variant_name);
+                if (variant == nullptr) {
+                    add("E0201", arm.span,
+                        "unknown variant `" + variant_name + "` on `" + info->name + "`");
+                    break;
+                }
+                const std::size_t index =
+                    static_cast<std::size_t>(variant - info->fields.data());
+                if (covered[index]) {
+                    add("E0502", arm.span, "unreachable duplicate pattern");
+                }
+                covered[index] = true;
+                if (arm.pattern.has_binding && !variant->has_payload) {
+                    add("E0201", arm.span,
+                        "variant `" + variant->name + "` takes no payload");
+                }
+                const Local view = viewOf(*subject.binding, subject.path, subject.aggregate_id);
+                const Leaf* tag = findLeaf(view, "__tag");
+                if (tag == nullptr) {
+                    add("E0701", arm.span, "unsupported enum layout");
+                    break;
+                }
+                auto lhs = makeExpr(HirExpr::Kind::Local, TypeKind::U32, arm.span);
+                lhs->local = tag->local;
+                auto rhs = makeExpr(HirExpr::Kind::Integer, TypeKind::U32, arm.span);
+                rhs->integer = static_cast<std::int64_t>(index);
+                plan.condition = makeEquality(std::move(lhs), std::move(rhs), TypeKind::U32, arm.span);
+                break;
+            }
+            }
+            plan.body = armBody(arm, subject, variant);
+            plans.push_back(std::move(plan));
+        }
+
+        if (is_enum && !wildcard) {
+            for (std::size_t index = 0; index < info->fields.size(); ++index) {
+                if (!covered[index]) {
+                    add("E0501", expression.span,
+                        "match on `" + info->name + "` is not exhaustive: missing `" +
+                            info->fields[index].name + "`");
+                }
+            }
+        } else if (!is_enum && !wildcard) {
+            if (subject.type == TypeKind::Bool) {
+                if (!covered_true || !covered_false) {
+                    add("E0501", expression.span,
+                        "match on `bool` is not exhaustive without `_`");
+                }
+            } else if (isInteger(subject.type)) {
+                add("E0501", expression.span,
+                    "match on an integer requires a `_` arm");
+            }
+        }
+
+        std::unique_ptr<HirExpr> chain;
+        for (std::size_t position = plans.size(); position > 0; --position) {
+            Plan& plan = plans[position - 1];
+            if (plan.unconditional) {
+                auto block = makeExpr(HirExpr::Kind::Block, TypeKind::Unit, plan.arm->span);
+                block->block = std::move(plan.body);
+                chain = std::move(block);
+                continue;
+            }
+            auto conditional = makeExpr(HirExpr::Kind::If, TypeKind::Unit, plan.arm->span);
+            conditional->condition = std::move(plan.condition);
+            conditional->then_block = std::move(plan.body);
+            conditional->else_block = std::make_unique<HirBlock>();
+            conditional->else_block->span = plan.arm->span;
+            conditional->else_block->type = TypeKind::Unit;
+            if (chain != nullptr) {
+                HirStmt nested;
+                nested.kind = HirStmt::Kind::ExprStmt;
+                nested.span = chain->span;
+                nested.type = TypeKind::Unit;
+                nested.expr = std::move(chain);
+                conditional->else_block->statements.push_back(std::move(nested));
+            }
+            chain = std::move(conditional);
+        }
+        if (chain == nullptr) {
+            add("E0501", expression.span, "match has no usable arm");
+            return TypeKind::Error;
+        }
+        out = std::move(chain);
+        return TypeKind::Unit;
+    }
+
     [[nodiscard]] TypeKind analyzeExpr(const frontend::Expr& expression,
                                        std::unique_ptr<HirExpr>& out) {
         switch (expression.kind) {
@@ -1099,6 +2101,15 @@ class Analyzer final {
             return analyzeCall(expression, out);
         case frontend::Expr::Kind::Cast:
             return analyzeCast(expression, out);
+        case frontend::Expr::Kind::Field:
+            return analyzeField(expression, out);
+        case frontend::Expr::Kind::Match:
+            return analyzeMatch(expression, out);
+        case frontend::Expr::Kind::StructLiteral:
+            add("E0701", expression.span,
+                "struct literals are only supported in `let` initializers and assignments");
+            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+            return TypeKind::Error;
         case frontend::Expr::Kind::If:
             return analyzeIf(expression, out);
         case frontend::Expr::Kind::While: {
@@ -1224,6 +2235,12 @@ class Analyzer final {
             return TypeKind::Error;
         }
         found->used = true;
+        if (found->aggregate != kNoTypeId) {
+            add("E0701", expression.span,
+                "aggregate values are only supported in `let` initializers and assignments");
+            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+            return TypeKind::Error;
+        }
         out = makeExpr(HirExpr::Kind::Local, found->type, expression.span);
         out->local = found->id;
         return found->type;
@@ -1567,6 +2584,9 @@ class Analyzer final {
     std::size_t unsafe_depth_ = 0;
     std::unordered_set<std::string> function_names_;
     std::unordered_set<std::string> duplicate_functions_;
+    std::vector<AggregateInfo> aggregates_;
+    std::unordered_map<std::string, std::uint32_t> aggregate_index_;
+    std::unordered_map<std::string, std::string> foreign_aggregates_;
     std::vector<std::unordered_map<std::string, Local>> scopes_;
     std::size_t local_count_ = 0;
     std::size_t loop_depth_ = 0;

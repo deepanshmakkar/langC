@@ -1,0 +1,34 @@
+enum Num {
+    Zero,
+    Value(i32),
+}
+
+fn main() -> i32 {
+    let zero: Num = Num::Zero;
+    let value: Num = Num::Value(41);
+    let mut zero_out: i32 = 0;
+    let mut value_out: i32 = 0;
+    match zero {
+        Num::Zero => {
+            zero_out = 5;
+        }
+        Num::Value(v) => {
+            zero_out = v;
+        }
+    }
+    match value {
+        Num::Zero => {
+            value_out = 5;
+        }
+        Num::Value(v) => {
+            value_out = v + 1;
+        }
+    }
+    if zero_out != 5 {
+        return 1;
+    }
+    if value_out != 42 {
+        return 2;
+    }
+    return 42;
+}

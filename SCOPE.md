@@ -590,3 +590,40 @@ Owner authorization `m00224` closes M17 as the §3 subset plus:
 Still excluded and unchanged: unary `!` on `bool`, `loop` expressions, labelled or nested-function control flow, `match`, `var` bindings, structs, enums, arrays, slices, strings, traits, generics, closures, and every other §3/§5 exclusion.
 
 M17 acceptance requires the six build configurations, the M17 cross-backend parity corpus (`tests/parity/m17`), the corrected M2 negative goldens (`unsupported_loop.lang`, `var_binding.lang`, `struct_decl.lang`) and an independent reviewer verdict. See `reports/m17/` and `research/DECISION_LOG.md` (D18).
+
+### M18 owner decision — structs and enums (2026-12-06)
+
+Owner authorization `m00885` continues the D17 programme with M18: nominal `struct` and `enum`
+declarations, construction, field access and minimal pattern matching.
+
+- Declarations: `struct Name { field: type, ... }` and `enum Name { Variant, Variant(type), ... }`
+  at module top level, `pub` accepted. Fields and variants must have unique names (`E0202`).
+  A field or variant type that is not a declared aggregate or a scalar is `E0201` when unknown.
+- Types: a declared aggregate name is usable as a local type annotation. Aggregate values are
+  copied by value on binding and assignment.
+- Construction: struct literals `Name { field: expression, ... }` require every field exactly once
+  (missing or unknown field is `E0201`, wrong field type is `E0301`); enum values are built with
+  `Enum::Variant` (no payload) or `Enum::Variant(expression)` (one payload). A payload supplied for
+  a payload-less variant, or omitted for a payload-carrying variant, is `E0201`.
+- Access: `place.field` reads a scalar field; `place.field = expression;` and nested field
+  assignment write one. Reading a whole aggregate, or a sub-aggregate, outside a `let` initializer
+  or assignment target is `E0701`.
+- Pattern matching: `match scrutinee { pattern => block-or-unit-expression, ... }` over an enum, a
+  `bool` or an integer. Patterns are `_`, `true`/`false`, integer literals and `Enum::Variant`
+  (optionally `(binding)` to name the payload). Non-exhaustive matches are `E0501`; duplicate or
+  unreachable arms, including arms after `_`, are `E0502`; a payload binding on a payload-less
+  variant is `E0201`; a variant from another enum is `E0301`. Match arms must evaluate to `unit`
+  in this milestone (`E0701`); the match expression is `unit`.
+- Implementation boundary: aggregates are flattened during analysis into one scalar local per
+  leaf, so HIR, MIR, SSA and both backends remain scalar; aggregate layout is one contiguous slot
+  per leaf in declaration order.
+
+Still excluded and unchanged: aggregate function parameters and results (the ABI work is deferred),
+enum payloads of aggregate type, pointers/references to aggregates, generic or recursive
+aggregates by value, cross-module aggregate references, `impl` blocks, `Drop`, `match` on a
+struct, direct field access on an enum without matching, `if let`/`while let`, OR/guard/range/
+nested patterns, and every M17 exclusion that remains (`!` on `bool`, `loop`, `var`).
+
+M18 acceptance requires the six build configurations, the M18 cross-backend parity corpus
+(`tests/parity/m18`), the extended M2 negative goldens and an independent reviewer verdict. See
+`reports/m18/` and `research/DECISION_LOG.md` (D19).

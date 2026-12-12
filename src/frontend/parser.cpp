@@ -32,6 +32,7 @@ std::unique_ptr<Expr> makeError(const Span span) {
     case Expr::Kind::For:
     case Expr::Kind::Block:
     case Expr::Kind::Unsafe:
+    case Expr::Kind::Match:
         return true;
     default:
         return false;
@@ -427,6 +428,10 @@ Program Parser::parse() {
                 }
                 continue;
             }
+            if (!unsafe_fn && (at(TokenKind::KwStruct) || at(TokenKind::KwEnum))) {
+                program.aggregates.push_back(parseAggregate(true));
+                continue;
+            }
             unsupported(current(), "this public item");
             skipBalancedItem();
             continue;
@@ -481,8 +486,11 @@ Program Parser::parse() {
             skipBalancedItem();
             continue;
         }
-        if (at(TokenKind::KwStruct) || at(TokenKind::KwEnum) || at(TokenKind::KwTrait) ||
-            at(TokenKind::KwImpl)) {
+        if (at(TokenKind::KwStruct) || at(TokenKind::KwEnum)) {
+            program.aggregates.push_back(parseAggregate(false));
+            continue;
+        }
+        if (at(TokenKind::KwTrait) || at(TokenKind::KwImpl)) {
             unsupported(current(), "this top-level item");
             skipBalancedItem();
             continue;
@@ -524,6 +532,64 @@ std::unique_ptr<Const> Parser::parseConst(const bool is_public) {
     constant->span = Span{start.span.byte_start, previous().span.byte_end};
     constant->is_public = is_public;
     return constant;
+}
+
+AggregateDecl Parser::parseAggregate(const bool is_public) {
+    const Token start = current();
+    const bool is_enum = at(TokenKind::KwEnum);
+    advance();
+    AggregateDecl declaration;
+    declaration.kind = is_enum ? AggregateDecl::Kind::Enum : AggregateDecl::Kind::Struct;
+    declaration.is_public = is_public;
+    if (!at(TokenKind::Identifier)) {
+        error("E0101", current(), "expected a name");
+        skipBalancedItem();
+        declaration.span = Span{start.span.byte_start, previous().span.byte_end};
+        return declaration;
+    }
+    declaration.name = std::string(current().text);
+    advance();
+    if (!expect(TokenKind::LBrace, "'{'")) {
+        skipBalancedItem();
+        declaration.span = Span{start.span.byte_start, previous().span.byte_end};
+        return declaration;
+    }
+    while (!at(TokenKind::RBrace) && !atEnd() && !aborted_) {
+        if (!at(TokenKind::Identifier)) {
+            error("E0101", current(), is_enum ? "expected a variant name" : "expected a field name");
+            skipStatement();
+            continue;
+        }
+        FieldDecl field;
+        field.name = std::string(current().text);
+        field.span = current().span;
+        advance();
+        if (is_enum) {
+            if (at(TokenKind::LParen)) {
+                advance();
+                field.type = parseType(false);
+                field.has_type = true;
+                expect(TokenKind::RParen, "')'");
+            } else {
+                field.type = Type{Type::Kind::Unit, field.span};
+                field.has_type = false;
+            }
+        } else {
+            if (!expect(TokenKind::Colon, "':'")) {
+                skipStatement();
+                continue;
+            }
+            field.type = parseType(false);
+            field.has_type = true;
+        }
+        declaration.fields.push_back(std::move(field));
+        if (!match(TokenKind::Comma)) {
+            break;
+        }
+    }
+    expect(TokenKind::RBrace, "'}'");
+    declaration.span = Span{start.span.byte_start, previous().span.byte_end};
+    return declaration;
 }
 
 std::vector<std::string> Parser::parseAttributes() {
@@ -773,8 +839,15 @@ Type Parser::parseType(const bool allow_unit, const std::string_view unit_error)
             }
             return Type{Type::Kind::Unit, token.span};
         }
-        unsupported(token, "type `" + std::string(name) + "`");
-        return Type{Type::Kind::Error, token.span};
+        if (name == "char" || name == "str" || name == "Self") {
+            unsupported(token, "type `" + std::string(name) + "`");
+            return Type{Type::Kind::Error, token.span};
+        }
+        Type named;
+        named.kind = Type::Kind::Named;
+        named.span = token.span;
+        named.name = std::string(name);
+        return named;
     }
     if (at(TokenKind::LParen)) {
         advance();
@@ -1022,7 +1095,8 @@ std::unique_ptr<Block> Parser::parseBlock() {
             break;
         }
         if (at(TokenKind::Assign)) {
-            if (expression->kind != Expr::Kind::Name) {
+            const bool field_place = expression->kind == Expr::Kind::Field;
+            if (expression->kind != Expr::Kind::Name && !field_place) {
                 unsupported(current(), "assignments to non-variables");
                 skipToSemicolon();
                 continue;
@@ -1039,7 +1113,11 @@ std::unique_ptr<Block> Parser::parseBlock() {
             Stmt statement;
             statement.kind = Stmt::Kind::Assign;
             statement.span = Span{expression->span.byte_start, previous().span.byte_end};
-            statement.name = expression->text;
+            if (field_place) {
+                statement.place = std::move(expression);
+            } else {
+                statement.name = expression->text;
+            }
             statement.expr = std::move(rhs);
             block.statements.push_back(std::move(statement));
             continue;
@@ -1411,20 +1489,58 @@ std::unique_ptr<Expr> Parser::parsePostfix() {
         }
         if (at(TokenKind::LBrace) && expression->kind == Expr::Kind::Name &&
             allow_struct_literals_) {
-            const std::uint32_t start = expression->span.byte_start;
-            unsupported(current(), "struct literals");
-            skipBalanced(TokenKind::LBrace, TokenKind::RBrace);
-            expression = makeError(Span{start, previous().span.byte_end});
+            const Token open = current();
+            if (!enterNesting()) {
+                return makeError(Span{expression->span.byte_start, open.span.byte_end});
+            }
+            advance();
+            auto literal = makeExpr(Expr::Kind::StructLiteral, Span{expression->span.byte_start,
+                                                                    open.span.byte_end});
+            literal->aggregate_name = expression->text;
+            while (!at(TokenKind::RBrace) && !atEnd() && !aborted_) {
+                if (!at(TokenKind::Identifier)) {
+                    error("E0101", current(), "expected a field name");
+                    synchronizeStatement();
+                    continue;
+                }
+                FieldInit init;
+                init.name = std::string(current().text);
+                init.span = current().span;
+                advance();
+                if (!expect(TokenKind::Colon, "':'" ) ) {
+                    synchronizeStatement();
+                    continue;
+                }
+                init.value = parseExpression();
+                literal->field_inits.push_back(std::move(init));
+                if (!match(TokenKind::Comma)) {
+                    break;
+                }
+            }
+            leaveNesting();
+            if (aborted_) {
+                return makeError(Span{expression->span.byte_start, previous().span.byte_end});
+            }
+            if (!expect(TokenKind::RBrace, "'}'")) {
+                return makeError(Span{expression->span.byte_start, previous().span.byte_end});
+            }
+            literal->span.byte_end = previous().span.byte_end;
+            expression = std::move(literal);
             continue;
         }
         if (at(TokenKind::Dot)) {
-            const std::uint32_t start = expression->span.byte_start;
-            unsupported(current(), "field access");
             advance();
-            if (at(TokenKind::Identifier) || at(TokenKind::Integer)) {
-                advance();
+            if (!at(TokenKind::Identifier)) {
+                error("E0101", current(), "expected a field name");
+                expression = makeError(Span{expression->span.byte_start, previous().span.byte_end});
+                continue;
             }
-            expression = makeError(Span{start, previous().span.byte_end});
+            auto field = makeExpr(Expr::Kind::Field,
+                                  Span{expression->span.byte_start, current().span.byte_end});
+            field->base = std::move(expression);
+            field->field_name = std::string(current().text);
+            advance();
+            expression = std::move(field);
             continue;
         }
         if (at(TokenKind::KwAs)) {
@@ -1585,6 +1701,7 @@ std::unique_ptr<Expr> Parser::parsePrimary() {
         advance();
         return makeError(token.span);
     case TokenKind::KwMatch:
+        return parseMatch();
     case TokenKind::KwLoop:
     case TokenKind::KwWhile:
     case TokenKind::KwMove:
@@ -1655,6 +1772,119 @@ std::unique_ptr<Expr> Parser::parseIf() {
     expression->else_block = std::move(else_block);
     leaveNesting();
     return expression;
+}
+
+std::unique_ptr<Expr> Parser::parseMatch() {
+    const Token start = current();
+    if (!enterNesting()) {
+        return makeError(start.span);
+    }
+    advance();
+    const bool previous_struct_setting = allow_struct_literals_;
+    allow_struct_literals_ = false;
+    auto scrutinee = parseExpression();
+    allow_struct_literals_ = previous_struct_setting;
+    if (aborted_) {
+        leaveNesting();
+        return makeError(start.span);
+    }
+    auto expression = makeExpr(Expr::Kind::Match, Span{start.span.byte_start, previous().span.byte_end});
+    expression->scrutinee = std::move(scrutinee);
+    if (!expect(TokenKind::LBrace, "'{'")) {
+        leaveNesting();
+        return expression;
+    }
+    while (!at(TokenKind::RBrace) && !atEnd() && !aborted_) {
+        MatchArm arm;
+        arm.pattern = parsePattern();
+        arm.span = arm.pattern.span;
+        if (!expect(TokenKind::FatArrow, "'=>'")) {
+            synchronizeStatement();
+            continue;
+        }
+        arm.value = parseExpression();
+        if (arm.value != nullptr) {
+            arm.span = Span{arm.pattern.span.byte_start, arm.value->span.byte_end};
+        }
+        expression->match_arms.push_back(std::move(arm));
+        // A block-bodied arm needs no trailing comma, so only `}` ends the list.
+        match(TokenKind::Comma);
+        if (at(TokenKind::RBrace) || atEnd()) {
+            break;
+        }
+    }
+    expect(TokenKind::RBrace, "'}'");
+    leaveNesting();
+    expression->span.byte_end = previous().span.byte_end;
+    return expression;
+}
+
+Pattern Parser::parsePattern() {
+    Pattern pattern;
+    if (at(TokenKind::Identifier)) {
+        const Token token = current();
+        if (token.text == "_") {
+            advance();
+            pattern.kind = Pattern::Kind::Wildcard;
+            pattern.span = token.span;
+            return pattern;
+        }
+        advance();
+        std::string path(token.text);
+        while (at(TokenKind::ColonColon)) {
+            advance();
+            if (!at(TokenKind::Identifier)) {
+                error("E0101", current(), "expected a path segment");
+                break;
+            }
+            path += "::";
+            path += current().text;
+            advance();
+        }
+        pattern.kind = Pattern::Kind::Variant;
+        pattern.variant = std::move(path);
+        pattern.span = Span{token.span.byte_start, previous().span.byte_end};
+        if (at(TokenKind::LParen)) {
+            advance();
+            if (!at(TokenKind::Identifier)) {
+                error("E0101", current(), "expected a binding name");
+                pattern.span.byte_end = previous().span.byte_end;
+                return pattern;
+            }
+            pattern.binding = std::string(current().text);
+            pattern.has_binding = true;
+            advance();
+            if (at(TokenKind::Comma)) {
+                error("E0101", current(), "expected `)`");
+                return pattern;
+            }
+            expect(TokenKind::RParen, "')'");
+            pattern.span.byte_end = previous().span.byte_end;
+        }
+        return pattern;
+    }
+    if (at(TokenKind::KwTrue) || at(TokenKind::KwFalse)) {
+        const Token token = current();
+        advance();
+        pattern.kind = Pattern::Kind::BoolLiteral;
+        pattern.bool_value = token.kind == TokenKind::KwTrue;
+        pattern.span = token.span;
+        return pattern;
+    }
+    if (at(TokenKind::Integer)) {
+        const Token token = current();
+        advance();
+        pattern.kind = Pattern::Kind::IntegerLiteral;
+        pattern.integer_text = std::string(token.text);
+        pattern.span = token.span;
+        return pattern;
+    }
+    error("E0701", current(), "unsupported pattern");
+    const Token token = current();
+    advance();
+    pattern.kind = Pattern::Kind::Wildcard;
+    pattern.span = token.span;
+    return pattern;
 }
 
 } // namespace langc::frontend

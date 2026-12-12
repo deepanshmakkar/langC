@@ -2,11 +2,15 @@
 
 #include "langc/frontend/source.h"
 
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace langc::frontend {
+
+inline constexpr std::uint32_t kNoAggregate = 0xFFFFFFFFU;
 
 struct Type {
     enum class Kind : std::uint8_t {
@@ -24,14 +28,52 @@ struct Type {
         F64,
         Bool,
         Unit,
+        // A declared `struct`/`enum` name; sema resolves it against `Program::aggregates`.
+        Named,
         Error
     };
+    Type() = default;
+    Type(const Kind kind_value, const Span span_value) noexcept
+        : kind(kind_value), span(span_value) {}
+    Type(const Kind kind_value, const Span span_value, std::string name_value) noexcept
+        : kind(kind_value), span(span_value), name(std::move(name_value)) {}
+
     Kind kind = Kind::Error;
     Span span;
+    // Name of the declared aggregate for `Named`; sema fills the resolved type id.
+    std::string name;
+    std::uint32_t type_id = kNoAggregate;
 };
 
 struct Expr;
 struct Block;
+struct Stmt;
+
+struct FieldInit {
+    std::string name;
+    std::unique_ptr<Expr> value;
+    Span span;
+};
+
+// M18 pattern subset: wildcard, `bool`/integer literals, and one enum variant with an
+// optional payload binding. Anything richer stays unsupported.
+struct Pattern {
+    enum class Kind : std::uint8_t { Wildcard, BoolLiteral, IntegerLiteral, Variant };
+    Kind kind = Kind::Wildcard;
+    bool bool_value = false;
+    std::string integer_text;
+    std::string variant;
+    std::uint32_t variant_index = kNoAggregate;
+    std::string binding;
+    bool has_binding = false;
+    Span span;
+};
+
+struct MatchArm {
+    Pattern pattern;
+    std::unique_ptr<Expr> value;
+    Span span;
+};
 
 struct Stmt {
     enum class Kind : std::uint8_t { Let, Assign, Return, ExprStmt, Break, Continue, Error };
@@ -42,6 +84,8 @@ struct Stmt {
     bool has_type = false;
     bool mutable_binding = false;
     std::unique_ptr<Expr> expr;
+    // Assignment target when it is a field place such as `point.x`.
+    std::unique_ptr<Expr> place;
 };
 
 struct Block {
@@ -73,6 +117,9 @@ struct Expr {
         Block,
         Cast,
         Unsafe,
+        StructLiteral,
+        Field,
+        Match,
         Error,
     };
     enum class UnaryOp : std::uint8_t { Negate, BoolNot, BitNot, Unsupported };
@@ -119,6 +166,15 @@ struct Expr {
     std::unique_ptr<Expr> else_if;
     std::unique_ptr<Block> block;
     Type cast_type;
+    // Aggregate construction, field access and `match`. Enum variants reuse `Name`/`Call`
+    // with a `Enum::Variant` path resolved by sema.
+    std::string aggregate_name;
+    std::uint32_t type_id = kNoAggregate;
+    std::vector<FieldInit> field_inits;
+    std::unique_ptr<Expr> base;
+    std::string field_name;
+    std::unique_ptr<Expr> scrutinee;
+    std::vector<MatchArm> match_arms;
 };
 
 struct Parameter {
@@ -160,11 +216,34 @@ struct Const {
     std::string module_path;
 };
 
+struct FieldDecl {
+    std::string name;
+    Type type;
+    bool has_type = true;
+    Span span;
+};
+
+// A struct declaration lists fields in order; an enum lists variants in order, where a
+// variant may carry one payload type (`has_type`).
+struct AggregateDecl {
+    enum class Kind : std::uint8_t { Struct, Enum };
+    Kind kind = Kind::Struct;
+    std::string name;
+    std::vector<FieldDecl> fields;
+    std::uint32_t type_id = kNoAggregate;
+    Span span;
+    bool is_public = false;
+    std::string module_path;
+};
+
 struct Program {
     std::vector<std::string> module_path;
     std::vector<Use> uses;
     std::vector<Function> functions;
     std::vector<Const> constants;
+    std::vector<AggregateDecl> aggregates;
+    std::unordered_map<std::string, std::uint32_t> aggregate_ids;
+    std::string root_module;
     std::string file;
 };
 

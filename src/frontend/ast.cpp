@@ -66,6 +66,22 @@ void detachChildren(Expr& expr, std::vector<std::unique_ptr<Expr>>& pending,
     case Expr::Kind::Cast:
         pushExpr(expr.operand, pending);
         break;
+    case Expr::Kind::StructLiteral:
+        for (FieldInit& init : expr.field_inits) {
+            pushExpr(init.value, pending);
+        }
+        expr.field_inits.clear();
+        break;
+    case Expr::Kind::Field:
+        pushExpr(expr.base, pending);
+        break;
+    case Expr::Kind::Match:
+        pushExpr(expr.scrutinee, pending);
+        for (MatchArm& arm : expr.match_arms) {
+            pushExpr(arm.value, pending);
+        }
+        expr.match_arms.clear();
+        break;
     case Expr::Kind::Integer:
     case Expr::Kind::Float:
     case Expr::Kind::Bool:
@@ -79,6 +95,7 @@ void detachChildren(Expr& expr, std::vector<std::unique_ptr<Expr>>& pending,
 void detachChildren(Block& block, std::vector<std::unique_ptr<Expr>>& pending) {
     for (Stmt& statement : block.statements) {
         pushExpr(statement.expr, pending);
+        pushExpr(statement.place, pending);
     }
     block.statements.clear();
     pushExpr(block.tail, pending);

@@ -178,3 +178,13 @@ Owner authorization: implement previously deferred language capabilities (struct
 - Ownership fixes required to make loops usable: loop-local `let` initialisation is no longer reported as `E0409`; the initialization fixpoint terminates on blocks that both kill and re-initialise a local; MIR locals carry binding names so diagnostics name the binding instead of `#N`.
 - Records: `SCOPE.md` §12, this D18 entry, `PROJECT_LEDGER.md`, `reports/m17/`.
 - Evidence: owner message `m00224`; `reports/m17/OWNER_BLOCKER.md`.
+
+## D19 — M18 scope: structs and enums, sema-flattened aggregates (2026-12-06)
+
+- Context: M17 closed (`reports/m17/review-round2.txt`, commit `affe1fe`). M18 is the next D17 roadmap milestone: "structs and enums (aggregates, construction, field access, pattern matching minimal)".
+- Decision: owner `m00885` ("continue on the next milestone"). M18 delivers same-module nominal structs and enums, struct literals, `Enum::Variant`/`Enum::Variant(payload)` construction, scalar field read/write (including nested paths), and `match` over enums, `bool` and integer scrutinees with `_`, literal and variant patterns. Full statement of the accepted subset in `SCOPE.md` §15.
+- Implementation boundary chosen to keep the milestone reviewable: sema flattens each aggregate value into one scalar local per leaf (`__tag`/`__payload.<V>` for enums, dotted paths for nested structs), so no new HIR/MIR/SSA value kind, aggregate ABI, or backend lowering is introduced.
+- Deferred to later milestones (all `E0701`): aggregate parameters and results (ABI/sret work), enum payloads of aggregate type, aggregate pointers/references, generic/recursive aggregates, cross-module aggregates, `impl`/`Drop`, `match` on structs, `if let`/`while let`, OR/guard/nested patterns.
+- Consequential test changes: `tests/golden/negative/struct_decl.lang` no longer holds (structs are legal); it is replaced by `trait_decl.lang E0701`, and `tests/m2/frontend_contract_test.sh` checks a `trait` declaration instead of a `struct` declaration. New M18 negatives cover `E0201`, `E0202`, `E0301`, `E0409`, `E0501`, `E0502` and `E0701`.
+- Records: `SCOPE.md` §15, this D19 entry, `PROJECT_LEDGER.md`, `reports/m18/`.
+- Evidence: owner message `m00885`; `reports/m18/FINAL_REPORT.md`.

@@ -430,6 +430,23 @@ struct Loader {
         return false;
     }
 
+    // Only the current module's declarations suppress the path error; a dependency's aggregate is
+    // out of scope (SCOPE.md M18: cross-module aggregates are E0701).
+    [[nodiscard]] bool isAggregateName(const std::string& module, const std::string& name) const {
+        for (const Loaded& loaded : modules) {
+            if (loaded.module_path != module) {
+                continue;
+            }
+            for (const AggregateDecl& declaration : loaded.program.aggregates) {
+                if (declaration.name == name) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     void rewriteFunction(Function& function, const std::string& module,
                          const std::unordered_map<std::string, std::string>& imports,
                          const std::map<std::string, std::string>& items) {
@@ -478,7 +495,8 @@ struct Loader {
                                 message += "` is private";
                                 addError(function.file, expression->span, "E0203", message);
                             }
-                        } else {
+                        } else if (!isAggregateName(module, prefix)) {
+                            // `Enum::Variant(payload)` is resolved by sema.
                             addError(function.file, expression->span, "E0701",
                                      "qualified path `" + original +
                                          "` does not resolve to an imported module item");
@@ -549,6 +567,24 @@ struct Loader {
                 if (expression->operand)
                     expressions.push_back(expression->operand.get());
                 break;
+            case Expr::Kind::StructLiteral:
+                for (const FieldInit& init : expression->field_inits) {
+                    if (init.value)
+                        expressions.push_back(init.value.get());
+                }
+                break;
+            case Expr::Kind::Field:
+                if (expression->base)
+                    expressions.push_back(expression->base.get());
+                break;
+            case Expr::Kind::Match:
+                if (expression->scrutinee)
+                    expressions.push_back(expression->scrutinee.get());
+                for (const MatchArm& arm : expression->match_arms) {
+                    if (arm.value)
+                        expressions.push_back(arm.value.get());
+                }
+                break;
             case Expr::Kind::Name: {
                 const std::string original = expression->text;
                 const std::size_t split = original.rfind("::");
@@ -563,7 +599,8 @@ struct Loader {
                                      "`" + key + "` is private");
                         }
                         expression->text = found->second;
-                    } else {
+                    } else if (!isAggregateName(module, prefix)) {
+                        // `Enum::Variant` paths are resolved by sema, not by module imports.
                         addError(function.file, expression->span, "E0701",
                                  "path expression `" + original + "` does not resolve");
                     }
@@ -797,6 +834,7 @@ struct Loader {
         package.ok = !diagnostics.hasErrors();
         package.diagnostics = diagnostics.diagnostics();
         package.program.file = modules.empty() ? "" : modules.front().path;
+        package.program.root_module = modules.empty() ? "crate" : modules.front().module_path;
         for (Loaded& loaded : modules) {
             for (frontend::Const& constant : loaded.program.constants) {
                 constant.file = loaded.path;
@@ -805,6 +843,10 @@ struct Loader {
             }
             for (Function& function : loaded.program.functions) {
                 package.program.functions.push_back(std::move(function));
+            }
+            for (frontend::AggregateDecl& declaration : loaded.program.aggregates) {
+                declaration.module_path = loaded.module_path;
+                package.program.aggregates.push_back(std::move(declaration));
             }
             package.sources.push_back(std::move(loaded.source));
         }

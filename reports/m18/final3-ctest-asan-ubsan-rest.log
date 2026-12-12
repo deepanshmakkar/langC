@@ -1,0 +1,78 @@
+Internal ctest changing into directory: /home/debianuser/projects/compiler/build/asan-ubsan
+Test project /home/debianuser/projects/compiler/build/asan-ubsan
+      Start  1: langc_support_tests
+ 1/36 Test  #1: langc_support_tests ..............   Passed    0.03 sec
+      Start  2: langc_runtime_tests
+ 2/36 Test  #2: langc_runtime_tests ..............   Passed    0.03 sec
+      Start  3: langc_runtime_abi_tests
+ 3/36 Test  #3: langc_runtime_abi_tests ..........   Passed    0.07 sec
+      Start  4: langc_m15_tooling
+ 4/36 Test  #4: langc_m15_tooling ................   Passed    1.94 sec
+      Start  5: langc_cross_backend_parity
+ 5/36 Test  #5: langc_cross_backend_parity .......   Passed    6.22 sec
+      Start  6: langc_m17_parity
+ 6/36 Test  #6: langc_m17_parity .................   Passed    5.43 sec
+      Start  7: langc_m18_parity
+ 7/36 Test  #7: langc_m18_parity .................   Passed    5.54 sec
+      Start  8: langc_reference_compare
+ 8/36 Test  #8: langc_reference_compare ..........   Passed    6.18 sec
+      Start  9: langc_frontend_tests
+ 9/36 Test  #9: langc_frontend_tests .............   Passed    0.03 sec
+      Start 10: langc_frontend_fuzz_smoke
+10/36 Test #10: langc_frontend_fuzz_smoke ........   Passed    0.60 sec
+      Start 11: langc_m2_golden
+11/36 Test #11: langc_m2_golden ..................   Passed    0.90 sec
+      Start 12: langc_sema_tests
+12/36 Test #12: langc_sema_tests .................   Passed    2.66 sec
+      Start 13: langc_sema_contract
+13/36 Test #13: langc_sema_contract ..............   Passed    1.44 sec
+      Start 14: langc_ssa_ir_tests
+14/36 Test #14: langc_ssa_ir_tests ...............   Passed    0.17 sec
+      Start 15: langc_machine_ir_tests
+15/36 Test #15: langc_machine_ir_tests ...........   Passed    0.17 sec
+      Start 16: langc_m13_machine_alloc
+16/36 Test #16: langc_m13_machine_alloc ..........   Passed    0.04 sec
+      Start 17: langc_m13_backend
+17/36 Test #17: langc_m13_backend ................   Passed    0.09 sec
+      Start 18: langc_m14_backend
+18/36 Test #18: langc_m14_backend ................   Passed    0.07 sec
+      Start 19: langc_m14_native_compare
+19/36 Test #19: langc_m14_native_compare .........   Passed    4.80 sec
+      Start 20: langc_m13_source_backend
+20/36 Test #20: langc_m13_source_backend .........   Passed    2.69 sec
+      Start 21: langc_m12_call_abi
+21/36 Test #21: langc_m12_call_abi ...............   Passed    0.38 sec
+      Start 22: langc_m12_fat_abi
+22/36 Test #22: langc_m12_fat_abi ................   Passed    0.27 sec
+      Start 23: langc_ssa_opt_tests
+23/36 Test #23: langc_ssa_opt_tests ..............   Passed    2.18 sec
+      Start 24: langc_llvm_memory_tests
+24/36 Test #24: langc_llvm_memory_tests ..........   Passed    0.05 sec
+      Start 25: langc_ssa_tests
+25/36 Test #25: langc_ssa_tests ..................   Passed    0.05 sec
+      Start 26: langc_ownership_tests
+26/36 Test #26: langc_ownership_tests ............   Passed    0.07 sec
+      Start 27: langc_borrow_tests
+27/36 Test #27: langc_borrow_tests ...............   Passed    0.08 sec
+      Start 28: langc_generics_tests
+28/36 Test #28: langc_generics_tests .............   Passed    0.28 sec
+      Start 29: langc_closure_tests
+29/36 Test #29: langc_closure_tests ..............   Passed    0.03 sec
+      Start 30: langc_m4_e2e
+30/36 Test #30: langc_m4_e2e .....................   Passed    8.55 sec
+      Start 31: langc_m11_native
+31/36 Test #31: langc_m11_native .................   Passed    4.95 sec
+      Start 32: langc_m11_no_llvm
+32/36 Test #32: langc_m11_no_llvm ................   Passed    0.33 sec
+      Start 33: langc_bridge_contract
+33/36 Test #33: langc_bridge_contract ............   Passed    9.87 sec
+      Start 34: langc_m4_differential
+34/36 Test #34: langc_m4_differential ............   Passed    3.27 sec
+      Start 35: langc_help
+35/36 Test #35: langc_help .......................   Passed    0.02 sec
+      Start 36: langc_version_contract
+36/36 Test #36: langc_version_contract ...........   Passed    0.06 sec
+
+100% tests passed, 0 tests failed out of 36
+
+Total Test time (real) =  69.59 sec
