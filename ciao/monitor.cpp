@@ -1,6 +1,7 @@
 #include "monitor.hpp"
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 
 namespace ciao {
 
@@ -29,7 +30,7 @@ std::string lower(const std::string& s) {
 // ORDER BY, LIMIT parameter, INSERT table, INSERT column list, and any unrecognized
 // statement (e.g. RL12 Section 3.3 example 10, CREATE TABLE t (name CHAR(40))).
 static std::vector<bool> valuePositions(const std::vector<Token>& toks) {
-    enum class Clause {
+    enum class Clause : std::uint8_t {
         None,
         SelectList,
         FromTable,

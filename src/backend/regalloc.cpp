@@ -81,8 +81,8 @@ LivenessResult computeLiveness(const Function& function) {
                 rangeUse(ranges, reg, position, position + 1);
             }
             for (const Operand& operand : inst.operands) {
-                const bool is_use = operand.kind == Operand::Kind::VReg ||
-                                    operand.kind == Operand::Kind::Memory;
+                const bool is_use =
+                    operand.kind == Operand::Kind::VReg || operand.kind == Operand::Kind::Memory;
                 const std::uint32_t reg =
                     operand.kind == Operand::Kind::Memory ? operand.base : operand.reg;
                 if (is_use) {
@@ -153,8 +153,8 @@ LivenessResult computeLiveness(const Function& function) {
             addVReg(live, block.terminator.value);
         }
         for (std::size_t instruction = block.instructions.size(); instruction-- > 0;) {
-            const std::int32_t position = instruction_position +
-                                          static_cast<std::int32_t>(instruction);
+            const std::int32_t position =
+                instruction_position + static_cast<std::int32_t>(instruction);
             result.live_after.at(static_cast<std::size_t>(position)) = live;
             for (const std::uint32_t value : live) {
                 rangeUse(ranges, value, position, position + 1);
@@ -173,9 +173,8 @@ LivenessResult computeLiveness(const Function& function) {
         if (pieces.empty()) {
             continue;
         }
-        std::sort(pieces.begin(), pieces.end(), [](const Range& left, const Range& right) {
-            return left.start < right.start;
-        });
+        std::sort(pieces.begin(), pieces.end(),
+                  [](const Range& left, const Range& right) { return left.start < right.start; });
         LiveInterval interval;
         interval.vreg = reg.id;
         interval.start = pieces.front().start;
@@ -248,7 +247,8 @@ Layout allocateLinearScan(const Function& function, const LivenessResult& livene
     std::int32_t base = -8 * static_cast<std::int32_t>(function.vregs.size());
     for (std::size_t index = 0; index < function.frame.size(); ++index) {
         const auto size = static_cast<std::int64_t>(function.frame.at(index).size);
-        base -= static_cast<std::int32_t>(std::max<std::int64_t>(16, (size + 15) - (size + 15) % 16));
+        base -=
+            static_cast<std::int32_t>(std::max<std::int64_t>(16, (size + 15) - (size + 15) % 16));
         layout.object.at(index) = base;
     }
     const std::int32_t spill_base = std::max<std::int32_t>(48, -base);
@@ -272,8 +272,8 @@ Layout allocateLinearScan(const Function& function, const LivenessResult& livene
             }
             for (const auto& argument : inst.call->arguments) {
                 if (argument.on_stack) {
-                    outgoing = std::max(outgoing,
-                                        static_cast<std::uint32_t>(argument.stack_offset + 8));
+                    outgoing =
+                        std::max(outgoing, static_cast<std::uint32_t>(argument.stack_offset + 8));
                 }
             }
         }
@@ -306,7 +306,8 @@ void verifyAllocation(const Function& function, const LivenessResult& liveness,
         fail("allocated frame is not 16-byte aligned");
     }
     const std::size_t units = layout.unit.size();
-    if (layout.slot.size() != units || layout.saved.empty() || layout.object.size() != function.frame.size()) {
+    if (layout.slot.size() != units || layout.saved.empty() ||
+        layout.object.size() != function.frame.size()) {
         fail("allocation layout has inconsistent arrays");
     }
     for (const LiveInterval& interval : liveness.intervals) {
@@ -348,8 +349,7 @@ void verifyAllocation(const Function& function, const LivenessResult& liveness,
                     if (layout.unit.at(def) == layout.unit.at(other)) {
                         fail("allocated values interfere: v" + std::to_string(def) + " and v" +
                              std::to_string(other) + " share unit " +
-                             std::to_string(layout.unit.at(def)) + " at " +
-                             std::to_string(at));
+                             std::to_string(layout.unit.at(def)) + " at " + std::to_string(at));
                     }
                 }
                 for (const std::uint32_t other : defs) {
@@ -385,8 +385,8 @@ std::string allocationReport(const Function& function, const LivenessResult& liv
     }
     if (function.layout) {
         out << "spills=" << function.layout->spills << " moves=" << function.layout->moves
-            << " iterations=" << function.layout->iterations << " allocator="
-            << function.layout->allocator << '\n';
+            << " iterations=" << function.layout->iterations
+            << " allocator=" << function.layout->allocator << '\n';
     }
     return out.str();
 }

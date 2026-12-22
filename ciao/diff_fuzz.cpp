@@ -3,6 +3,7 @@
 // Reports every A/B verdict disagreement.
 #include "monitor.hpp"
 #include "tainted_string.hpp"
+#include <cstddef>
 #include <iostream>
 #include <random>
 #include <string>
@@ -50,20 +51,21 @@ int main() {
         for (int k = 0; k < 60; ++k) {
             std::string s = templates[ti];
             // random mutation: insert/replace/delete a char with low probability
-            int mut = rng() % 4;
+            int mut = static_cast<int>(rng() % 4);
             if (mut == 1 && !s.empty()) {
                 size_t pos = rng() % s.size();
                 s[pos] = alphabet[rng() % alphabet.size()];
             } else if (mut == 2) {
                 size_t pos = rng() % (s.size() + 1);
-                s.insert(s.begin() + pos, alphabet[rng() % alphabet.size()]);
+                s.insert(s.begin() + static_cast<std::ptrdiff_t>(pos),
+                         alphabet[rng() % alphabet.size()]);
             } else if (mut == 3 && s.size() > 2) {
                 size_t pos = rng() % s.size();
-                s.erase(s.begin() + pos);
+                s.erase(s.begin() + static_cast<std::ptrdiff_t>(pos));
             }
             TaintedString out = TaintedString::trusted(s);
             // random taint spans: 1..3 spans
-            int spans = 1 + rng() % 3;
+            int spans = 1 + static_cast<int>(rng() % 3);
             for (int sp = 0; sp < spans && !s.empty(); ++sp) {
                 size_t a = rng() % s.size();
                 size_t b = a + 1 + rng() % 5;

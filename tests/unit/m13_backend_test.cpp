@@ -107,8 +107,8 @@ typed::Program loopProgram() {
     return program;
 }
 
-void scheduleVariant(const typed::Program& typed, const bool enabled,
-                     std::string& assembly_out, bool& frame_out) {
+void scheduleVariant(const typed::Program& typed, const bool enabled, std::string& assembly_out,
+                     bool& frame_out) {
     auto program = select(typed);
     machine::verify(program);
     schedule(program, {enabled});

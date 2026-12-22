@@ -96,8 +96,8 @@ void call(Function& function, const std::string& name, const Function& callee,
     instruction.operands = arguments;
     if (result != kNoValue)
         instruction.results = {result};
-    instruction.effects = Effect::ReadMemory | Effect::WriteMemory | Effect::MayTrap |
-                          Effect::UnknownExternal;
+    instruction.effects =
+        Effect::ReadMemory | Effect::WriteMemory | Effect::MayTrap | Effect::UnknownExternal;
     instruction.may_trap = true;
     function.blocks[0].instructions.push_back(std::move(instruction));
 }
@@ -110,8 +110,8 @@ void call_aggregate(Function& function, const std::string& name, const TypePtr& 
     instruction.callee = name;
     instruction.operands = arguments;
     instruction.sret = destination;
-    instruction.effects = Effect::ReadMemory | Effect::WriteMemory | Effect::MayTrap |
-                          Effect::UnknownExternal;
+    instruction.effects =
+        Effect::ReadMemory | Effect::WriteMemory | Effect::MayTrap | Effect::UnknownExternal;
     instruction.may_trap = true;
     function.blocks[0].instructions.push_back(std::move(instruction));
 }
@@ -153,8 +153,8 @@ Function forward_pair(const TypePtr& pair) {
     call_instruction.type = function.result;
     call_instruction.callee = "ignore_pair";
     call_instruction.operands = {argument};
-    call_instruction.effects = Effect::ReadMemory | Effect::WriteMemory | Effect::MayTrap |
-                                Effect::UnknownExternal;
+    call_instruction.effects =
+        Effect::ReadMemory | Effect::WriteMemory | Effect::MayTrap | Effect::UnknownExternal;
     call_instruction.may_trap = true;
     function.blocks[0].instructions.push_back(call_instruction);
     function.blocks[0].terminator.kind = TerminatorKind::Ret;
@@ -162,7 +162,8 @@ Function forward_pair(const TypePtr& pair) {
 }
 
 Function ignore_pair(const TypePtr& pair) {
-    auto function = declaration("ignore_pair", {*pair}, *langc::typed_ssa::scalar(Type::Kind::Unit));
+    auto function =
+        declaration("ignore_pair", {*pair}, *langc::typed_ssa::scalar(Type::Kind::Unit));
     const auto argument = value(function, pair);
     function.parameters = {{argument, 0}};
     function.result = langc::typed_ssa::scalar(Type::Kind::Unit);
@@ -197,11 +198,10 @@ Function entry(const TypePtr& pair) {
     signatures.functions = {add_function(), make_pair(pair), forward_pair(pair), ignore_pair(pair)};
     signatures.functions.push_back(stack_sum());
     signatures.functions.push_back(float_identity());
-    signatures.externals = {declaration(
-        "probe",
-        {*i32, *f64, *i32, *f64, *i32, *f64, *i32, *f64, *i32, *f64, *i32, *f64, *f64,
-         *f64, *i32, *f64, *i32, *f64},
-        *i32)};
+    signatures.externals = {declaration("probe",
+                                        {*i32, *f64, *i32, *f64, *i32, *f64, *i32, *f64, *i32, *f64,
+                                         *i32, *f64, *f64, *f64, *i32, *f64, *i32, *f64},
+                                        *i32)};
     signatures.externals.push_back(declaration("float_to_int", {*f64}, *i32));
 
     call(function, "add", signatures.functions[0], {two, three}, sum);
@@ -229,9 +229,8 @@ Function entry(const TypePtr& pair) {
     combine.operands = {sum, indirect_result};
     function.blocks[0].instructions.push_back(combine);
     std::vector<std::uint32_t> probe_arguments;
-    const std::vector<TypePtr> probe_parameter_types{
-        i32, f64, i32, f64, i32, f64, i32, f64, i32, f64, i32, f64, f64, f64, i32, f64,
-        i32, f64};
+    const std::vector<TypePtr> probe_parameter_types{i32, f64, i32, f64, i32, f64, i32, f64, i32,
+                                                     f64, i32, f64, f64, f64, i32, f64, i32, f64};
     for (std::size_t index = 0; index < probe_parameter_types.size(); ++index) {
         const bool is_integer = probe_parameter_types[index]->kind == Type::Kind::I32;
         const auto argument = value(function, probe_parameter_types[index]);
@@ -242,9 +241,9 @@ Function entry(const TypePtr& pair) {
         constant.immediate = is_integer ? index / 2 : 0;
         if (!is_integer) {
             const std::uint64_t floating_index = index < 12 ? index / 2 : (index - 10);
-            const auto bits = UINT64_C(0x3fe0000000000000) +
-                              static_cast<std::uint64_t>(floating_index) *
-                                  UINT64_C(0x0008000000000000);
+            const auto bits =
+                UINT64_C(0x3fe0000000000000) +
+                static_cast<std::uint64_t>(floating_index) * UINT64_C(0x0008000000000000);
             constant.immediate = bits;
         }
         function.blocks[0].instructions.push_back(std::move(constant));
@@ -295,7 +294,9 @@ Function entry(const TypePtr& pair) {
     const auto total3 = value(function, i32);
     const auto final = value(function, i32);
     const std::vector<std::pair<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t>> sums{
-        {{probe_result, probe_result}, total1}, {{total1, stack_result}, total2}, {{total2, converted}, total3}};
+        {{probe_result, probe_result}, total1},
+        {{total1, stack_result}, total2},
+        {{total2, converted}, total3}};
     for (const auto& addition : sums) {
         Instruction add;
         add.opcode = Opcode::IaddWrap;
@@ -324,13 +325,12 @@ int main(int argc, char** argv) {
     }
     const auto pair = langc::typed_ssa::aggregate("pair", {*i32, *i32});
     Program program;
-    program.functions = {add_function(), float_identity(), stack_sum(), make_pair(pair),
+    program.functions = {add_function(),     float_identity(),  stack_sum(), make_pair(pair),
                          forward_pair(pair), ignore_pair(pair), entry(pair)};
-    program.externals = {declaration(
-                             "probe",
-                             {*i32, *f64, *i32, *f64, *i32, *f64, *i32, *f64, *i32, *f64,
-                              *i32, *f64, *f64, *f64, *i32, *f64, *i32, *f64},
-                             *i32),
+    program.externals = {declaration("probe",
+                                     {*i32, *f64, *i32, *f64, *i32, *f64, *i32, *f64, *i32, *f64,
+                                      *i32, *f64, *f64, *f64, *i32, *f64, *i32, *f64},
+                                     *i32),
                          declaration("float_to_int", {*f64}, *i32),
                          declaration("call_native_aggregate", {}, *i32)};
     try {

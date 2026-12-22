@@ -587,15 +587,16 @@ bool constantFold(SsaFunction& function) {
                 bool boolean = false;
                 if ((left.type == TypeKind::I32 || left.type == TypeKind::I64) &&
                     checkedBinary(inst.binary_op, left.integer, right.integer, integer)) {
-                    const std::int64_t min_value =
-                        left.type == TypeKind::I64 ? std::numeric_limits<std::int64_t>::min()
-                                                   : std::numeric_limits<std::int32_t>::min();
-                    const std::int64_t max_value =
-                        left.type == TypeKind::I64 ? std::numeric_limits<std::int64_t>::max()
-                                                   : std::numeric_limits<std::int32_t>::max();
+                    const std::int64_t min_value = left.type == TypeKind::I64
+                                                       ? std::numeric_limits<std::int64_t>::min()
+                                                       : std::numeric_limits<std::int32_t>::min();
+                    const std::int64_t max_value = left.type == TypeKind::I64
+                                                       ? std::numeric_limits<std::int64_t>::max()
+                                                       : std::numeric_limits<std::int32_t>::max();
                     if (integer >= min_value && integer <= max_value) {
                         rewriteInst(block, index, [&](const std::uint32_t dest) {
-                            return makeTypedInt(dest, inst.type, static_cast<std::int32_t>(integer));
+                            return makeTypedInt(dest, inst.type,
+                                                static_cast<std::int32_t>(integer));
                         });
                         changed = true;
                     }
@@ -798,12 +799,12 @@ bool sccp(SsaFunction& function) {
                 bool boolean = false;
                 if ((left.type == TypeKind::I32 || left.type == TypeKind::I64) &&
                     checkedBinary(inst.binary_op, left.integer, right.integer, integer)) {
-                    const std::int64_t min_value =
-                        left.type == TypeKind::I64 ? std::numeric_limits<std::int64_t>::min()
-                                                   : std::numeric_limits<std::int32_t>::min();
-                    const std::int64_t max_value =
-                        left.type == TypeKind::I64 ? std::numeric_limits<std::int64_t>::max()
-                                                   : std::numeric_limits<std::int32_t>::max();
+                    const std::int64_t min_value = left.type == TypeKind::I64
+                                                       ? std::numeric_limits<std::int64_t>::min()
+                                                       : std::numeric_limits<std::int32_t>::min();
+                    const std::int64_t max_value = left.type == TypeKind::I64
+                                                       ? std::numeric_limits<std::int64_t>::max()
+                                                       : std::numeric_limits<std::int32_t>::max();
                     if (integer >= min_value && integer <= max_value) {
                         return Lattice{1, inst.type, integer, false};
                     }
@@ -924,8 +925,9 @@ bool sccp(SsaFunction& function) {
                 continue;
             }
             rewriteInst(block, index, [&](const std::uint32_t dest) {
-                return state.type == TypeKind::Bool ? makeBool(dest, state.boolean)
-                                                    : makeInt(dest, static_cast<std::int32_t>(state.integer));
+                return state.type == TypeKind::Bool
+                           ? makeBool(dest, state.boolean)
+                           : makeInt(dest, static_cast<std::int32_t>(state.integer));
             });
             rewrote = true;
         }

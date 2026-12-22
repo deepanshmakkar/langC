@@ -4,9 +4,9 @@
 #include <functional>
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
-#include <bit>
 #include <limits>
 #include <map>
 #include <set>
@@ -1321,25 +1321,25 @@ void verify(const Function& function) {
         const bool incoming_parameter =
             (carrier.data == kNoValue && carrier.length == kNoValue) &&
             (std::any_of(function.parameters.begin(), function.parameters.end(),
-                        [&](const Parameter& parameter) {
-                            return parameter.value < function.values.size() &&
-                                   function.values[parameter.value]->kind == Type::Kind::FatRef &&
-                                   function.values[parameter.value]->pointee && carrier.element &&
-                                   sameType(*function.values[parameter.value]->pointee,
-                                            *carrier.element) &&
-                                   function.values[parameter.value]->mutable_qualifier ==
-                                       carrier.mutable_reference;
-                        }) ||
-             std::any_of(function.blocks.begin(), function.blocks.end(),
-                         [&](const Block& block) {
-                             return std::any_of(block.instructions.begin(), block.instructions.end(),
-                                                [&](const Instruction& instruction) {
-                                                    return instruction.opcode == Opcode::FatrefLoad &&
-                                                           instruction.carrier == carrier.id;
-                                                });
-                         }));
+                         [&](const Parameter& parameter) {
+                             return parameter.value < function.values.size() &&
+                                    function.values[parameter.value]->kind == Type::Kind::FatRef &&
+                                    function.values[parameter.value]->pointee && carrier.element &&
+                                    sameType(*function.values[parameter.value]->pointee,
+                                             *carrier.element) &&
+                                    function.values[parameter.value]->mutable_qualifier ==
+                                        carrier.mutable_reference;
+                         }) ||
+             std::any_of(function.blocks.begin(), function.blocks.end(), [&](const Block& block) {
+                 return std::any_of(block.instructions.begin(), block.instructions.end(),
+                                    [&](const Instruction& instruction) {
+                                        return instruction.opcode == Opcode::FatrefLoad &&
+                                               instruction.carrier == carrier.id;
+                                    });
+             }));
         if (!incoming_parameter) {
-            require(carrier.data < function.values.size() && carrier.length < function.values.size(),
+            require(carrier.data < function.values.size() &&
+                        carrier.length < function.values.size(),
                     "SSA carrier component out of range");
             const Type& data = type_of(carrier.data);
             require(data.kind == Type::Kind::Pointer,
@@ -1635,17 +1635,16 @@ void verify(const Function& function) {
                 break;
             case Opcode::Sext:
             case Opcode::Zext:
-                require(hasOneResult(inst) && inst.operands.size() == 1 &&
-                            (isInteger(operand_type(0)) ||
-                             operand_type(0).kind == Type::Kind::Bool) &&
-                            (isInteger(*inst.type) || inst.type->kind == Type::Kind::Bool) &&
-                            integerWidth(*inst.type) > integerWidth(operand_type(0)),
-                        "SSA integer extension malformed");
+                require(
+                    hasOneResult(inst) && inst.operands.size() == 1 &&
+                        (isInteger(operand_type(0)) || operand_type(0).kind == Type::Kind::Bool) &&
+                        (isInteger(*inst.type) || inst.type->kind == Type::Kind::Bool) &&
+                        integerWidth(*inst.type) > integerWidth(operand_type(0)),
+                    "SSA integer extension malformed");
                 break;
             case Opcode::Trunc:
                 require(hasOneResult(inst) && inst.operands.size() == 1 &&
-                            isInteger(operand_type(0)) &&
-                            isInteger(*inst.type) &&
+                            isInteger(operand_type(0)) && isInteger(*inst.type) &&
                             integerWidth(*inst.type) < integerWidth(operand_type(0)),
                         "SSA integer truncation malformed");
                 break;
@@ -2421,10 +2420,11 @@ void verify(const Program& program) {
                         require(inst.callee.empty(), "SSA indirect call has a callee name");
                         require(!inst.operands.empty(), "SSA indirect call has no callee value");
                         const Type& callee_type = *function.values[inst.operands.front()];
-                        require((callee_type.kind == Type::Kind::Pointer && callee_type.pointee &&
-                                 callee_type.pointee->kind == Type::Kind::Function) ||
-                                    callee_type.kind == Type::Kind::Function,
-                                "SSA indirect call callee is not a function pointer or function value");
+                        require(
+                            (callee_type.kind == Type::Kind::Pointer && callee_type.pointee &&
+                             callee_type.pointee->kind == Type::Kind::Function) ||
+                                callee_type.kind == Type::Kind::Function,
+                            "SSA indirect call callee is not a function pointer or function value");
                         signature = callee_type.kind == Type::Kind::Function
                                         ? &callee_type
                                         : callee_type.pointee.get();
@@ -2840,8 +2840,9 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
                     inst.opcode = Opcode::Fconst;
                     const bool single = source_inst.type == sema::TypeKind::F32;
                     const std::uint64_t bits =
-                        single ? std::bit_cast<std::uint32_t>(static_cast<float>(source_inst.floating))
-                               : std::bit_cast<std::uint64_t>(source_inst.floating);
+                        single
+                            ? std::bit_cast<std::uint32_t>(static_cast<float>(source_inst.floating))
+                            : std::bit_cast<std::uint64_t>(source_inst.floating);
                     inst.immediate = bits;
                     break;
                 }
@@ -2914,22 +2915,18 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
                             source_inst.binary_op == sema::HirExpr::BinaryOp::Greater ||
                             source_inst.binary_op == sema::HirExpr::BinaryOp::GreaterEqual) {
                             inst.opcode = Opcode::Fcmp;
-                            inst.predicate = source_inst.binary_op ==
-                                                     sema::HirExpr::BinaryOp::Equal
-                                                 ? Predicate::Oeq
-                                             : source_inst.binary_op ==
-                                                     sema::HirExpr::BinaryOp::NotEqual
-                                                 ? Predicate::Une
-                                             : source_inst.binary_op ==
-                                                     sema::HirExpr::BinaryOp::Less
-                                                 ? Predicate::Olt
-                                             : source_inst.binary_op ==
-                                                     sema::HirExpr::BinaryOp::LessEqual
-                                                 ? Predicate::Ole
-                                             : source_inst.binary_op ==
-                                                     sema::HirExpr::BinaryOp::Greater
-                                                 ? Predicate::Ogt
-                                                 : Predicate::Oge;
+                            inst.predicate =
+                                source_inst.binary_op == sema::HirExpr::BinaryOp::Equal
+                                    ? Predicate::Oeq
+                                : source_inst.binary_op == sema::HirExpr::BinaryOp::NotEqual
+                                    ? Predicate::Une
+                                : source_inst.binary_op == sema::HirExpr::BinaryOp::Less
+                                    ? Predicate::Olt
+                                : source_inst.binary_op == sema::HirExpr::BinaryOp::LessEqual
+                                    ? Predicate::Ole
+                                : source_inst.binary_op == sema::HirExpr::BinaryOp::Greater
+                                    ? Predicate::Ogt
+                                    : Predicate::Oge;
                             inst.type = scalar(Type::Kind::Bool);
                             inst.operands = {source_inst.lhs, source_inst.rhs};
                             break;
@@ -3093,8 +3090,7 @@ Program fromSsa(const langc::ssa::SsaProgram& program) {
                                           ? Opcode::Fpext
                                           : Opcode::Fptrunc;
                     } else if (source_float) {
-                        inst.opcode = source_signed ? Opcode::FptosiChecked
-                                                    : Opcode::FptouiChecked;
+                        inst.opcode = source_signed ? Opcode::FptosiChecked : Opcode::FptouiChecked;
                         inst.effects = Effect::MayTrap;
                         inst.may_trap = true;
                         inst.guard = add_checked_guard(GuardKind::InvalidCast);

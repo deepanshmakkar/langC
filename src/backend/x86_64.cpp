@@ -149,8 +149,8 @@ std::string hex(const std::string& value) {
     return result;
 }
 std::string mangle(const std::string& name) {
-    return "_L1M1_" + std::to_string(5) + "_" + hex("crate") + "F" +
-           std::to_string(name.size()) + "_" + hex(name);
+    return "_L1M1_" + std::to_string(5) + "_" + hex("crate") + "F" + std::to_string(name.size()) +
+           "_" + hex(name);
 }
 
 class Selector {
@@ -218,13 +218,14 @@ class Selector {
             const auto amount = access == Width::B64   ? 8U
                                 : access == Width::B32 ? 4U
                                 : access == Width::B16 ? 2U
-                                                     : 1U;
+                                                       : 1U;
             const auto scratch = newReg(out, machine::RegClass::Gpr, access);
             emit(out, block,
                  Instruction{Opcode::Load, {scratch}, {mem(source, access, source_offset)}});
             emit(out, block,
-                 Instruction{Opcode::Store, {}, {reg(scratch), mem(destination, access,
-                                                                   destination_offset)}});
+                 Instruction{Opcode::Store,
+                             {},
+                             {reg(scratch), mem(destination, access, destination_offset)}});
             offset += amount;
             source_offset += static_cast<std::int32_t>(amount);
             destination_offset += static_cast<std::int32_t>(amount);
@@ -347,11 +348,11 @@ class Selector {
         fat_addresses_.clear();
         sret_reg_ = typed_ssa::kNoValue;
         out.name = source.name;
-        out.result_type = source.result != nullptr &&
-                                 (source.result->kind == typed_ssa::Type::Kind::Aggregate ||
-                                  source.result->kind == typed_ssa::Type::Kind::FatRef)
-                             ? typed_ssa::typeName(*typed_ssa::pointer(source.result, true))
-                             : typed_ssa::typeName(*source.result);
+        out.result_type =
+            source.result != nullptr && (source.result->kind == typed_ssa::Type::Kind::Aggregate ||
+                                         source.result->kind == typed_ssa::Type::Kind::FatRef)
+                ? typed_ssa::typeName(*typed_ssa::pointer(source.result, true))
+                : typed_ssa::typeName(*source.result);
         for (std::size_t id = 0; id < source.values.size(); ++id) {
             const auto& type = *source.values[id];
             if (!supportedScalar(type) && type.kind != typed_ssa::Type::Kind::Aggregate &&
@@ -463,18 +464,19 @@ class Selector {
             const auto reg_width = parameter_type.kind == typed_ssa::Type::Kind::Aggregate
                                        ? Width::B64
                                        : width(parameter_type);
-            Instruction instruction{Opcode::Param,
-                                   {parameter.value},
-                                   {imm(location.on_stack ? location.stack_offset
-                                                         : location.register_index)},
-                                   Cond::O,
-                                   location.on_stack ? 1U : 0U,
-                                   "",
-                                   reg_width};
+            Instruction instruction{
+                Opcode::Param,
+                {parameter.value},
+                {imm(location.on_stack ? location.stack_offset : location.register_index)},
+                Cond::O,
+                location.on_stack ? 1U : 0U,
+                "",
+                reg_width};
             incoming_instructions.push_back(std::move(instruction));
         }
         out.blocks.at(out.entry).instructions.insert(out.blocks.at(out.entry).instructions.begin(),
-                                                      incoming_instructions.begin(), incoming_instructions.end());
+                                                     incoming_instructions.begin(),
+                                                     incoming_instructions.end());
         for (const auto& parameter : source.parameters) {
             const auto& type = source.signature->parameters.at(parameter.source_index);
             if (type.kind != typed_ssa::Type::Kind::FatRef)
@@ -484,8 +486,11 @@ class Selector {
             const auto bundle = makeBundle(out, data, length);
             value_bundle_[parameter.value] = bundle;
             emit(out, out.entry,
-                 Instruction{Opcode::FatLoad, {data, length}, {mem(parameter.value, Width::B64)},
-                             Cond::O, bundle});
+                 Instruction{Opcode::FatLoad,
+                             {data, length},
+                             {mem(parameter.value, Width::B64)},
+                             Cond::O,
+                             bundle});
         }
         for (const auto& block : source.blocks)
             lowerBlock(source, out, block, allocations);
@@ -577,8 +582,8 @@ class Selector {
         emit(out, block,
              Instruction{Opcode::Fconst,
                          {result},
-                         {imm(static_cast<std::int64_t>(floatingBits(value,
-                                                                   type.kind == Type::Kind::F32)))}});
+                         {imm(static_cast<std::int64_t>(
+                             floatingBits(value, type.kind == Type::Kind::F32)))}});
         return result;
     }
     void floatCompare(Function& out, std::uint32_t block, std::uint32_t result,
@@ -655,10 +660,10 @@ class Selector {
         const auto bits = result_type.kind == typed_ssa::Type::Kind::U64 ||
                                   result_type.kind == typed_ssa::Type::Kind::Usize
                               ? 64U
-                              : result_type.kind == typed_ssa::Type::Kind::I32 ||
-                                        result_type.kind == typed_ssa::Type::Kind::U32
-                                    ? 32U
-                                    : 8U;
+                          : result_type.kind == typed_ssa::Type::Kind::I32 ||
+                                  result_type.kind == typed_ssa::Type::Kind::U32
+                              ? 32U
+                              : 8U;
         const auto conversion_width = bits == 64 ? Width::B64 : Width::B32;
         const auto converted = newReg(out, machine::RegClass::Gpr, conversion_width);
         if (bits == 64 && unsigned_conversion) {
@@ -669,38 +674,37 @@ class Selector {
             const auto high = newReg(out, machine::RegClass::Gpr, Width::B64);
             emit(out, block,
                  Instruction{Opcode::Fsub, {adjusted}, {reg(inst.operands.at(0)), reg(half)}});
-            emit(out, block, Instruction{source_type.kind == typed_ssa::Type::Kind::F32
-                                             ? Opcode::Cvttss2si
-                                             : Opcode::Cvttsd2si,
-                                         {converted},
-                                         {reg(adjusted)},
-                                         Cond::O,
-                                         0,
-                                         "",
-                                         source_width});
+            emit(out, block,
+                 Instruction{source_type.kind == typed_ssa::Type::Kind::F32 ? Opcode::Cvttss2si
+                                                                            : Opcode::Cvttsd2si,
+                             {converted},
+                             {reg(adjusted)},
+                             Cond::O,
+                             0,
+                             "",
+                             source_width});
             copy(out, block, high, reg(converted));
             emit(out, block, Instruction{Opcode::Xor, {high}, {reg(high), imm(1LL << 63)}});
             emit(out, block,
                  Instruction{Opcode::Cmov, {converted}, {reg(converted), reg(high)}, Cond::Ne});
         } else {
-            emit(out, block, Instruction{source_type.kind == typed_ssa::Type::Kind::F32
-                                             ? Opcode::Cvttss2si
-                                             : Opcode::Cvttsd2si,
-                                         {converted},
-                                         {reg(inst.operands.at(0))},
-                                         Cond::O,
-                                         0,
-                                         "",
-                                         source_width});
+            emit(out, block,
+                 Instruction{source_type.kind == typed_ssa::Type::Kind::F32 ? Opcode::Cvttss2si
+                                                                            : Opcode::Cvttsd2si,
+                             {converted},
+                             {reg(inst.operands.at(0))},
+                             Cond::O,
+                             0,
+                             "",
+                             source_width});
         }
         if (out.vregs.at(inst.results.at(0)).width == conversion_width) {
             copy(out, block, inst.results.at(0), reg(converted));
         } else {
-            emit(out, block,
-                 Instruction{Opcode::Trunc, {inst.results.at(0)}, {reg(converted)}});
+            emit(out, block, Instruction{Opcode::Trunc, {inst.results.at(0)}, {reg(converted)}});
         }
-        const double lower = unsigned_conversion ? -1.0
-                                                 : -std::ldexp(1.0, static_cast<int>(bits - 1U));
+        const double lower =
+            unsigned_conversion ? -1.0 : -std::ldexp(1.0, static_cast<int>(bits - 1U));
         const double upper = std::ldexp(1.0, static_cast<int>(bits));
         const auto lower_value = floatConstant(out, block, source_type, lower);
         const auto upper_value = floatConstant(out, block, source_type, upper);
@@ -724,15 +728,15 @@ class Selector {
         const auto& source_type = *source.values.at(inst.operands.at(0));
         const auto& result_type = *source.values.at(inst.results.at(0));
         const auto converted = newReg(out, RegClass::Xmm, width(result_type));
-        emit(out, block, Instruction{result_type.kind == typed_ssa::Type::Kind::F32
-                                         ? Opcode::Cvtsi2ss
-                                         : Opcode::Cvtsi2sd,
-                                     {converted},
-                                     {reg(inst.operands.at(0))},
-                                     Cond::O,
-                                     0,
-                                     "",
-                                     out.vregs.at(inst.operands.at(0)).width});
+        emit(out, block,
+             Instruction{result_type.kind == typed_ssa::Type::Kind::F32 ? Opcode::Cvtsi2ss
+                                                                        : Opcode::Cvtsi2sd,
+                         {converted},
+                         {reg(inst.operands.at(0))},
+                         Cond::O,
+                         0,
+                         "",
+                         out.vregs.at(inst.operands.at(0)).width});
         if (inst.opcode != typed_ssa::Opcode::Uitofp ||
             (source_type.kind != typed_ssa::Type::Kind::U64 &&
              source_type.kind != typed_ssa::Type::Kind::Usize)) {
@@ -740,14 +744,15 @@ class Selector {
             return;
         }
         const auto high = newReg(out, machine::RegClass::Gpr, Width::B8);
-        emit(out, block, Instruction{Opcode::Test, {},
-                                     {reg(inst.operands.at(0)), imm(1LL << 63)}});
+        emit(out, block, Instruction{Opcode::Test, {}, {reg(inst.operands.at(0)), imm(1LL << 63)}});
         emit(out, block, Instruction{Opcode::Setcc, {high}, {}, Cond::Ne});
         const auto correction = floatConstant(out, block, result_type, 18446744073709551616.0);
         const auto adjusted = newReg(out, RegClass::Xmm, width(result_type));
         emit(out, block, Instruction{Opcode::Fadd, {adjusted}, {reg(converted), reg(correction)}});
-        emit(out, block, Instruction{Opcode::Fselect, {inst.results.at(0)},
-                                     {reg(high), reg(adjusted), reg(converted)}});
+        emit(out, block,
+             Instruction{Opcode::Fselect,
+                         {inst.results.at(0)},
+                         {reg(high), reg(adjusted), reg(converted)}});
     }
 
     void lowerBlock(const typed_ssa::Function& source, Function& out, const typed_ssa::Block& block,
@@ -775,13 +780,7 @@ class Selector {
                 emit(out, block.id,
                      Instruction{Opcode::Lea,
                                  {inst.results.at(0)},
-                                 {Operand{Operand::Kind::Symbol,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          0,
-                                          Width::B64,
+                                 {Operand{Operand::Kind::Symbol, 0, 0, 0, 0, 0, Width::B64,
                                           private_linkage ? mangle(inst.callee)
                                                           : (callee->link_name.empty()
                                                                  ? inst.callee + "@PLT"
@@ -793,11 +792,11 @@ class Selector {
                     floatCompare(out, block.id, inst.results.at(0), inst.predicate,
                                  inst.operands.at(0), inst.operands.at(1));
                 } else {
-                    const Opcode machine_op = op == typed_ssa::Opcode::Fadd    ? Opcode::Fadd
-                                              : op == typed_ssa::Opcode::Fsub   ? Opcode::Fsub
-                                              : op == typed_ssa::Opcode::Fmul   ? Opcode::Fmul
-                                              : op == typed_ssa::Opcode::Fdiv   ? Opcode::Fdiv
-                                                                               : Opcode::Fneg;
+                    const Opcode machine_op = op == typed_ssa::Opcode::Fadd   ? Opcode::Fadd
+                                              : op == typed_ssa::Opcode::Fsub ? Opcode::Fsub
+                                              : op == typed_ssa::Opcode::Fmul ? Opcode::Fmul
+                                              : op == typed_ssa::Opcode::Fdiv ? Opcode::Fdiv
+                                                                              : Opcode::Fneg;
                     emit(out, block.id,
                          Instruction{machine_op,
                                      {inst.results.at(0)},
@@ -811,7 +810,7 @@ class Selector {
             } else if (op == typed_ssa::Opcode::Fpext || op == typed_ssa::Opcode::Fptrunc) {
                 emit(out, block.id,
                      Instruction{op == typed_ssa::Opcode::Fpext ? Opcode::Cvtss2sd
-                                                               : Opcode::Cvtsd2ss,
+                                                                : Opcode::Cvtsd2ss,
                                  {inst.results.at(0)},
                                  {reg(inst.operands.at(0))},
                                  Cond::O,
@@ -1008,8 +1007,9 @@ class Selector {
                          {},
                          {reg(inst.operands.at(1)), mem(inst.operands.at(0), width(*inst.type))}});
             } else if (op == typed_ssa::Opcode::AggregateMake) {
-                const bool aggregate_return = source.result != nullptr &&
-                                              source.result->kind == typed_ssa::Type::Kind::Aggregate;
+                const bool aggregate_return =
+                    source.result != nullptr &&
+                    source.result->kind == typed_ssa::Type::Kind::Aggregate;
                 const Type& aggregate = *source.values.at(inst.operands.at(0))->pointee;
                 const auto layout = typed_ssa::layoutOf(aggregate);
                 if (!layout.known)
@@ -1021,19 +1021,20 @@ class Selector {
                     const auto offset = static_cast<std::int32_t>(layout.field_offsets.at(index));
                     const auto argument = inst.operands.at(index + 1);
                     if (field.kind == typed_ssa::Type::Kind::Aggregate) {
-                        copyMemory(out, block.id, inst.operands.at(0), argument, bytes(field), offset);
+                        copyMemory(out, block.id, inst.operands.at(0), argument, bytes(field),
+                                   offset);
                     } else if (field.kind == typed_ssa::Type::Kind::FatRef) {
                         throw Unsupported("fat-reference aggregate fields are not lowered");
                     } else {
                         emit(out, block.id,
-                             Instruction{Opcode::Store, {},
+                             Instruction{Opcode::Store,
+                                         {},
                                          {valueReg(source, out, argument),
                                           mem(inst.operands.at(0), width(field), offset)}});
                     }
                 }
                 if (aggregate_return)
-                    copyMemory(out, block.id, sret_reg_, inst.operands.at(0),
-                               bytes(aggregate));
+                    copyMemory(out, block.id, sret_reg_, inst.operands.at(0), bytes(aggregate));
             } else if (op == typed_ssa::Opcode::AggregateCopy ||
                        op == typed_ssa::Opcode::AggregateMove) {
                 copyMemory(out, block.id, inst.operands.at(0), inst.operands.at(1),
@@ -1042,7 +1043,8 @@ class Selector {
                        op == typed_ssa::Opcode::Trunc) {
                 if (op == typed_ssa::Opcode::Trunc) {
                     emit(out, block.id,
-                         Instruction{Opcode::Trunc, {inst.results.at(0)}, {reg(inst.operands.at(0))}});
+                         Instruction{
+                             Opcode::Trunc, {inst.results.at(0)}, {reg(inst.operands.at(0))}});
                 } else {
                     emit(out, block.id,
                          Instruction{op == typed_ssa::Opcode::Sext ? Opcode::Movsx : Opcode::Movzx,
@@ -1119,10 +1121,11 @@ class Selector {
                 typed_ssa::Function indirect_callee;
                 const bool indirect = op == typed_ssa::Opcode::CallIndirect;
                 if (indirect) {
-                    indirect_callee.signature = source.values.at(inst.operands.at(0))->kind ==
-                                                        typed_ssa::Type::Kind::Function
-                                                    ? source.values.at(inst.operands.at(0))
-                                                    : source.values.at(inst.operands.at(0))->pointee;
+                    indirect_callee.signature =
+                        source.values.at(inst.operands.at(0))->kind ==
+                                typed_ssa::Type::Kind::Function
+                            ? source.values.at(inst.operands.at(0))
+                            : source.values.at(inst.operands.at(0))->pointee;
                     callee = &indirect_callee;
                 } else {
                     callee = functionNamed(inst.callee);
@@ -1130,15 +1133,15 @@ class Selector {
                 if (callee == nullptr || callee->signature == nullptr)
                     fail("native call has no function signature");
                 CallDesc call;
-                call.symbol = indirect ? ""
-                                       : callee->link_name.empty() ? callee->name
-                                                                   : callee->link_name;
+                call.symbol = indirect                    ? ""
+                              : callee->link_name.empty() ? callee->name
+                                                          : callee->link_name;
                 call.indirect = indirect;
-                call.private_linkage = !indirect &&
-                                       std::any_of(source_.functions.begin(), source_.functions.end(),
-                                                   [&](const typed_ssa::Function& function) {
-                                                       return function.name == callee->name;
-                                                   });
+                call.private_linkage =
+                    !indirect && std::any_of(source_.functions.begin(), source_.functions.end(),
+                                             [&](const typed_ssa::Function& function) {
+                                                 return function.name == callee->name;
+                                             });
                 const bool has_sret = inst.sret != typed_ssa::kNoValue;
                 if (!has_sret && (inst.type->kind == typed_ssa::Type::Kind::Aggregate ||
                                   inst.type->kind == typed_ssa::Type::Kind::FatRef))
@@ -1147,8 +1150,9 @@ class Selector {
                 call.has_result = !inst.results.empty();
                 call.has_sret = has_sret;
                 if (call.has_result) {
-                    call.result_class =
-                        floating(*source.values.at(inst.results.at(0))) ? RegClass::Xmm : machine::RegClass::Gpr;
+                    call.result_class = floating(*source.values.at(inst.results.at(0)))
+                                            ? RegClass::Xmm
+                                            : machine::RegClass::Gpr;
                 }
                 std::vector<Operand> operands;
                 if (indirect)
@@ -1158,17 +1162,18 @@ class Selector {
                         Operand{Operand::Kind::Symbol, 0, 0, 0, 0, 0, Width::None, call.symbol});
                 if (has_sret)
                     operands.push_back(reg(inst.sret));
-                for (std::size_t index = indirect ? 1U : 0U; index < inst.operands.size(); ++index) {
+                for (std::size_t index = indirect ? 1U : 0U; index < inst.operands.size();
+                     ++index) {
                     const auto argument_type = source.values.at(inst.operands.at(index))->kind;
                     operands.push_back(argument_type == typed_ssa::Type::Kind::FatRef
                                            ? fatOperand(inst.operands.at(index))
                                            : reg(inst.operands.at(index)));
                 }
-                const auto result_width = call.has_result
-                                              ? out.vregs.at(inst.results.at(0)).width
-                                              : Width::None;
-                Instruction instruction{Opcode::Call, inst.results, std::move(operands),
-                                        Cond::O, 0, inst.source_location, result_width};
+                const auto result_width =
+                    call.has_result ? out.vregs.at(inst.results.at(0)).width : Width::None;
+                Instruction instruction{
+                    Opcode::Call,         inst.results, std::move(operands), Cond::O, 0,
+                    inst.source_location, result_width};
                 instruction.call = std::move(call);
                 instruction.call_clobbers = 0xFFFFU;
                 emit(out, block.id, std::move(instruction));
@@ -1191,16 +1196,15 @@ class Selector {
                    term.false_target);
             break;
         case typed_ssa::TerminatorKind::Ret: {
-            const bool aggregate_return = source.result != nullptr &&
-                                          source.result->kind == typed_ssa::Type::Kind::Aggregate;
+            const bool aggregate_return =
+                source.result != nullptr && source.result->kind == typed_ssa::Type::Kind::Aggregate;
             const bool fat_return =
                 source.result != nullptr && source.result->kind == typed_ssa::Type::Kind::FatRef;
             if (fat_return) {
                 if (term.value != typed_ssa::kNoValue)
                     copyMemory(out, block.id, sret_reg_,
-                               fat_addresses_.count(term.value)
-                                   ? fat_addresses_.at(term.value)
-                                   : term.value,
+                               fat_addresses_.count(term.value) ? fat_addresses_.at(term.value)
+                                                                : term.value,
                                16);
             }
             if (aggregate_return || fat_return) {
@@ -1210,17 +1214,16 @@ class Selector {
                     Terminator{Terminator::Kind::Return, 0, 0, 0, reg(result)};
                 break;
             }
-            out.blocks.at(block.id).terminator = Terminator{
-                Terminator::Kind::Return, 0, 0, 0,
-                aggregate_return || term.value == typed_ssa::kNoValue
-                    ? imm(0)
-                    : valueReg(source, out, term.value)};
+            out.blocks.at(block.id).terminator =
+                Terminator{Terminator::Kind::Return, 0, 0, 0,
+                           aggregate_return || term.value == typed_ssa::kNoValue
+                               ? imm(0)
+                               : valueReg(source, out, term.value)};
             break;
         }
         case typed_ssa::TerminatorKind::CallNoreturnDirect:
         case typed_ssa::TerminatorKind::CallNoreturnIndirect: {
-            const bool indirect =
-                term.kind == typed_ssa::TerminatorKind::CallNoreturnIndirect;
+            const bool indirect = term.kind == typed_ssa::TerminatorKind::CallNoreturnIndirect;
             const typed_ssa::Function* callee =
                 indirect ? nullptr : functionNamed(term.callee_name);
             typed_ssa::Function indirect_callee;
@@ -1233,32 +1236,36 @@ class Selector {
             }
             if (callee == nullptr || callee->signature == nullptr)
                 fail("native noreturn call has no function signature");
-            const auto locations = argumentLocations(*callee, false, !indirect && !std::any_of(
-                source_.functions.begin(), source_.functions.end(),
-                [&](const typed_ssa::Function& function) {
-                    return function.name == term.callee_name;
-                }));
+            const auto locations = argumentLocations(
+                *callee, false,
+                !indirect && !std::any_of(source_.functions.begin(), source_.functions.end(),
+                                          [&](const typed_ssa::Function& function) {
+                                              return function.name == term.callee_name;
+                                          }));
             std::vector<Operand> operands;
             operands.push_back(indirect ? reg(term.callee)
-                                        : Operand{Operand::Kind::Symbol, 0, 0, 0, 0, 0,
-                                                  Width::None, term.callee_name});
+                                        : Operand{Operand::Kind::Symbol, 0, 0, 0, 0, 0, Width::None,
+                                                  term.callee_name});
             for (std::size_t index = 0; index < term.arguments.size(); ++index) {
                 const auto argument = term.arguments.at(index);
-                operands.push_back(source.values.at(argument)->kind ==
-                                           typed_ssa::Type::Kind::FatRef
+                operands.push_back(source.values.at(argument)->kind == typed_ssa::Type::Kind::FatRef
                                        ? fatOperand(argument)
                                        : reg(argument));
             }
-            Instruction instruction{Opcode::Call, {}, std::move(operands), Cond::O, 0,
-                                    term.source_location, Width::None};
-            instruction.call = CallDesc{term.callee_name, locations,
-                                        machine::RegClass::Gpr, false, false,
-                                        !indirect && !std::any_of(
-                                            source_.functions.begin(), source_.functions.end(),
-                                            [&](const typed_ssa::Function& function) {
-                                                return function.name == term.callee_name;
-                                            }),
-                                        indirect};
+            Instruction instruction{Opcode::Call, {}, std::move(operands),
+                                    Cond::O,      0,  term.source_location,
+                                    Width::None};
+            instruction.call = CallDesc{
+                term.callee_name,
+                locations,
+                machine::RegClass::Gpr,
+                false,
+                false,
+                !indirect && !std::any_of(source_.functions.begin(), source_.functions.end(),
+                                          [&](const typed_ssa::Function& function) {
+                                              return function.name == term.callee_name;
+                                          }),
+                indirect};
             instruction.call_clobbers = 0xFFFFU;
             emit(out, block.id, std::move(instruction));
             out.blocks.at(block.id).terminator = Terminator{Terminator::Kind::Trap};
@@ -1391,8 +1398,7 @@ std::int64_t home(const Function& function, const std::uint32_t id) {
             const auto& saved = function.layout->saved;
             if (static_cast<std::size_t>(unit) < saved.size() &&
                 saved.at(static_cast<std::size_t>(unit)) > 0) {
-                return saved.at(static_cast<std::size_t>(unit)) -
-                       function.layout->frame_size;
+                return saved.at(static_cast<std::size_t>(unit)) - function.layout->frame_size;
             }
         }
     }
@@ -1420,7 +1426,7 @@ const char* unitXmm(std::int16_t unit) {
     if (unit < 5 || unit >= 19) {
         return nullptr;
     }
-    static const char* names[] = {"xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8",
+    static const char* names[] = {"xmm2", "xmm3",  "xmm4",  "xmm5",  "xmm6",  "xmm7",  "xmm8",
                                   "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15"};
     return names[unit - 5];
 }
@@ -1523,7 +1529,8 @@ class Emitter {
         }
         return value;
     }
-    void store(const Function& function, std::uint32_t dest, Width reg_width, unsigned scratch = 0) {
+    void store(const Function& function, std::uint32_t dest, Width reg_width,
+               unsigned scratch = 0) {
         if (const char* name = unitGpr(unitIndex(function, dest), reg_width)) {
             out_ << "  mov " << name << ", " << r32(reg_width, scratch) << '\n';
         } else {
@@ -1536,8 +1543,8 @@ class Emitter {
             const auto width = function.vregs.at(operand.reg).width;
             const auto unit = unitIndex(function, operand.reg);
             if (const char* name = unitXmm(unit)) {
-                out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " xmm" << scratch
-                     << ", " << name << '\n';
+                out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " xmm" << scratch << ", "
+                     << name << '\n';
             } else {
                 out_ << "  mov" << (width == Width::B64 ? "sd" : "ss") << " xmm" << scratch
                      << ", [rbp" << offset(home(function, operand.reg)) << "]\n";
@@ -1547,8 +1554,8 @@ class Emitter {
             out_ << "  movq xmm" << scratch << ", rcx\n";
         } else if (operand.kind == Operand::Kind::Memory) {
             load(function, reg(operand.base), Width::B64, 2);
-            out_ << "  mov" << (operand.width == Width::B64 ? "sd" : "ss") << " xmm"
-                 << scratch << ", [rdx" << offset(operand.offset) << "]\n";
+            out_ << "  mov" << (operand.width == Width::B64 ? "sd" : "ss") << " xmm" << scratch
+                 << ", [rdx" << offset(operand.offset) << "]\n";
         } else
             fail("assembly XMM operand cannot be loaded");
     }
@@ -1574,11 +1581,13 @@ class Emitter {
     }
     void emit(const Function& function, const bool debug_info) {
         static const std::unordered_map<std::string, std::uint32_t> reserved_files = {
-            {"main", 1}, {"bundled:core", 2}, {"bundled:math", 3},
-            {"bundled:alloc", 4}, {"bundled:fmt", 5}};
+            {"main", 1},
+            {"bundled:core", 2},
+            {"bundled:math", 3},
+            {"bundled:alloc", 4},
+            {"bundled:fmt", 5}};
         const auto reserved = reserved_files.find(function.file);
-        const std::uint32_t file_number =
-            reserved != reserved_files.end() ? reserved->second : 1;
+        const std::uint32_t file_number = reserved != reserved_files.end() ? reserved->second : 1;
         if (debug_info && !function.file.empty()) {
             out_ << ".file " << file_number << " \"" << function.file << "\"\n";
         }
@@ -1604,8 +1613,8 @@ class Emitter {
             }
         }
         out_ << ".intel_syntax noprefix\n.text\n";
-        out_ << ".globl " << mangle(function.name) << "\n.type "
-             << mangle(function.name) << ", @function\n"
+        out_ << ".globl " << mangle(function.name) << "\n.type " << mangle(function.name)
+             << ", @function\n"
              << mangle(function.name) << ":\n";
         if (debug_info && function.source_line != 0 && !function.file.empty()) {
             out_ << "  .loc " << file_number << " " << function.source_line << " 1\n";
@@ -1626,8 +1635,8 @@ class Emitter {
             }
         }
         out_ << "  mov rbp, rsp\n  .cfi_def_cfa_register 6\n";
-        out_ << "  sub rsp, "
-             << frame_size + static_cast<std::int64_t>(saved_count % 2U) * 8 << '\n';
+        out_ << "  sub rsp, " << frame_size + static_cast<std::int64_t>(saved_count % 2U) * 8
+             << '\n';
         std::vector<const Block*> blocks;
         if (function.layout && !function.layout->block_order.empty()) {
             for (const std::uint32_t id : function.layout->block_order) {
@@ -1644,8 +1653,8 @@ class Emitter {
         }
         for (std::size_t index = 0; index < blocks.size(); ++index) {
             const Block& block = *blocks.at(index);
-            const std::uint32_t next = index + 1 < blocks.size() ? blocks.at(index + 1)->id
-                                                                 : UINT32_MAX;
+            const std::uint32_t next =
+                index + 1 < blocks.size() ? blocks.at(index + 1)->id : UINT32_MAX;
             out_ << label(function, block.id) << ":\n";
             for (const auto& inst : block.instructions)
                 emitInst(function, inst);
@@ -1684,8 +1693,7 @@ class Emitter {
                             --remaining;
                             out_ << "  pop " << saved64[unit] << '\n'
                                  << "  .cfi_def_cfa_offset " << 16 + 8 * remaining << '\n'
-                                 << "  .cfi_restore " << (unit == 0 ? 3 : 12 + unit - 1)
-                                 << '\n';
+                                 << "  .cfi_restore " << (unit == 0 ? 3 : 12 + unit - 1) << '\n';
                         }
                     }
                 }
@@ -1693,7 +1701,8 @@ class Emitter {
             } else
                 out_ << "  call langc_rt_trap@PLT\n  ud2\n";
         }
-        out_ << "  .cfi_endproc\n.size " << mangle(function.name) << ", .-" << mangle(function.name) << '\n';
+        out_ << "  .cfi_endproc\n.size " << mangle(function.name) << ", .-" << mangle(function.name)
+             << '\n';
     }
     void emitInst(const Function& function, const Instruction& inst) {
         const Width w = inst.width != Width::None ? inst.width
@@ -1705,8 +1714,7 @@ class Emitter {
             fail("machine pseudo was not lowered before assembly");
         case Opcode::Mov:
         case Opcode::Lea:
-            if (inst.opcode == Opcode::Lea &&
-                inst.operands.at(0).kind == Operand::Kind::Symbol)
+            if (inst.opcode == Opcode::Lea && inst.operands.at(0).kind == Operand::Kind::Symbol)
                 out_ << "  lea rax, [rip+" << inst.operands.at(0).symbol << "]\n";
             else
                 load(function, inst.operands.at(0), w);
@@ -1747,9 +1755,9 @@ class Emitter {
             } else {
                 load(function, inst.operands.at(0), inst.operands.at(1).width);
                 load(function, reg(inst.operands.at(1).base), Width::B64, 2);
-            out_ << "  mov " << ptr(inst.operands.at(1).width) << " ptr [rdx"
-                 << offset(inst.operands.at(1).offset) << "], " << r32(inst.operands.at(1).width, 0)
-                 << '\n';
+                out_ << "  mov " << ptr(inst.operands.at(1).width) << " ptr [rdx"
+                     << offset(inst.operands.at(1).offset) << "], "
+                     << r32(inst.operands.at(1).width, 0) << '\n';
             }
             break;
         case Opcode::Add:
@@ -1812,10 +1820,10 @@ class Emitter {
             loadX(function, inst.operands.at(0), 0);
             loadX(function, inst.operands.at(1), 1);
             out_ << "  "
-                 << (inst.opcode == Opcode::Fadd    ? "add"
-                     : inst.opcode == Opcode::Fsub  ? "sub"
-                     : inst.opcode == Opcode::Fmul  ? "mul"
-                     : inst.opcode == Opcode::Fdiv  ? "div"
+                 << (inst.opcode == Opcode::Fadd   ? "add"
+                     : inst.opcode == Opcode::Fsub ? "sub"
+                     : inst.opcode == Opcode::Fmul ? "mul"
+                     : inst.opcode == Opcode::Fdiv ? "div"
                                                    : "ucomi")
                  << (w == Width::B64 ? "sd" : "ss") << " xmm0, xmm1\n";
             if (inst.opcode != Opcode::Fcmp)
@@ -1961,16 +1969,16 @@ class Emitter {
                 static const char* names8[] = {"dil", "sil", "dl", "cl", "r8b", "r9b"};
                 static const char* names32[] = {"edi", "esi", "edx", "ecx", "r8d", "r9d"};
                 static const char* names64[] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
-                const char* name = inst.width == Width::B8
-                                       ? names8[inst.operands.at(0).immediate]
-                                       : (inst.width == Width::B32
-                                              ? names32[inst.operands.at(0).immediate]
-                                              : names64[inst.operands.at(0).immediate]);
+                const char* name =
+                    inst.width == Width::B8
+                        ? names8[inst.operands.at(0).immediate]
+                        : (inst.width == Width::B32 ? names32[inst.operands.at(0).immediate]
+                                                    : names64[inst.operands.at(0).immediate]);
                 out_ << "  mov "
-                     << (inst.width == Width::B8
-                             ? "byte"
-                             : (inst.width == Width::B32 ? "dword" : "qword"))
-                     << " ptr [rbp" << offset(home(function, inst.defs.at(0))) << "], " << name << "\n";
+                     << (inst.width == Width::B8 ? "byte"
+                                                 : (inst.width == Width::B32 ? "dword" : "qword"))
+                     << " ptr [rbp" << offset(home(function, inst.defs.at(0))) << "], " << name
+                     << "\n";
                 if (const char* destination =
                         unitGpr(unitIndex(function, inst.defs.at(0)), inst.width)) {
                     out_ << "  mov " << destination << ", " << name << '\n';

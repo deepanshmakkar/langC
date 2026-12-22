@@ -159,9 +159,8 @@ std::vector<Token> lex(const TaintedString& out) {
                    c == '*' || c == '/' || c == '%' || c == '.') {
             size_t b = i;
             // two-character comparison operators
-            if ((c == '<' || c == '>' || c == '!') && i + 1 < n && s[i + 1] == '=')
-                i += 2;
-            else if (c == '<' && i + 1 < n && s[i + 1] == '>')
+            if (((c == '<' || c == '>' || c == '!') && i + 1 < n && s[i + 1] == '=') ||
+                (c == '<' && i + 1 < n && s[i + 1] == '>'))
                 i += 2;
             else
                 ++i;

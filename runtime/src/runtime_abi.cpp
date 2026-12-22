@@ -88,8 +88,7 @@ std::int64_t negativeErrno() noexcept {
 extern "C" {
 
 void* lang_alloc(std::size_t size, std::size_t align) {
-    if (!validAlignment(align) ||
-        size > std::numeric_limits<std::size_t>::max() - (align - 1U)) {
+    if (!validAlignment(align) || size > std::numeric_limits<std::size_t>::max() - (align - 1U)) {
         contractFailure();
     }
     if (size == 0) {
@@ -194,15 +193,14 @@ std::intptr_t lang_file_open(const std::uint8_t* nul_terminated_path, std::uint3
     if ((flags & kTruncate) != 0) {
         open_flags |= O_TRUNC;
     }
-    const int descriptor = ::open(reinterpret_cast<const char*>(nul_terminated_path), open_flags,
-                                  0666);
+    const int descriptor =
+        ::open(reinterpret_cast<const char*>(nul_terminated_path), open_flags, 0666);
     return descriptor < 0 ? -static_cast<std::intptr_t>(errno)
                           : static_cast<std::intptr_t>(descriptor);
 }
 
 std::int64_t lang_file_read(std::intptr_t handle, std::uint8_t* dst, std::size_t len) {
-    if (handle < 0 || handle > std::numeric_limits<int>::max() ||
-        (len != 0 && dst == nullptr)) {
+    if (handle < 0 || handle > std::numeric_limits<int>::max() || (len != 0 && dst == nullptr)) {
         return -static_cast<std::int64_t>(EINVAL);
     }
     const auto count = ::read(static_cast<int>(handle), dst, len);
@@ -210,8 +208,7 @@ std::int64_t lang_file_read(std::intptr_t handle, std::uint8_t* dst, std::size_t
 }
 
 std::int64_t lang_file_write(std::intptr_t handle, const std::uint8_t* src, std::size_t len) {
-    if (handle < 0 || handle > std::numeric_limits<int>::max() ||
-        (len != 0 && src == nullptr)) {
+    if (handle < 0 || handle > std::numeric_limits<int>::max() || (len != 0 && src == nullptr)) {
         return -static_cast<std::int64_t>(EINVAL);
     }
     const auto count = ::write(static_cast<int>(handle), src, len);
@@ -226,8 +223,7 @@ std::int32_t lang_file_close(std::intptr_t handle) {
 }
 
 [[noreturn]] void lang_panic(const std::uint8_t* message, std::size_t message_len,
-                             std::uint32_t source_id, std::uint32_t line,
-                             std::uint32_t column) {
+                             std::uint32_t source_id, std::uint32_t line, std::uint32_t column) {
     char location[96]{};
     const int length = std::snprintf(location, sizeof(location),
                                      "langc panic at %u:%u:%u: ", source_id, line, column);

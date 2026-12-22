@@ -77,8 +77,8 @@ Function validInstruction(const Descriptor& desc) {
         Instruction{Opcode::Copy, {0}, {Operand{Operand::Kind::Immediate, 0, 0}}});
     // Every definition gets its own width-compatible virtual register.
     for (std::uint32_t i = 0; i < desc.defs; ++i) {
-        const bool integer_conversion = desc.opcode == Opcode::Cvttss2si ||
-                                       desc.opcode == Opcode::Cvttsd2si;
+        const bool integer_conversion =
+            desc.opcode == Opcode::Cvttss2si || desc.opcode == Opcode::Cvttsd2si;
         Width width = Width::B32;
         if (desc.opcode == Opcode::Mul || desc.opcode == Opcode::FrameAddr ||
             desc.opcode == Opcode::Lea || desc.opcode == Opcode::FatCopy ||
@@ -86,8 +86,7 @@ Function validInstruction(const Descriptor& desc) {
             width = Width::B64;
         if (desc.opcode == Opcode::Setcc || desc.opcode == Opcode::Cqo)
             width = Width::B8;
-        virtualRegister(fn, floating && !integer_conversion ? RegClass::Xmm : RegClass::Gpr,
-                        width);
+        virtualRegister(fn, floating && !integer_conversion ? RegClass::Xmm : RegClass::Gpr, width);
     }
     fn.bundles.push_back(FatBundle{0, virtualRegister(fn, RegClass::Gpr, Width::B64),
                                    virtualRegister(fn, RegClass::Gpr, Width::B64)});
@@ -107,22 +106,22 @@ Function validInstruction(const Descriptor& desc) {
     }
     if (desc.opcode == Opcode::Cvtsi2ss || desc.opcode == Opcode::Cvtsi2sd) {
         const auto source = virtualRegister(fn, RegClass::Gpr, Width::B32);
-        fn.blocks[0].instructions.push_back(Instruction{
-            Opcode::Copy, {source}, {Operand{Operand::Kind::Immediate, 0, 0}}});
+        fn.blocks[0].instructions.push_back(
+            Instruction{Opcode::Copy, {source}, {Operand{Operand::Kind::Immediate, 0, 0}}});
         inst.operands[0] = Operand{Operand::Kind::VReg, source, 0, 0, 0, 0, Width::B32};
     }
     if (desc.opcode == Opcode::Cvtss2sd)
         inst.width = Width::B64;
     if (desc.opcode == Opcode::Cvtsd2ss) {
         const auto source = virtualRegister(fn, RegClass::Xmm, Width::B64);
-        fn.blocks[0].instructions.push_back(Instruction{
-            Opcode::Copy, {source}, {Operand{Operand::Kind::Immediate, 0, 0}}});
+        fn.blocks[0].instructions.push_back(
+            Instruction{Opcode::Copy, {source}, {Operand{Operand::Kind::Immediate, 0, 0}}});
         inst.operands[0] = Operand{Operand::Kind::VReg, source, 0, 0, 0, 0, Width::B64};
     }
     if (desc.opcode == Opcode::Fselect) {
         const auto condition = virtualRegister(fn, RegClass::Gpr, Width::B8);
-        fn.blocks[0].instructions.push_back(Instruction{
-            Opcode::Copy, {condition}, {Operand{Operand::Kind::Immediate, 0, 0}}});
+        fn.blocks[0].instructions.push_back(
+            Instruction{Opcode::Copy, {condition}, {Operand{Operand::Kind::Immediate, 0, 0}}});
         inst.operands[0] = Operand{Operand::Kind::VReg, condition, 0, 0, 0, 0, Width::B8};
     }
     if (desc.opcode == Opcode::Load) {
@@ -790,7 +789,7 @@ void floatingSelectorTest() {
     const auto narrowed = value(source, scalar(Type::Kind::F32));
     const auto result = value(source, source.result);
     const auto instruction = [](Opcode opcode, std::vector<std::uint32_t> results,
-                                  std::vector<std::uint32_t> operands, TypePtr type) {
+                                std::vector<std::uint32_t> operands, TypePtr type) {
         Instruction built;
         built.opcode = opcode;
         built.results = std::move(results);
@@ -798,18 +797,17 @@ void floatingSelectorTest() {
         built.type = std::move(type);
         return built;
     };
-    for (auto inst : {instruction(Opcode::Fadd, {add}, {lhs, rhs}, source.result),
-                      instruction(Opcode::Fmul, {mul}, {lhs, rhs}, source.result),
-                      instruction(Opcode::Fdiv, {div}, {lhs, rhs}, source.result),
-                      instruction(Opcode::Fcmp, {equal}, {add, mul}, scalar(Type::Kind::Bool)),
-                      instruction(Opcode::Select, {selected}, {equal, add, mul}, source.result),
-                      instruction(Opcode::Sitofp, {from_i32}, {integer}, source.result),
-                      instruction(Opcode::Uitofp, {from_u32}, {unsigned_integer},
-                                  scalar(Type::Kind::F32)),
-                      instruction(Opcode::Fpext, {widened}, {from_u32}, source.result),
-                      instruction(Opcode::Fptrunc, {narrowed}, {from_i32},
-                                  scalar(Type::Kind::F32)),
-                      instruction(Opcode::Fadd, {result}, {selected, from_i32}, source.result)}) {
+    for (auto inst :
+         {instruction(Opcode::Fadd, {add}, {lhs, rhs}, source.result),
+          instruction(Opcode::Fmul, {mul}, {lhs, rhs}, source.result),
+          instruction(Opcode::Fdiv, {div}, {lhs, rhs}, source.result),
+          instruction(Opcode::Fcmp, {equal}, {add, mul}, scalar(Type::Kind::Bool)),
+          instruction(Opcode::Select, {selected}, {equal, add, mul}, source.result),
+          instruction(Opcode::Sitofp, {from_i32}, {integer}, source.result),
+          instruction(Opcode::Uitofp, {from_u32}, {unsigned_integer}, scalar(Type::Kind::F32)),
+          instruction(Opcode::Fpext, {widened}, {from_u32}, source.result),
+          instruction(Opcode::Fptrunc, {narrowed}, {from_i32}, scalar(Type::Kind::F32)),
+          instruction(Opcode::Fadd, {result}, {selected, from_i32}, source.result)}) {
         if (inst.opcode == Opcode::Fcmp)
             inst.predicate = Predicate::Oeq;
         source.blocks[0].instructions.push_back(std::move(inst));
@@ -829,9 +827,8 @@ void floatingSelectorTest() {
                  text(machine));
         }
         const auto assembly = backend::emitAssembly(machine, false);
-        for (const auto* mnemonic : {"addsd", "mulsd", "divsd", "ucomisd", "cvtsi2sd",
-                                       "cvtsi2ss", "cvtss2sd", "cvtsd2ss", "movss",
-                                       "movsd xmm0, xmm1"}) {
+        for (const auto* mnemonic : {"addsd", "mulsd", "divsd", "ucomisd", "cvtsi2sd", "cvtsi2ss",
+                                     "cvtss2sd", "cvtsd2ss", "movss", "movsd xmm0, xmm1"}) {
             if (assembly.find(mnemonic) == std::string::npos)
                 fail(std::string("floating lowering omitted ") + mnemonic);
         }

@@ -16,7 +16,7 @@ namespace {
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
         if (!(condition)) {                                                                        \
-            std::fprintf(stderr, "runtime ABI check failed at line %d: %s\n", __LINE__,          \
+            std::fprintf(stderr, "runtime ABI check failed at line %d: %s\n", __LINE__,            \
                          #condition);                                                              \
             return 1;                                                                              \
         }                                                                                          \
@@ -86,9 +86,7 @@ int outputTests() {
     const int saved_error = ::dup(STDERR_FILENO);
     CHECK(saved_error >= 0 && ::dup2(panic_descriptors[1], STDERR_FILENO) >= 0);
     ::close(panic_descriptors[1]);
-    CHECK(aborts([panic_message] {
-        lang_panic(panic_message, sizeof(panic_message), 7, 11, 13);
-    }));
+    CHECK(aborts([panic_message] { lang_panic(panic_message, sizeof(panic_message), 7, 11, 13); }));
     ::dup2(saved_error, STDERR_FILENO);
     ::close(saved_error);
     char panic_output[128]{};

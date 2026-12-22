@@ -49,8 +49,8 @@ void call(Function& function, const std::string& name, const TypePtr& result,
         instruction.results = {value(function, result)};
     else
         instruction.sret = destination;
-    instruction.effects = Effect::ReadMemory | Effect::WriteMemory | Effect::MayTrap |
-                          Effect::UnknownExternal;
+    instruction.effects =
+        Effect::ReadMemory | Effect::WriteMemory | Effect::MayTrap | Effect::UnknownExternal;
     instruction.may_trap = true;
     function.blocks[0].instructions.push_back(std::move(instruction));
 }

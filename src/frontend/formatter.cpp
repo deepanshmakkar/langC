@@ -25,54 +25,102 @@ struct Item {
 
 std::string_view tokenText(const TokenKind kind) {
     switch (kind) {
-    case TokenKind::KwModule: return "module";
-    case TokenKind::KwUse: return "use";
-    case TokenKind::KwAs: return "as";
-    case TokenKind::KwPub: return "pub";
-    case TokenKind::KwExtern: return "extern";
-    case TokenKind::KwUnsafe: return "unsafe";
-    case TokenKind::KwFn: return "fn";
-    case TokenKind::KwConst: return "const";
-    case TokenKind::KwLet: return "let";
-    case TokenKind::KwReturn: return "return";
-    case TokenKind::KwTrue: return "true";
-    case TokenKind::KwFalse: return "false";
-    case TokenKind::LParen: return "(";
-    case TokenKind::RParen: return ")";
-    case TokenKind::LBrace: return "{";
-    case TokenKind::RBrace: return "}";
-    case TokenKind::LBracket: return "[";
-    case TokenKind::RBracket: return "]";
-    case TokenKind::Comma: return ",";
-    case TokenKind::Semicolon: return ";";
-    case TokenKind::Colon: return ":";
-    case TokenKind::ColonColon: return "::";
-    case TokenKind::Dot: return ".";
-    case TokenKind::Arrow: return "->";
-    case TokenKind::FatArrow: return "=>";
-    case TokenKind::Assign: return "=";
-    case TokenKind::EqEq: return "==";
-    case TokenKind::NotEq: return "!=";
-    case TokenKind::Lt: return "<";
-    case TokenKind::Le: return "<=";
-    case TokenKind::Gt: return ">";
-    case TokenKind::Ge: return ">=";
-    case TokenKind::Plus: return "+";
-    case TokenKind::Minus: return "-";
-    case TokenKind::Star: return "*";
-    case TokenKind::Slash: return "/";
-    case TokenKind::Percent: return "%";
-    case TokenKind::Bang: return "!";
-    case TokenKind::Tilde: return "~";
-    case TokenKind::Amp: return "&";
-    case TokenKind::AmpAmp: return "&&";
-    case TokenKind::Pipe: return "|";
-    case TokenKind::PipePipe: return "||";
-    case TokenKind::Caret: return "^";
-    case TokenKind::Shl: return "<<";
-    case TokenKind::Shr: return ">>";
-    case TokenKind::Hash: return "#";
-    default: return {};
+    case TokenKind::KwModule:
+        return "module";
+    case TokenKind::KwUse:
+        return "use";
+    case TokenKind::KwAs:
+        return "as";
+    case TokenKind::KwPub:
+        return "pub";
+    case TokenKind::KwExtern:
+        return "extern";
+    case TokenKind::KwUnsafe:
+        return "unsafe";
+    case TokenKind::KwFn:
+        return "fn";
+    case TokenKind::KwConst:
+        return "const";
+    case TokenKind::KwLet:
+        return "let";
+    case TokenKind::KwReturn:
+        return "return";
+    case TokenKind::KwTrue:
+        return "true";
+    case TokenKind::KwFalse:
+        return "false";
+    case TokenKind::LParen:
+        return "(";
+    case TokenKind::RParen:
+        return ")";
+    case TokenKind::LBrace:
+        return "{";
+    case TokenKind::RBrace:
+        return "}";
+    case TokenKind::LBracket:
+        return "[";
+    case TokenKind::RBracket:
+        return "]";
+    case TokenKind::Comma:
+        return ",";
+    case TokenKind::Semicolon:
+        return ";";
+    case TokenKind::Colon:
+        return ":";
+    case TokenKind::ColonColon:
+        return "::";
+    case TokenKind::Dot:
+        return ".";
+    case TokenKind::Arrow:
+        return "->";
+    case TokenKind::FatArrow:
+        return "=>";
+    case TokenKind::Assign:
+        return "=";
+    case TokenKind::EqEq:
+        return "==";
+    case TokenKind::NotEq:
+        return "!=";
+    case TokenKind::Lt:
+        return "<";
+    case TokenKind::Le:
+        return "<=";
+    case TokenKind::Gt:
+        return ">";
+    case TokenKind::Ge:
+        return ">=";
+    case TokenKind::Plus:
+        return "+";
+    case TokenKind::Minus:
+        return "-";
+    case TokenKind::Star:
+        return "*";
+    case TokenKind::Slash:
+        return "/";
+    case TokenKind::Percent:
+        return "%";
+    case TokenKind::Bang:
+        return "!";
+    case TokenKind::Tilde:
+        return "~";
+    case TokenKind::Amp:
+        return "&";
+    case TokenKind::AmpAmp:
+        return "&&";
+    case TokenKind::Pipe:
+        return "|";
+    case TokenKind::PipePipe:
+        return "||";
+    case TokenKind::Caret:
+        return "^";
+    case TokenKind::Shl:
+        return "<<";
+    case TokenKind::Shr:
+        return ">>";
+    case TokenKind::Hash:
+        return "#";
+    default:
+        return {};
     }
 }
 
@@ -120,21 +168,24 @@ bool wordLike(const TokenKind kind) {
 }
 
 bool topLevelStart(const TokenKind kind) {
-    return kind == TokenKind::KwModule || kind == TokenKind::KwUse ||
-           kind == TokenKind::KwConst || kind == TokenKind::KwFn || kind == TokenKind::Hash;
+    return kind == TokenKind::KwModule || kind == TokenKind::KwUse || kind == TokenKind::KwConst ||
+           kind == TokenKind::KwFn || kind == TokenKind::Hash;
 }
 
 class Renderer {
   public:
-    explicit Renderer(const SourceFile& source) { (void)source; }
+    explicit Renderer(const SourceFile& source) {
+        (void)source;
+    }
 
-    void add(const Item& item) { items_.push_back(item); }
+    void add(const Item& item) {
+        items_.push_back(item);
+    }
 
     std::string run() {
-        std::stable_sort(items_.begin(), items_.end(),
-                         [](const Item& left, const Item& right) {
-                             return left.byte_start < right.byte_start;
-                         });
+        std::stable_sort(items_.begin(), items_.end(), [](const Item& left, const Item& right) {
+            return left.byte_start < right.byte_start;
+        });
         std::string output;
         std::string line;
         std::size_t column = 0;
@@ -223,8 +274,7 @@ class Renderer {
                 previous == TokenKind::Dot || previous == TokenKind::ColonColon;
             if (!no_space_before &&
                 (wordLike(kind) || binaryOperator(kind) || kind == TokenKind::Arrow ||
-                 kind == TokenKind::FatArrow ||
-                 (kind == TokenKind::LBrace && !line.empty()))) {
+                 kind == TokenKind::FatArrow || (kind == TokenKind::LBrace && !line.empty()))) {
                 separate();
             }
             if (column + item.text.size() > 100 && column > 4) {
@@ -256,8 +306,7 @@ class Renderer {
             previous = kind;
         }
         finish();
-        while (output.size() >= 2 && output[output.size() - 2] == '\n' &&
-               output.back() == '\n') {
+        while (output.size() >= 2 && output[output.size() - 2] == '\n' && output.back() == '\n') {
             output.pop_back();
         }
         return output;
@@ -292,27 +341,23 @@ std::string formatSource(const SourceFile& source, DiagnosticSink& diagnostics) 
         if (trivia.kind == TriviaKind::whitespace) {
             continue;
         }
-        const auto preceding = std::find_if(
-            lexed.tokens.rbegin(), lexed.tokens.rend(),
-            [&](const Token& token) {
+        const auto preceding =
+            std::find_if(lexed.tokens.rbegin(), lexed.tokens.rend(), [&](const Token& token) {
                 return token.kind != TokenKind::EndOfFile &&
                        token.span.byte_start < trivia.span.byte_start;
             });
-        if (preceding == lexed.tokens.rend() ||
-            source.position(preceding->span.byte_start).line !=
-                source.position(trivia.span.byte_start).line) {
+        if (preceding == lexed.tokens.rend() || source.position(preceding->span.byte_start).line !=
+                                                    source.position(trivia.span.byte_start).line) {
             continue;
         }
-        const std::uint32_t next_start =
-            preceding == lexed.tokens.rbegin()
-                ? std::numeric_limits<std::uint32_t>::max()
-                : (preceding - 1)->span.byte_start;
+        const std::uint32_t next_start = preceding == lexed.tokens.rbegin()
+                                             ? std::numeric_limits<std::uint32_t>::max()
+                                             : (preceding - 1)->span.byte_start;
         if (next_start < std::numeric_limits<std::uint32_t>::max() &&
             source.position(next_start).line == source.position(trivia.span.byte_start).line) {
             continue;
         }
-        attached.push_back({preceding->span.byte_start,
-                            std::string(source.text(trivia.span))});
+        attached.push_back({preceding->span.byte_start, std::string(source.text(trivia.span))});
     }
     Renderer renderer(source);
     for (const Token& token : lexed.tokens) {
@@ -339,10 +384,9 @@ std::string formatSource(const SourceFile& source, DiagnosticSink& diagnostics) 
             continue;
         }
         const bool attached_to_token =
-            std::any_of(attached.begin(), attached.end(),
-                        [&](const AttachedComment& comment) {
-                            return comment.text == std::string(source.text(trivia.span));
-                        });
+            std::any_of(attached.begin(), attached.end(), [&](const AttachedComment& comment) {
+                return comment.text == std::string(source.text(trivia.span));
+            });
         if (attached_to_token) {
             continue;
         }

@@ -96,8 +96,8 @@ void scheduleBlock(Block& block) {
     }
     for (std::size_t index = count; index-- > 0;) {
         for (std::size_t next : successors.at(index)) {
-            height.at(index) = std::max(height.at(index), latencyOf(block.instructions.at(index)) +
-                                                             height.at(next));
+            height.at(index) = std::max(height.at(index),
+                                        latencyOf(block.instructions.at(index)) + height.at(next));
         }
     }
     std::vector<std::size_t> ready;
@@ -109,13 +109,13 @@ void scheduleBlock(Block& block) {
     std::vector<Instruction> scheduled;
     scheduled.reserve(count);
     while (!ready.empty()) {
-        const auto best = std::min_element(ready.begin(), ready.end(), [&](std::size_t left,
-                                                                           std::size_t right) {
-            if (height.at(left) != height.at(right)) {
-                return height.at(left) > height.at(right);
-            }
-            return left < right;
-        });
+        const auto best =
+            std::min_element(ready.begin(), ready.end(), [&](std::size_t left, std::size_t right) {
+                if (height.at(left) != height.at(right)) {
+                    return height.at(left) > height.at(right);
+                }
+                return left < right;
+            });
         const std::size_t index = *best;
         ready.erase(best);
         scheduled.push_back(std::move(block.instructions.at(index)));

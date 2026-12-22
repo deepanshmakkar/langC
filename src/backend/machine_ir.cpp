@@ -40,7 +40,8 @@ constexpr Descriptor kDescriptors[] = {
      false, "copy"},
     {Opcode::Mov, "mov", 1, 1, R | I | M, 0, 0, false, false, false, false, false, false, 0, false,
      "none"},
-    {Opcode::Lea, "lea", 1, 1, F | S, 0, 0, false, false, false, false, false, false, 0, false, "lea"},
+    {Opcode::Lea, "lea", 1, 1, F | S, 0, 0, false, false, false, false, false, false, 0, false,
+     "lea"},
     {Opcode::Movzx, "movzx", 1, 1, R | M, 0, 0, false, true, false, false, false, false},
     {Opcode::Movsx, "movsx", 1, 1, R | M, 0, 0, false, true, false, false, false, false},
     {Opcode::Trunc, "trunc", 1, 1, R, 0, 0, false, false, false, false, false, false, 1, false,
@@ -58,9 +59,11 @@ constexpr Descriptor kDescriptors[] = {
     {Opcode::Cvtsi2sd, "cvtsi2sd", 1, 1, R, 0, 0, false, false, false, false, false, false},
     {Opcode::Cvttss2si, "cvttss2si", 1, 1, R, 0, 0, false, false, false, false, false, false},
     {Opcode::Cvttsd2si, "cvttsd2si", 1, 1, R, 0, 0, false, false, false, false, false, false},
-    {Opcode::Cvtss2sd, "cvtss2sd", 1, 1, R, 0, 0, false, false, false, false, false, false, 1, false},
+    {Opcode::Cvtss2sd, "cvtss2sd", 1, 1, R, 0, 0, false, false, false, false, false, false, 1,
+     false},
     {Opcode::Cvtsd2ss, "cvtsd2ss", 1, 1, R, 0, 0, false, false, false, false, false, 1, false},
-    {Opcode::Fselect, "fselect", 1, 3, R | R2 | (R << 12U), 0, 0, false, false, false, false, false, false},
+    {Opcode::Fselect, "fselect", 1, 3, R | R2 | (R << 12U), 0, 0, false, false, false, false, false,
+     false},
     {Opcode::Load, "load", 1, 1, M, 0, 0, false, true, false, false, false, false},
     {Opcode::Store, "store", 0, 2, R | M2, 0, 0, false, false, true, false, false, false},
     {Opcode::FrameAddr, "frame_addr", 1, 1, F, 0, 0, false, false, false, false, false, false},
@@ -312,7 +315,8 @@ void verify(const Function& function) {
                                                   : desc.uses;
             require(inst.operands.size() == expected_uses,
                     "machine wrong use count for " + std::string(desc.name));
-            const std::size_t checked_uses = inst.opcode == Opcode::Call ? 1U : inst.operands.size();
+            const std::size_t checked_uses =
+                inst.opcode == Opcode::Call ? 1U : inst.operands.size();
             for (std::size_t index = 0; index < checked_uses; ++index) {
                 const Operand& operand = inst.operands[index];
                 std::uint16_t form = 0;
@@ -360,10 +364,9 @@ void verify(const Function& function) {
                 inst.operands.at(0).kind == Operand::Kind::VReg) {
                 operation_width = vregs.at(inst.operands.at(0).reg)->width;
             }
-            const bool scalar_conversion = inst.opcode == Opcode::Cvtsi2ss ||
-                                            inst.opcode == Opcode::Cvtsi2sd ||
-                                            inst.opcode == Opcode::Cvttss2si ||
-                                            inst.opcode == Opcode::Cvttsd2si;
+            const bool scalar_conversion =
+                inst.opcode == Opcode::Cvtsi2ss || inst.opcode == Opcode::Cvtsi2sd ||
+                inst.opcode == Opcode::Cvttss2si || inst.opcode == Opcode::Cvttsd2si;
             if (operation_width != Width::None && !scalar_conversion) {
                 for (const auto def : inst.defs) {
                     require(vregs.at(def)->width == operation_width,
@@ -431,13 +434,15 @@ void verify(const Function& function) {
                             (!call.has_result && inst.defs.empty()),
                         "machine call result descriptor mismatch");
                 require(!(call.has_sret && call.has_result),
-                    "Machine call has both result and sret forms");
-            if (call.has_sret)
-                require(!call.arguments.empty() && call.arguments.front().reg_class == RegClass::Gpr &&
-                            !call.arguments.front().on_stack && !call.arguments.front().omitted &&
-                            call.arguments.front().register_index == 0,
-                        "Machine call sret is not in RDI");
-            if (call.has_result) {
+                        "Machine call has both result and sret forms");
+                if (call.has_sret)
+                    require(!call.arguments.empty() &&
+                                call.arguments.front().reg_class == RegClass::Gpr &&
+                                !call.arguments.front().on_stack &&
+                                !call.arguments.front().omitted &&
+                                call.arguments.front().register_index == 0,
+                            "Machine call sret is not in RDI");
+                if (call.has_result) {
                     require(vregs.at(inst.defs.at(0))->reg_class == call.result_class,
                             "machine call result class mismatch");
                 }
@@ -458,9 +463,10 @@ void verify(const Function& function) {
                                 "machine fat argument is not a descriptor pointer");
                     }
                     require((argument.on_stack && argument.register_index == 0) ||
-                                (!argument.on_stack &&
-                                 ((argument.reg_class == RegClass::Gpr && argument.register_index < 6) ||
-                                  (argument.reg_class == RegClass::Xmm && argument.register_index < 8))),
+                                (!argument.on_stack && ((argument.reg_class == RegClass::Gpr &&
+                                                         argument.register_index < 6) ||
+                                                        (argument.reg_class == RegClass::Xmm &&
+                                                         argument.register_index < 8))),
                             "machine call argument has an invalid ABI location");
                     require(!argument.on_stack ||
                                 (argument.stack_offset >= 0 && argument.stack_offset % 8 == 0),
@@ -572,11 +578,10 @@ void verify(const Function& function) {
                 require(vregs.at(inst.defs.at(0))->reg_class == RegClass::Xmm &&
                             vregs.at(inst.operands.at(0).reg)->reg_class == RegClass::Xmm,
                         "machine floating conversion has invalid classes");
-                check_width(inst.operands.at(0), inst.opcode == Opcode::Cvtss2sd
-                                                       ? Width::B32
-                                                       : Width::B64);
-                require(operation_width == (inst.opcode == Opcode::Cvtss2sd ? Width::B64
-                                                                          : Width::B32),
+                check_width(inst.operands.at(0),
+                            inst.opcode == Opcode::Cvtss2sd ? Width::B32 : Width::B64);
+                require(operation_width ==
+                            (inst.opcode == Opcode::Cvtss2sd ? Width::B64 : Width::B32),
                         "machine floating conversion destination has invalid width");
                 break;
             case Opcode::Cvtsi2ss:

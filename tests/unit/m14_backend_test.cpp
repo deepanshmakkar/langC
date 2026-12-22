@@ -53,8 +53,8 @@ Function callReturn() {
     Instruction value{Opcode::Mov, {0}, {immediate(7)}};
     value.width = Width::B32;
     block.instructions.push_back(value);
-    Instruction call{Opcode::Call, {}, {{Operand::Kind::Symbol, 0, 0, 0, 0, 0, Width::None,
-                                         "external"}}};
+    Instruction call{
+        Opcode::Call, {}, {{Operand::Kind::Symbol, 0, 0, 0, 0, 0, Width::None, "external"}}};
     call.call = CallDesc{"external", {}, RegClass::Gpr, false, false, false, false};
     call.call_clobbers = 0xffff;
     block.instructions.push_back(call);
@@ -165,9 +165,8 @@ Function irreducible() {
 
 void allocate(Function& function, const AllocatorKind kind) {
     const LivenessResult liveness = computeLiveness(function);
-    Layout layout = kind == AllocatorKind::GraphColoring
-                        ? allocateGraphColoring(function, liveness)
-                        : allocateLinearScan(function, liveness);
+    Layout layout = kind == AllocatorKind::GraphColoring ? allocateGraphColoring(function, liveness)
+                                                         : allocateLinearScan(function, liveness);
     function.layout = layout;
     verifyAllocation(function, liveness, kind);
 }
@@ -179,18 +178,12 @@ int main() {
     allocate(loaded, AllocatorKind::LinearScan);
     auto colored = pressure();
     allocate(colored, AllocatorKind::GraphColoring);
-    assert(loaded.layout->spills ==
-           static_cast<std::uint32_t>(std::count_if(loaded.layout->slot.begin(),
-                                                    loaded.layout->slot.end(),
-                                                    [](const std::int32_t slot) {
-                                                        return slot >= 0;
-                                                    })));
-    assert(colored.layout->spills ==
-           static_cast<std::uint32_t>(std::count_if(colored.layout->slot.begin(),
-                                                    colored.layout->slot.end(),
-                                                    [](const std::int32_t slot) {
-                                                        return slot >= 0;
-                                                    })));
+    assert(loaded.layout->spills == static_cast<std::uint32_t>(std::count_if(
+                                        loaded.layout->slot.begin(), loaded.layout->slot.end(),
+                                        [](const std::int32_t slot) { return slot >= 0; })));
+    assert(colored.layout->spills == static_cast<std::uint32_t>(std::count_if(
+                                         colored.layout->slot.begin(), colored.layout->slot.end(),
+                                         [](const std::int32_t slot) { return slot >= 0; })));
 
     auto ret_value = callReturn();
     const LivenessResult call_liveness = computeLiveness(ret_value);

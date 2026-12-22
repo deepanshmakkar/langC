@@ -15,12 +15,16 @@ machine::Function sample() {
     machine::Function function;
     function.name = "pressure";
     function.result_type = "i32";
-        for (std::uint32_t id = 0; id < 12; ++id) {
+    for (std::uint32_t id = 0; id < 12; ++id) {
         function.vregs.push_back({id, machine::RegClass::Gpr, machine::Width::B32});
     }
     machine::Block block(0);
-    const auto v = [](std::uint32_t id) { return machine::Operand{machine::Operand::Kind::VReg, id, 0, 0, 0, 0, machine::Width::B32}; };
-    const auto imm = [](std::int64_t value) { return machine::Operand{machine::Operand::Kind::Immediate, 0, value}; };
+    const auto v = [](std::uint32_t id) {
+        return machine::Operand{machine::Operand::Kind::VReg, id, 0, 0, 0, 0, machine::Width::B32};
+    };
+    const auto imm = [](std::int64_t value) {
+        return machine::Operand{machine::Operand::Kind::Immediate, 0, value};
+    };
     for (std::uint32_t id = 0; id < 6; ++id) {
         machine::Instruction inst{machine::Opcode::Mov, {id}, {imm(id + 1)}};
         inst.width = machine::Width::B32;

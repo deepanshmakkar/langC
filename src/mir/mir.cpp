@@ -171,7 +171,8 @@ class Builder final {
             (void)lowerExpr(*statement.expr);
             return;
         case sema::HirStmt::Kind::Break: {
-            if (loop_stack_.empty()) throw std::runtime_error("break outside loop");
+            if (loop_stack_.empty())
+                throw std::runtime_error("break outside loop");
             MirTerminator t;
             t.kind = MirTerminator::Kind::Jump;
             t.target = loop_stack_.back().second;
@@ -180,7 +181,8 @@ class Builder final {
             return;
         }
         case sema::HirStmt::Kind::Continue: {
-            if (loop_stack_.empty()) throw std::runtime_error("continue outside loop");
+            if (loop_stack_.empty())
+                throw std::runtime_error("continue outside loop");
             MirTerminator t;
             t.kind = MirTerminator::Kind::Jump;
             t.target = loop_stack_.back().first;
@@ -360,6 +362,13 @@ class Builder final {
             return lowerFor(expression);
         case sema::HirExpr::Kind::Block:
             return lowerBlockValue(*expression.block);
+        case sema::HirExpr::Kind::Trap: {
+            MirTerminator trap;
+            trap.kind = MirTerminator::Kind::Unreachable;
+            trap.span = expression.span;
+            terminate(trap);
+            return kNoValue;
+        }
         }
         throw std::runtime_error("unknown HIR expression");
     }
@@ -465,7 +474,8 @@ class Builder final {
             terminate(back);
         }
 
-        if (!loop_stack_.empty()) loop_stack_.pop_back();
+        if (!loop_stack_.empty())
+            loop_stack_.pop_back();
         current_ = exit_block;
         return kNoValue;
     }
@@ -519,7 +529,8 @@ class Builder final {
             terminate(back);
         }
 
-        if (!loop_stack_.empty()) loop_stack_.pop_back();
+        if (!loop_stack_.empty())
+            loop_stack_.pop_back();
         current_ = exit_block;
         return kNoValue;
     }
@@ -527,7 +538,7 @@ class Builder final {
     const sema::HirFunction& hir_;
     MirFunction function_;
     std::uint32_t current_ = 0;
-    std::vector<std::pair<std::uint32_t,std::uint32_t>> loop_stack_;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> loop_stack_;
 };
 
 std::vector<std::uint32_t> successors(const MirBlock& block) {

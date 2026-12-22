@@ -203,17 +203,17 @@ struct Loader {
                 const std::string bundled_source = bundledModuleSource(prefix.front());
                 if (bundled_source.empty()) {
                     addError(path, use.span, "E0701",
-                             "bundled module `" + prefix.front() +
-                                 "` does not provide `" + use.path.back() + "`");
+                             "bundled module `" + prefix.front() + "` does not provide `" +
+                                 use.path.back() + "`");
                     continue;
                 }
                 if (!by_module.contains(prefix_key)) {
                     const std::size_t bundled_index = modules.size();
-                    modules.push_back(Loaded{"bundled:" + prefix.front(), prefix_key,
-                                             SourceFile{"bundled:" + prefix.front(),
-                                                        std::vector<char>(bundled_source.begin(),
-                                                                          bundled_source.end())},
-                                             Program{}});
+                    modules.push_back(Loaded{
+                        "bundled:" + prefix.front(), prefix_key,
+                        SourceFile{"bundled:" + prefix.front(),
+                                   std::vector<char>(bundled_source.begin(), bundled_source.end())},
+                        Program{}});
                     by_module[prefix_key] = bundled_index;
                     DiagnosticSink bundled_diagnostics;
                     Lexer bundled_lexer(modules.back().source, bundled_diagnostics);
@@ -221,14 +221,14 @@ struct Loader {
                     Parser bundled_parser(bundled_lexed.tokens, modules.back().path,
                                           bundled_diagnostics);
                     modules.back().program = bundled_parser.parse();
-                    for (const Diagnostic& bundled_diagnostic :
-                         bundled_diagnostics.diagnostics()) {
+                    for (const Diagnostic& bundled_diagnostic : bundled_diagnostics.diagnostics()) {
                         diagnostics.add(bundled_diagnostic);
                     }
                     completed.insert(prefix_key);
                 }
                 continue;
-            }            if (prefix_key == actual_key || (actual_key == key && prefix_key == key)) {
+            }
+            if (prefix_key == actual_key || (actual_key == key && prefix_key == key)) {
                 continue;
             }
             if (completed.contains(prefix_key)) {
@@ -576,6 +576,20 @@ struct Loader {
             case Expr::Kind::Field:
                 if (expression->base)
                     expressions.push_back(expression->base.get());
+                break;
+            case Expr::Kind::ArrayLiteral:
+                for (auto& element : expression->elements) {
+                    if (element)
+                        expressions.push_back(element.get());
+                }
+                if (expression->repeat_value)
+                    expressions.push_back(expression->repeat_value.get());
+                break;
+            case Expr::Kind::Index:
+                if (expression->base)
+                    expressions.push_back(expression->base.get());
+                if (expression->index)
+                    expressions.push_back(expression->index.get());
                 break;
             case Expr::Kind::Match:
                 if (expression->scrutinee)

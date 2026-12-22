@@ -75,6 +75,17 @@ void detachChildren(Expr& expr, std::vector<std::unique_ptr<Expr>>& pending,
     case Expr::Kind::Field:
         pushExpr(expr.base, pending);
         break;
+    case Expr::Kind::ArrayLiteral:
+        for (std::unique_ptr<Expr>& element : expr.elements) {
+            pushExpr(element, pending);
+        }
+        expr.elements.clear();
+        pushExpr(expr.repeat_value, pending);
+        break;
+    case Expr::Kind::Index:
+        pushExpr(expr.base, pending);
+        pushExpr(expr.index, pending);
+        break;
     case Expr::Kind::Match:
         pushExpr(expr.scrutinee, pending);
         for (MatchArm& arm : expr.match_arms) {

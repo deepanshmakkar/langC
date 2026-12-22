@@ -141,12 +141,11 @@ class Evaluator final {
             return valueOutcome(integerValue(expression.cast_target, value));
         }
         if (expression.cast_target == TypeKind::F32 || expression.cast_target == TypeKind::F64) {
-            const double value = operand.value.type == TypeKind::Bool
-                                     ? (operand.value.boolean ? 1.0 : 0.0)
-                                     : operand.value.type == TypeKind::F32 ||
-                                             operand.value.type == TypeKind::F64
-                                         ? operand.value.floating
-                                         : static_cast<double>(operand.value.integer);
+            const double value =
+                operand.value.type == TypeKind::Bool ? (operand.value.boolean ? 1.0 : 0.0)
+                : operand.value.type == TypeKind::F32 || operand.value.type == TypeKind::F64
+                    ? operand.value.floating
+                    : static_cast<double>(operand.value.integer);
             return valueOutcome(floatValue(expression.cast_target, value));
         }
         return trapOutcome("unsupported cast target");
@@ -267,6 +266,8 @@ class Evaluator final {
             return evalBlock(*expression.block, locals);
         case HirExpr::Kind::Cast:
             return evalCast(expression, locals);
+        case HirExpr::Kind::Trap:
+            return trapOutcome("array index out of bounds");
         }
         return trapOutcome("invalid expression");
     }
@@ -301,8 +302,8 @@ class Evaluator final {
             }
             const HirExpr& operation = **iterator;
             const HirExpr::UnaryOp unary = operation.kind == HirExpr::Kind::Unary
-                                      ? operation.unary_op
-                                      : HirExpr::UnaryOp::Negate;
+                                               ? operation.unary_op
+                                               : HirExpr::UnaryOp::Negate;
             if (operation.kind == HirExpr::Kind::Unary) {
                 current = applyUnary(unary, current.value);
             } else {
@@ -383,9 +384,9 @@ class Evaluator final {
             }
             const bool equal = lhsValue.type == TypeKind::Bool
                                    ? lhsValue.boolean == rhsValue.boolean
-                                   : lhsValue.type == TypeKind::F32 || lhsValue.type == TypeKind::F64
-                                         ? lhsValue.floating == rhsValue.floating
-                                         : lhsValue.integer == rhsValue.integer;
+                               : lhsValue.type == TypeKind::F32 || lhsValue.type == TypeKind::F64
+                                   ? lhsValue.floating == rhsValue.floating
+                                   : lhsValue.integer == rhsValue.integer;
             return valueOutcome(
                 boolValue(expression.binary_op == HirExpr::BinaryOp::Equal ? equal : !equal));
         }
@@ -435,7 +436,8 @@ class Evaluator final {
             if (left == std::numeric_limits<std::int32_t>::min() && right == -1) {
                 return trapOutcome("integer overflow in division");
             }
-            return valueOutcome(integerValue(lhsValue.type, static_cast<std::int64_t>(left / right)));
+            return valueOutcome(
+                integerValue(lhsValue.type, static_cast<std::int64_t>(left / right)));
         case HirExpr::BinaryOp::Remainder:
             if (right == 0) {
                 return trapOutcome("division by zero");
@@ -443,7 +445,8 @@ class Evaluator final {
             if (left == std::numeric_limits<std::int32_t>::min() && right == -1) {
                 return trapOutcome("integer overflow in remainder");
             }
-            return valueOutcome(integerValue(lhsValue.type, static_cast<std::int64_t>(left % right)));
+            return valueOutcome(
+                integerValue(lhsValue.type, static_cast<std::int64_t>(left % right)));
         case HirExpr::BinaryOp::Less:
             return valueOutcome(boolValue(left < right));
         case HirExpr::BinaryOp::LessEqual:

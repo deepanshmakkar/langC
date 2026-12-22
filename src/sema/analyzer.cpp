@@ -51,6 +51,7 @@ TypeKind convertType(const frontend::Type& type) {
     case frontend::Type::Kind::Unit:
         return TypeKind::Unit;
     case frontend::Type::Kind::Named:
+    case frontend::Type::Kind::Array:
     case frontend::Type::Kind::Error:
         return TypeKind::Error;
     }
@@ -107,16 +108,26 @@ bool isInteger(const TypeKind type) noexcept {
 }
 
 TypeKind literalSuffixType(const std::string_view suffix) {
-    if (suffix == "i8") return TypeKind::I8;
-    if (suffix == "i16") return TypeKind::I16;
-    if (suffix == "i32") return TypeKind::I32;
-    if (suffix == "i64") return TypeKind::I64;
-    if (suffix == "isize") return TypeKind::Isize;
-    if (suffix == "u8") return TypeKind::U8;
-    if (suffix == "u16") return TypeKind::U16;
-    if (suffix == "u32") return TypeKind::U32;
-    if (suffix == "u64") return TypeKind::U64;
-    if (suffix == "usize") return TypeKind::Usize;
+    if (suffix == "i8")
+        return TypeKind::I8;
+    if (suffix == "i16")
+        return TypeKind::I16;
+    if (suffix == "i32")
+        return TypeKind::I32;
+    if (suffix == "i64")
+        return TypeKind::I64;
+    if (suffix == "isize")
+        return TypeKind::Isize;
+    if (suffix == "u8")
+        return TypeKind::U8;
+    if (suffix == "u16")
+        return TypeKind::U16;
+    if (suffix == "u32")
+        return TypeKind::U32;
+    if (suffix == "u64")
+        return TypeKind::U64;
+    if (suffix == "usize")
+        return TypeKind::Usize;
     return TypeKind::Error;
 }
 
@@ -450,6 +461,9 @@ class Analyzer final {
         bool mutable_binding = false;
         std::uint32_t aggregate = kNoTypeId;
         std::vector<Leaf> leaves;
+        // Fixed arrays flatten like aggregates: one leaf per element, path is the index.
+        bool is_array = false;
+        TypeKind array_elem = TypeKind::Error;
     };
 
     struct Place {
@@ -620,8 +634,8 @@ class Analyzer final {
             }
             const std::int64_t signed_value = static_cast<std::int64_t>(literal.magnitude);
             if (literal.suffix == "i32" || literal.suffix.empty()) {
-                if (signed_value<std::numeric_limits<std::int32_t>::min() ||
-                    signed_value>std::numeric_limits<std::int32_t>::max()) {
+                if (signed_value < std::numeric_limits<std::int32_t>::min() ||
+                    signed_value > std::numeric_limits<std::int32_t>::max()) {
                     return std::nullopt;
                 }
                 return ConstValue{TypeKind::I32, signed_value, false};
@@ -896,9 +910,9 @@ class Analyzer final {
                 continue;
             }
             const std::size_t id = local_count_++;
-            scopes_.back().emplace(parameter.name,
-                                   Local{id, type, parameter.name, parameter.span, false, false,
-                                         kNoTypeId, {}});
+            scopes_.back().emplace(
+                parameter.name,
+                Local{id, type, parameter.name, parameter.span, false, false, kNoTypeId, {}});
             hir.parameters.push_back(HirParameter{parameter.name, type, parameter.span});
         }
 
@@ -949,7 +963,8 @@ class Analyzer final {
                     break;
                 }
                 HirStmt out;
-                out.kind = statement.kind == frontend::Stmt::Kind::Break ? HirStmt::Kind::Break : HirStmt::Kind::Continue;
+                out.kind = statement.kind == frontend::Stmt::Kind::Break ? HirStmt::Kind::Break
+                                                                         : HirStmt::Kind::Continue;
                 out.span = statement.span;
                 out.type = TypeKind::Unit;
                 hir.statements.push_back(std::move(out));
@@ -1015,8 +1030,9 @@ class Analyzer final {
             if (aggregate_index_.contains(declaration.name)) {
                 add("E0202", declaration.span,
                     "duplicate `" +
-                        std::string(declaration.kind == frontend::AggregateDecl::Kind::Enum ? "enum"
-                                                                                           : "struct") +
+                        std::string(declaration.kind == frontend::AggregateDecl::Kind::Enum
+                                        ? "enum"
+                                        : "struct") +
                         " `" + declaration.name + "`");
                 continue;
             }
@@ -1058,8 +1074,7 @@ class Analyzer final {
                     continue;
                 }
                 if (info.is_enum && aggregate != kNoTypeId) {
-                    add("E0701", field.span,
-                        "enum payloads must be scalar in this milestone");
+                    add("E0701", field.span, "enum payloads must be scalar in this milestone");
                     continue;
                 }
                 out.type = type;
@@ -1072,6 +1087,14 @@ class Analyzer final {
     void resolveType(const frontend::Type& type, TypeKind& out_type, std::uint32_t& out_id) {
         out_type = TypeKind::Error;
         out_id = kNoTypeId;
+        if (type.kind == frontend::Type::Kind::Array) {
+            // Array annotations are handled by `analyzeLet`; every other position (parameters,
+            // results, fields, payloads) is deferred because there is no array ABI yet.
+            add("E0701", type.span,
+                type.is_slice ? "slice types are unsupported in this milestone"
+                              : "array types are unsupported in this position in this milestone");
+            return;
+        }
         if (type.kind != frontend::Type::Kind::Named) {
             out_type = convertType(type);
             return;
@@ -1089,7 +1112,7 @@ class Analyzer final {
             return;
         }
         out_id = found->second;
-        out_type = TypeKind::Unit;  // aggregate; the type id carries the real type
+        out_type = TypeKind::Unit; // aggregate; the type id carries the real type
     }
 
     void flattenAggregate(const std::uint32_t id, const std::string& prefix,
@@ -1189,7 +1212,7 @@ class Analyzer final {
     // Resolves an aggregate name declared in the current module; a dependency's declaration is
     // a scope error so its types cannot leak into this module.
     [[nodiscard]] bool lookupAggregateName(const std::string& name, const frontend::Span span,
-                                          std::uint32_t& out_id) {
+                                           std::uint32_t& out_id) {
         const auto found = aggregate_index_.find(name);
         if (found != aggregate_index_.end()) {
             out_id = found->second;
@@ -1221,8 +1244,8 @@ class Analyzer final {
         return staging;
     }
 
-    void commitStaging(const Local& staging, const Local& target, const bool declare,
-                       HirBlock& out, const frontend::Span span) {
+    void commitStaging(const Local& staging, const Local& target, const bool declare, HirBlock& out,
+                       const frontend::Span span) {
         for (const Leaf& leaf : target.leaves) {
             const Leaf* from = findLeaf(staging, leaf.path);
             if (from == nullptr) {
@@ -1442,6 +1465,439 @@ class Analyzer final {
         return true;
     }
 
+    // ---- Fixed arrays (M19): flattened to one scalar local per element, in index order. ----
+
+    struct ArrayShape {
+        TypeKind elem = TypeKind::Error;
+        std::size_t len = 0;
+    };
+
+    [[nodiscard]] bool resolveArrayType(const frontend::Type& type, ArrayShape& out) {
+        if (type.element == nullptr) {
+            add("E0701", type.span, "array element type is missing");
+            return false;
+        }
+        const frontend::Type& element = *type.element;
+        if (element.kind == frontend::Type::Kind::Array) {
+            add("E0701", type.span, "nested arrays are unsupported in this milestone");
+            return false;
+        }
+        if (element.kind == frontend::Type::Kind::Named) {
+            TypeKind resolved = TypeKind::Error;
+            std::uint32_t aggregate_id = kNoTypeId;
+            resolveType(element, resolved, aggregate_id);
+            if (aggregate_id != kNoTypeId) {
+                add("E0701", type.span, "arrays of aggregates are unsupported in this milestone");
+                return false;
+            }
+            out.elem = resolved;
+        } else {
+            out.elem = convertType(element);
+        }
+        if (out.elem == TypeKind::Unit) {
+            add("E0701", type.span, "array element type must not be `unit` (a size-zero type)");
+            return false;
+        }
+        if (isError(out.elem)) {
+            return false;
+        }
+        if (type.array_length > 65536) {
+            add("E0701", type.span, "array length exceeds the flattened-array limit of 65536");
+            return false;
+        }
+        out.len = static_cast<std::size_t>(type.array_length);
+        return true;
+    }
+
+    void allocArrayLeaves(Local& binding, const TypeKind elem, const std::size_t len) {
+        binding.array_elem = elem;
+        for (std::size_t i = 0; i < len; ++i) {
+            binding.leaves.push_back(Leaf{std::to_string(i), local_count_++, elem});
+        }
+    }
+
+    bool emitArrayLiteral(const frontend::Expr& value, Local& target, const bool declare,
+                          HirBlock& out) {
+        // `infer` is the unannotated-`let` form: element type and length come from the literal.
+        const bool infer = declare && target.array_elem == TypeKind::Error;
+        if (value.is_repeat) {
+            if (value.repeat_count > 65536) {
+                add("E0701", value.span, "array length exceeds the flattened-array limit of 65536");
+                return false;
+            }
+            std::unique_ptr<HirExpr> expr;
+            const TypeKind type = analyzeExpr(*value.repeat_value, expr);
+            if (infer) {
+                if (isError(type) || type == TypeKind::Unit || type == TypeKind::Never) {
+                    add("E0701", value.repeat_value->span,
+                        "cannot infer an array element type from this expression");
+                    return false;
+                }
+                allocArrayLeaves(target, type, static_cast<std::size_t>(value.repeat_count));
+            } else {
+                checkAssignable(type, target.array_elem, value.repeat_value->span,
+                                "array repeat element");
+                if (value.repeat_count != target.leaves.size()) {
+                    add("E0301", value.span,
+                        "array length mismatch: expected " + std::to_string(target.leaves.size()) +
+                            ", found " + std::to_string(value.repeat_count));
+                    return false;
+                }
+            }
+            // The repeated expression is evaluated exactly once, before any element write.
+            const std::size_t temp = local_count_++;
+            HirStmt statement;
+            statement.kind = HirStmt::Kind::Let;
+            statement.span = value.repeat_value->span;
+            statement.local = temp;
+            statement.type = target.array_elem;
+            statement.expr = std::move(expr);
+            out.statements.push_back(std::move(statement));
+            for (const Leaf& leaf : target.leaves) {
+                auto copy = makeExpr(HirExpr::Kind::Local, leaf.type, value.span);
+                copy->local = temp;
+                emitLeafWrite(out, leaf, declare, target.mutable_binding, std::move(copy),
+                              value.span);
+            }
+            return true;
+        }
+        if (value.elements.empty()) {
+            if (infer) {
+                add("E0701", value.span,
+                    "an empty array literal requires an array type annotation");
+                return false;
+            }
+            if (!target.leaves.empty()) {
+                add("E0301", value.span,
+                    "array length mismatch: expected " + std::to_string(target.leaves.size()) +
+                        ", found 0");
+                return false;
+            }
+            return true;
+        }
+        std::vector<std::unique_ptr<HirExpr>> exprs;
+        std::vector<TypeKind> types;
+        for (const auto& element : value.elements) {
+            std::unique_ptr<HirExpr> expr;
+            types.push_back(analyzeExpr(*element, expr));
+            exprs.push_back(std::move(expr));
+        }
+        TypeKind elem = target.array_elem;
+        if (infer) {
+            elem = types.front();
+            if (isError(elem) || elem == TypeKind::Unit || elem == TypeKind::Never) {
+                add("E0701", value.elements.front()->span,
+                    "cannot infer an array element type from this expression");
+                return false;
+            }
+            if (value.elements.size() > 65536) {
+                add("E0701", value.span, "array length exceeds the flattened-array limit of 65536");
+                return false;
+            }
+            allocArrayLeaves(target, elem, value.elements.size());
+        } else {
+            if (value.elements.size() != target.leaves.size()) {
+                add("E0301", value.span,
+                    "array length mismatch: expected " + std::to_string(target.leaves.size()) +
+                        ", found " + std::to_string(value.elements.size()));
+                return false;
+            }
+            for (std::size_t i = 0; i < types.size(); ++i) {
+                checkAssignable(types[i], elem, value.elements[i]->span, "array element");
+            }
+        }
+        if (declare) {
+            for (std::size_t i = 0; i < exprs.size(); ++i) {
+                emitLeafWrite(out, target.leaves[i], true, target.mutable_binding,
+                              std::move(exprs[i]), value.elements[i]->span);
+            }
+        } else {
+            // Assignments stage every element first so RHS reads see pre-assignment values.
+            const Local staging = stagingOf(target);
+            for (std::size_t i = 0; i < exprs.size(); ++i) {
+                emitLeafWrite(out, staging.leaves[i], true, false, std::move(exprs[i]),
+                              value.elements[i]->span);
+            }
+            commitStaging(staging, target, false, out, value.span);
+        }
+        return true;
+    }
+
+    bool emitArrayValue(const frontend::Expr& value, Local& target, const bool declare,
+                        HirBlock& out) {
+        if (value.kind == frontend::Expr::Kind::ArrayLiteral) {
+            return emitArrayLiteral(value, target, declare, out);
+        }
+        if (value.kind == frontend::Expr::Kind::Name) {
+            Local* source = lookup(value.text);
+            if (source == nullptr) {
+                add("E0201", value.span, "unknown variable `" + value.text + "`");
+                return false;
+            }
+            if (!source->is_array) {
+                add("E0301", value.span,
+                    "type mismatch: expected an array of `" +
+                        std::string(typeName(target.array_elem)) + "`, found a non-array value");
+                return false;
+            }
+            if (declare && target.array_elem == TypeKind::Error) {
+                // Unannotated copy-`let`: the shape comes from the source binding.
+                allocArrayLeaves(target, source->array_elem, source->leaves.size());
+            }
+            if (source->array_elem != target.array_elem ||
+                source->leaves.size() != target.leaves.size()) {
+                add("E0301", value.span,
+                    "type mismatch: expected an array of `" +
+                        std::string(typeName(target.array_elem)) + "` with length " +
+                        std::to_string(target.leaves.size()) + ", found an array of `" +
+                        std::string(typeName(source->array_elem)) + "` with length " +
+                        std::to_string(source->leaves.size()));
+                return false;
+            }
+            source->used = true;
+            for (std::size_t i = 0; i < target.leaves.size(); ++i) {
+                auto copy = makeExpr(HirExpr::Kind::Local, source->leaves[i].type, value.span);
+                copy->local = source->leaves[i].local;
+                emitLeafWrite(out, target.leaves[i], declare, target.mutable_binding,
+                              std::move(copy), value.span);
+            }
+            return true;
+        }
+        add("E0301", value.span,
+            "type mismatch: expected an array of `" + std::string(typeName(target.array_elem)) +
+                "`, found a non-array value");
+        return false;
+    }
+
+    void lowerArrayLet(const frontend::Stmt& statement, const ArrayShape& shape, const bool infer,
+                       HirBlock& hir) {
+        Local binding;
+        binding.name = statement.name;
+        binding.span = statement.span;
+        binding.mutable_binding = statement.mutable_binding;
+        binding.is_array = true;
+        binding.type = TypeKind::Unit;
+        if (!infer) {
+            allocArrayLeaves(binding, shape.elem, shape.len);
+        }
+        if (statement.expr) {
+            emitArrayValue(*statement.expr, binding, true, hir);
+        } else {
+            add("E0101", statement.span, "array binding requires an initializer");
+        }
+        if (scopes_.back().contains(statement.name)) {
+            add("E0202", statement.span, "duplicate local binding `" + statement.name + "`");
+            return;
+        }
+        scopes_.back().emplace(statement.name, std::move(binding));
+    }
+
+    [[nodiscard]] Local* resolveArrayBase(const frontend::Expr& expression) {
+        if (!expression.base || expression.base->kind != frontend::Expr::Kind::Name) {
+            add("E0701", expression.span, "indexing requires a fixed-array place");
+            return nullptr;
+        }
+        Local* local = lookup(expression.base->text);
+        if (local == nullptr) {
+            add("E0201", expression.base->span, "unknown variable `" + expression.base->text + "`");
+            return nullptr;
+        }
+        if (!local->is_array) {
+            if (local->aggregate != kNoTypeId) {
+                add("E0701", expression.span,
+                    "aggregates cannot be indexed; arrays are indexed, structs are not");
+            } else {
+                add("E0301", expression.span,
+                    "indexing requires an array, found `" + std::string(typeName(local->type)) +
+                        "`");
+            }
+            return nullptr;
+        }
+        local->used = true;
+        return local;
+    }
+
+    // Evaluates the index exactly once into a fresh temp in the index's own type (spec
+    // evaluation order: place, index, then the read/RHS). The index must be `usize`; an
+    // unsuffixed literal may infer it. Comparisons stay in that type: no cast is emitted.
+    bool emitIndexTemp(const frontend::Expr& index_expression, HirBlock& out, std::size_t& temp,
+                       TypeKind& index_type) {
+        std::unique_ptr<HirExpr> expr;
+        const TypeKind type = analyzeExpr(index_expression, expr);
+        if (isError(type)) {
+            return false;
+        }
+        bool unsuffixed_literal = false;
+        if (index_expression.kind == frontend::Expr::Kind::Integer) {
+            Literal literal;
+            unsuffixed_literal =
+                parseLiteral(index_expression.text, literal) && literal.suffix.empty();
+        }
+        if (!isInteger(type) || (!unsuffixed_literal && type != TypeKind::Usize)) {
+            add("E0301", index_expression.span,
+                "array index must have type `usize`, found `" + std::string(typeName(type)) + "`");
+            return false;
+        }
+        index_type = type;
+        temp = local_count_++;
+        HirStmt statement;
+        statement.kind = HirStmt::Kind::Let;
+        statement.span = index_expression.span;
+        statement.local = temp;
+        statement.type = type;
+        statement.expr = std::move(expr);
+        out.statements.push_back(std::move(statement));
+        return true;
+    }
+
+    [[nodiscard]] std::unique_ptr<HirExpr> indexEquals(const std::size_t temp,
+                                                       const TypeKind index_type,
+                                                       const std::size_t i,
+                                                       const frontend::Span span) {
+        auto equal = makeExpr(HirExpr::Kind::Binary, TypeKind::Bool, span);
+        equal->binary_op = HirExpr::BinaryOp::Equal;
+        equal->lhs = makeExpr(HirExpr::Kind::Local, index_type, span);
+        equal->lhs->local = temp;
+        equal->rhs = makeExpr(HirExpr::Kind::Integer, index_type, span);
+        equal->rhs->integer = static_cast<std::int64_t>(i);
+        return equal;
+    }
+
+    [[nodiscard]] std::unique_ptr<HirExpr> makeTrap(const frontend::Span span) {
+        return makeExpr(HirExpr::Kind::Trap, TypeKind::Never, span);
+    }
+
+    // Equality select chain for a read; the final else traps, which is the bounds check.
+    [[nodiscard]] std::unique_ptr<HirExpr> arraySelect(const Local& array, const std::size_t temp,
+                                                       const TypeKind index_type,
+                                                       const std::size_t i,
+                                                       const frontend::Span span) {
+        auto branch = makeExpr(HirExpr::Kind::If, array.array_elem, span);
+        branch->condition = indexEquals(temp, index_type, i, span);
+        branch->then_block = std::make_unique<HirBlock>();
+        branch->then_block->span = span;
+        branch->then_block->type = array.array_elem;
+        branch->then_block->tail = makeExpr(HirExpr::Kind::Local, array.leaves[i].type, span);
+        branch->then_block->tail->local = array.leaves[i].local;
+        branch->else_block = std::make_unique<HirBlock>();
+        branch->else_block->span = span;
+        if (i + 1 < array.leaves.size()) {
+            branch->else_block->type = array.array_elem;
+            branch->else_block->tail = arraySelect(array, temp, index_type, i + 1, span);
+        } else {
+            branch->else_block->type = TypeKind::Never;
+            branch->else_block->tail = makeTrap(span);
+        }
+        return branch;
+    }
+
+    [[nodiscard]] std::unique_ptr<HirExpr>
+    arrayAssignChain(const Local& array, const std::size_t index_temp, const TypeKind index_type,
+                     const std::size_t value_temp, const std::size_t i, const frontend::Span span) {
+        auto branch = makeExpr(HirExpr::Kind::If, TypeKind::Unit, span);
+        branch->condition = indexEquals(index_temp, index_type, i, span);
+        branch->then_block = std::make_unique<HirBlock>();
+        branch->then_block->span = span;
+        branch->then_block->type = TypeKind::Unit;
+        HirStmt assign;
+        assign.kind = HirStmt::Kind::Assign;
+        assign.span = span;
+        assign.local = array.leaves[i].local;
+        assign.type = array.array_elem;
+        assign.expr = makeExpr(HirExpr::Kind::Local, array.array_elem, span);
+        assign.expr->local = value_temp;
+        branch->then_block->statements.push_back(std::move(assign));
+        branch->else_block = std::make_unique<HirBlock>();
+        branch->else_block->span = span;
+        if (i + 1 < array.leaves.size()) {
+            branch->else_block->type = TypeKind::Unit;
+            branch->else_block->tail =
+                arrayAssignChain(array, index_temp, index_type, value_temp, i + 1, span);
+        } else {
+            branch->else_block->type = TypeKind::Never;
+            branch->else_block->tail = makeTrap(span);
+        }
+        return branch;
+    }
+
+    [[nodiscard]] TypeKind analyzeIndex(const frontend::Expr& expression,
+                                        std::unique_ptr<HirExpr>& out) {
+        Local* array = resolveArrayBase(expression);
+        if (array == nullptr) {
+            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+            return TypeKind::Error;
+        }
+        const TypeKind elem = array->array_elem;
+        out = makeExpr(HirExpr::Kind::Block, elem, expression.span);
+        out->block = std::make_unique<HirBlock>();
+        out->block->span = expression.span;
+        out->block->type = elem;
+        std::size_t temp = 0;
+        TypeKind index_type = TypeKind::Usize;
+        if (!emitIndexTemp(*expression.index, *out->block, temp, index_type)) {
+            out->type = TypeKind::Error;
+            out->block->type = TypeKind::Error;
+            return TypeKind::Error;
+        }
+        out->block->tail = array->leaves.empty()
+                               ? makeTrap(expression.span)
+                               : arraySelect(*array, temp, index_type, 0, expression.span);
+        return elem;
+    }
+
+    void analyzeIndexAssign(const frontend::Stmt& statement, HirBlock& hir) {
+        const frontend::Expr& place = *statement.place;
+        Local* found = resolveArrayBase(place);
+        auto fail = [&hir, &statement]() {
+            HirStmt failed;
+            failed.kind = HirStmt::Kind::Assign;
+            failed.span = statement.span;
+            failed.type = TypeKind::Error;
+            hir.statements.push_back(std::move(failed));
+        };
+        if (found == nullptr) {
+            fail();
+            return;
+        }
+        if (!found->mutable_binding) {
+            add("E0409", statement.span,
+                "cannot assign to immutable binding `" + place.base->text + "`");
+            fail();
+            return;
+        }
+        const Local array = *found;
+        std::size_t index_temp = 0;
+        TypeKind index_type = TypeKind::Usize;
+        if (!emitIndexTemp(*place.index, hir, index_temp, index_type)) {
+            fail();
+            return;
+        }
+        std::unique_ptr<HirExpr> value;
+        const TypeKind type =
+            statement.expr ? analyzeExpr(*statement.expr, value) : TypeKind::Error;
+        checkAssignable(type, array.array_elem, statement.span, "array element assignment");
+        if (isError(type)) {
+            fail();
+            return;
+        }
+        const std::size_t value_temp = local_count_++;
+        HirStmt capture;
+        capture.kind = HirStmt::Kind::Let;
+        capture.span = statement.span;
+        capture.local = value_temp;
+        capture.type = array.array_elem;
+        capture.expr = std::move(value);
+        hir.statements.push_back(std::move(capture));
+        HirStmt out;
+        out.kind = HirStmt::Kind::ExprStmt;
+        out.span = statement.span;
+        out.type = TypeKind::Unit;
+        out.expr = array.leaves.empty() ? makeTrap(statement.span)
+                                        : arrayAssignChain(array, index_temp, index_type,
+                                                           value_temp, 0, statement.span);
+        hir.statements.push_back(std::move(out));
+    }
+
     [[nodiscard]] Place resolvePlace(const frontend::Expr& expression) {
         Place place;
         if (expression.kind == frontend::Expr::Kind::Name) {
@@ -1523,7 +1979,8 @@ class Analyzer final {
         }
         if (expression.kind == frontend::Expr::Kind::Name &&
             expression.text.find("::") != std::string::npos) {
-            const auto found = aggregate_index_.find(expression.text.substr(0, expression.text.find("::")));
+            const auto found =
+                aggregate_index_.find(expression.text.substr(0, expression.text.find("::")));
             if (found == aggregate_index_.end()) {
                 return false;
             }
@@ -1576,6 +2033,30 @@ class Analyzer final {
     }
 
     void analyzeLet(const frontend::Stmt& statement, HirBlock& hir) {
+        if (statement.has_type && statement.type.kind == frontend::Type::Kind::Array) {
+            if (statement.type.is_slice) {
+                add("E0701", statement.type.span, "slice types are unsupported in this milestone");
+                return;
+            }
+            ArrayShape shape;
+            if (resolveArrayType(statement.type, shape)) {
+                lowerArrayLet(statement, shape, false, hir);
+            }
+            return;
+        }
+        if (!statement.has_type && statement.expr) {
+            if (statement.expr->kind == frontend::Expr::Kind::ArrayLiteral) {
+                lowerArrayLet(statement, ArrayShape{}, true, hir);
+                return;
+            }
+            if (statement.expr->kind == frontend::Expr::Kind::Name) {
+                const Local* source = lookup(statement.expr->text);
+                if (source != nullptr && source->is_array) {
+                    lowerArrayLet(statement, ArrayShape{}, true, hir);
+                    return;
+                }
+            }
+        }
         if (statement.has_type) {
             TypeKind declared = TypeKind::Error;
             std::uint32_t declared_id = kNoTypeId;
@@ -1608,8 +2089,8 @@ class Analyzer final {
                 "cannot infer a local type from an expression that never returns");
             type = TypeKind::Error;
         }
-        if (type != TypeKind::I32 && type != TypeKind::Bool && !isInteger(type) &&
-            !isFloat(type) && type != TypeKind::Error) {
+        if (type != TypeKind::I32 && type != TypeKind::Bool && !isInteger(type) && !isFloat(type) &&
+            type != TypeKind::Error) {
             add("E0701", statement.span, "unsupported local binding type");
             type = TypeKind::Error;
         }
@@ -1620,14 +2101,23 @@ class Analyzer final {
         if (scopes_.back().contains(statement.name)) {
             add("E0202", statement.span, "duplicate local binding `" + statement.name + "`");
         } else {
-            scopes_.back().emplace(statement.name,
-                                   Local{out.local, type, statement.name, statement.span, false,
-                                         statement.mutable_binding, kNoTypeId, {}});
+            scopes_.back().emplace(statement.name, Local{out.local,
+                                                         type,
+                                                         statement.name,
+                                                         statement.span,
+                                                         false,
+                                                         statement.mutable_binding,
+                                                         kNoTypeId,
+                                                         {}});
         }
         hir.statements.push_back(std::move(out));
     }
 
     void analyzeAssign(const frontend::Stmt& statement, HirBlock& hir) {
+        if (statement.place && statement.place->kind == frontend::Expr::Kind::Index) {
+            analyzeIndexAssign(statement, hir);
+            return;
+        }
         if (statement.place) {
             const Place place = resolvePlace(*statement.place);
             if (!place.ok) {
@@ -1652,6 +2142,13 @@ class Analyzer final {
                 const Local target = viewOf(*place.binding, place.path, place.aggregate_id);
                 if (statement.expr) {
                     emitAggregateValue(*statement.expr, target, false, hir);
+                }
+                return;
+            }
+            if (place.path.empty() && place.binding != nullptr && place.binding->is_array) {
+                Local target = *place.binding;
+                if (statement.expr) {
+                    emitArrayValue(*statement.expr, target, false, hir);
                 }
                 return;
             }
@@ -1680,7 +2177,8 @@ class Analyzer final {
             return;
         }
         if (!local->mutable_binding) {
-            add("E0409", statement.span, "cannot assign to immutable binding `" + statement.name + "`");
+            add("E0409", statement.span,
+                "cannot assign to immutable binding `" + statement.name + "`");
             HirStmt out;
             out.kind = HirStmt::Kind::Assign;
             out.span = statement.span;
@@ -1692,6 +2190,13 @@ class Analyzer final {
             const Local target = viewOf(*local, "", local->aggregate);
             if (statement.expr != nullptr) {
                 emitAggregateValue(*statement.expr, target, false, hir);
+            }
+            return;
+        }
+        if (local->is_array) {
+            Local target = *local;
+            if (statement.expr != nullptr) {
+                emitArrayValue(*statement.expr, target, false, hir);
             }
             return;
         }
@@ -1708,7 +2213,6 @@ class Analyzer final {
         }
         hir.statements.push_back(std::move(out));
     }
-
 
     void analyzeReturn(const frontend::Stmt& statement, HirBlock& hir) {
         HirStmt out;
@@ -1732,10 +2236,8 @@ class Analyzer final {
         out.span = statement.span;
         out.type = analyzeExpr(*statement.expr, out.expr);
         const bool allowed_statement =
-            (out.expr->kind == HirExpr::Kind::Call ||
-             out.expr->kind == HirExpr::Kind::While ||
-             out.expr->kind == HirExpr::Kind::For ||
-             out.expr->kind == HirExpr::Kind::If ||
+            (out.expr->kind == HirExpr::Kind::Call || out.expr->kind == HirExpr::Kind::While ||
+             out.expr->kind == HirExpr::Kind::For || out.expr->kind == HirExpr::Kind::If ||
              out.expr->kind == HirExpr::Kind::Block) &&
             out.type == TypeKind::Unit;
         if (!isError(out.type) && !allowed_statement) {
@@ -1781,8 +2283,8 @@ class Analyzer final {
         const TypeKind condition_type = analyzeExpr(*expression.condition, out->condition);
         if (!isError(condition_type) && condition_type != TypeKind::Bool) {
             add("E0301", expression.condition->span,
-                "for condition must be `bool`, found `" +
-                    std::string(typeName(condition_type)) + "`");
+                "for condition must be `bool`, found `" + std::string(typeName(condition_type)) +
+                    "`");
         }
         out->for_body = std::make_unique<HirBlock>();
         ++loop_depth_;
@@ -1938,7 +2440,8 @@ class Analyzer final {
                 rhs->bool_value = arm.pattern.bool_value;
                 auto lhs = makeExpr(HirExpr::Kind::Local, TypeKind::Bool, arm.span);
                 lhs->local = subject.local;
-                plan.condition = makeEquality(std::move(lhs), std::move(rhs), TypeKind::Bool, arm.span);
+                plan.condition =
+                    makeEquality(std::move(lhs), std::move(rhs), TypeKind::Bool, arm.span);
                 break;
             }
             case frontend::Pattern::Kind::IntegerLiteral: {
@@ -1951,8 +2454,7 @@ class Analyzer final {
                     add("E0504", arm.span, "integer pattern requires an integer scrutinee");
                     break;
                 }
-                if (!literal.suffix.empty() &&
-                    literalSuffixType(literal.suffix) != subject.type) {
+                if (!literal.suffix.empty() && literalSuffixType(literal.suffix) != subject.type) {
                     add("E0301", arm.span, "integer pattern suffix does not match the scrutinee");
                     break;
                 }
@@ -1968,7 +2470,8 @@ class Analyzer final {
                 rhs->integer = static_cast<std::int64_t>(literal.magnitude);
                 auto lhs = makeExpr(HirExpr::Kind::Local, subject.type, arm.span);
                 lhs->local = subject.local;
-                plan.condition = makeEquality(std::move(lhs), std::move(rhs), subject.type, arm.span);
+                plan.condition =
+                    makeEquality(std::move(lhs), std::move(rhs), subject.type, arm.span);
                 break;
             }
             case frontend::Pattern::Kind::Variant: {
@@ -1995,15 +2498,13 @@ class Analyzer final {
                         "unknown variant `" + variant_name + "` on `" + info->name + "`");
                     break;
                 }
-                const std::size_t index =
-                    static_cast<std::size_t>(variant - info->fields.data());
+                const std::size_t index = static_cast<std::size_t>(variant - info->fields.data());
                 if (covered[index]) {
                     add("E0502", arm.span, "unreachable duplicate pattern");
                 }
                 covered[index] = true;
                 if (arm.pattern.has_binding && !variant->has_payload) {
-                    add("E0201", arm.span,
-                        "variant `" + variant->name + "` takes no payload");
+                    add("E0201", arm.span, "variant `" + variant->name + "` takes no payload");
                 }
                 const Local view = viewOf(*subject.binding, subject.path, subject.aggregate_id);
                 const Leaf* tag = findLeaf(view, "__tag");
@@ -2015,7 +2516,8 @@ class Analyzer final {
                 lhs->local = tag->local;
                 auto rhs = makeExpr(HirExpr::Kind::Integer, TypeKind::U32, arm.span);
                 rhs->integer = static_cast<std::int64_t>(index);
-                plan.condition = makeEquality(std::move(lhs), std::move(rhs), TypeKind::U32, arm.span);
+                plan.condition =
+                    makeEquality(std::move(lhs), std::move(rhs), TypeKind::U32, arm.span);
                 break;
             }
             }
@@ -2034,12 +2536,10 @@ class Analyzer final {
         } else if (!is_enum && !wildcard) {
             if (subject.type == TypeKind::Bool) {
                 if (!covered_true || !covered_false) {
-                    add("E0501", expression.span,
-                        "match on `bool` is not exhaustive without `_`");
+                    add("E0501", expression.span, "match on `bool` is not exhaustive without `_`");
                 }
             } else if (isInteger(subject.type)) {
-                add("E0501", expression.span,
-                    "match on an integer requires a `_` arm");
+                add("E0501", expression.span, "match on an integer requires a `_` arm");
             }
         }
 
@@ -2105,6 +2605,13 @@ class Analyzer final {
             return analyzeField(expression, out);
         case frontend::Expr::Kind::Match:
             return analyzeMatch(expression, out);
+        case frontend::Expr::Kind::Index:
+            return analyzeIndex(expression, out);
+        case frontend::Expr::Kind::ArrayLiteral:
+            add("E0701", expression.span,
+                "array literals are only supported in `let` initializers and assignments");
+            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+            return TypeKind::Error;
         case frontend::Expr::Kind::StructLiteral:
             add("E0701", expression.span,
                 "struct literals are only supported in `let` initializers and assignments");
@@ -2121,7 +2628,8 @@ class Analyzer final {
             const TypeKind condition_type = analyzeExpr(*expression.condition, out->condition);
             if (!isError(condition_type) && condition_type != TypeKind::Bool) {
                 add("E0301", expression.condition->span,
-                    "while condition must be `bool`, found `" + std::string(typeName(condition_type)) + "`");
+                    "while condition must be `bool`, found `" +
+                        std::string(typeName(condition_type)) + "`");
             }
             out->while_body = std::make_unique<HirBlock>();
             ++loop_depth_;
@@ -2157,10 +2665,9 @@ class Analyzer final {
             out = makeExpr(HirExpr::Kind::Integer, TypeKind::Error, expression.span);
             return TypeKind::Error;
         }
-        const TypeKind type = literal.suffix.empty() ? TypeKind::I32
-                                                     : literalSuffixType(literal.suffix);
-        if (type == TypeKind::Error ||
-            literal.magnitude > (1ULL << 63U)) {
+        const TypeKind type =
+            literal.suffix.empty() ? TypeKind::I32 : literalSuffixType(literal.suffix);
+        if (type == TypeKind::Error || literal.magnitude > (1ULL << 63U)) {
             add("E0002", expression.span, "integer literal rejected: magnitude over int64");
             out = makeExpr(HirExpr::Kind::Integer, TypeKind::Error, expression.span);
             return TypeKind::Error;
@@ -2179,11 +2686,12 @@ class Analyzer final {
             out->integer = std::numeric_limits<std::int64_t>::min();
             return type;
         }
-        const std::int64_t value = type == TypeKind::I32
-                                       ? static_cast<std::int64_t>(static_cast<std::int32_t>(literal.magnitude))
-                                       : type == TypeKind::I64 || type == TypeKind::Isize
-                                             ? static_cast<std::int64_t>(literal.magnitude)
-                                             : static_cast<std::int64_t>(literal.magnitude);
+        const std::int64_t value =
+            type == TypeKind::I32
+                ? static_cast<std::int64_t>(static_cast<std::int32_t>(literal.magnitude))
+            : type == TypeKind::I64 || type == TypeKind::Isize
+                ? static_cast<std::int64_t>(literal.magnitude)
+                : static_cast<std::int64_t>(literal.magnitude);
         out = makeExpr(HirExpr::Kind::Integer, type, expression.span);
         out->integer = value;
         return type;
@@ -2241,6 +2749,12 @@ class Analyzer final {
             out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
             return TypeKind::Error;
         }
+        if (found->is_array) {
+            add("E0701", expression.span,
+                "array values are only supported in `let` initializers and assignments");
+            out = makeExpr(HirExpr::Kind::Unit, TypeKind::Error, expression.span);
+            return TypeKind::Error;
+        }
         out = makeExpr(HirExpr::Kind::Local, found->type, expression.span);
         out->local = found->id;
         return found->type;
@@ -2292,11 +2806,10 @@ class Analyzer final {
             }
             auto node = makeExpr(HirExpr::Kind::Unary, type, unary.span);
             node->span.byte_end = current->span.byte_end;
-            node->unary_op = unary.unary_op == frontend::Expr::UnaryOp::BoolNot
-                                 ? HirExpr::UnaryOp::BoolNot
-                                 : unary.unary_op == frontend::Expr::UnaryOp::BitNot
-                                       ? HirExpr::UnaryOp::BitNot
-                                       : HirExpr::UnaryOp::Negate;
+            node->unary_op =
+                unary.unary_op == frontend::Expr::UnaryOp::BoolNot  ? HirExpr::UnaryOp::BoolNot
+                : unary.unary_op == frontend::Expr::UnaryOp::BitNot ? HirExpr::UnaryOp::BitNot
+                                                                    : HirExpr::UnaryOp::Negate;
             node->operand = std::move(current);
             current = std::move(node);
         }
@@ -2343,12 +2856,9 @@ class Analyzer final {
             return TypeKind::Error;
         }
         if (isArithmetic(op)) {
-            if (isFloat(lhs) && lhs == rhs &&
-                op != frontend::Expr::BinaryOp::Remainder &&
-                op != frontend::Expr::BinaryOp::BitAnd &&
-                op != frontend::Expr::BinaryOp::BitOr &&
-                op != frontend::Expr::BinaryOp::BitXor &&
-                op != frontend::Expr::BinaryOp::Shl &&
+            if (isFloat(lhs) && lhs == rhs && op != frontend::Expr::BinaryOp::Remainder &&
+                op != frontend::Expr::BinaryOp::BitAnd && op != frontend::Expr::BinaryOp::BitOr &&
+                op != frontend::Expr::BinaryOp::BitXor && op != frontend::Expr::BinaryOp::Shl &&
                 op != frontend::Expr::BinaryOp::Shr) {
                 return lhs;
             }
@@ -2357,8 +2867,8 @@ class Analyzer final {
                 return TypeKind::Error;
             }
             if ((op == frontend::Expr::BinaryOp::Divide ||
-                 op == frontend::Expr::BinaryOp::Remainder ||
-                 op == frontend::Expr::BinaryOp::Shl || op == frontend::Expr::BinaryOp::Shr) &&
+                 op == frontend::Expr::BinaryOp::Remainder || op == frontend::Expr::BinaryOp::Shl ||
+                 op == frontend::Expr::BinaryOp::Shr) &&
                 (lhs == TypeKind::U8 || lhs == TypeKind::U16)) {
                 add("E0301", span, "operation is not supported for this integer width");
                 return TypeKind::Error;
@@ -2403,16 +2913,16 @@ class Analyzer final {
             return TypeKind::Error;
         }
         if (target == TypeKind::Bool || target == TypeKind::I8 || target == TypeKind::I16 ||
-            target == TypeKind::Isize || target == TypeKind::U8 ||
-            target == TypeKind::U16 || target == TypeKind::U32 || target == TypeKind::U64 ||
-            target == TypeKind::Usize) {
+            target == TypeKind::Isize || target == TypeKind::U8 || target == TypeKind::U16 ||
+            target == TypeKind::U32 || target == TypeKind::U64 || target == TypeKind::Usize) {
             add("E0701", expression.span, "unsupported scalar cast");
             out = makeExpr(HirExpr::Kind::Cast, TypeKind::Error, expression.span);
             out->operand = std::move(operand);
             out->cast_target = TypeKind::Error;
             return TypeKind::Error;
         }
-        if (!(integer_target && (integer_source || float_source || operand_type == TypeKind::Bool)) &&
+        if (!(integer_target &&
+              (integer_source || float_source || operand_type == TypeKind::Bool)) &&
             !(float_target && (integer_source || float_source))) {
             add("E0301", expression.span, "unsupported scalar cast");
             out = makeExpr(HirExpr::Kind::Cast, TypeKind::Error, expression.span);

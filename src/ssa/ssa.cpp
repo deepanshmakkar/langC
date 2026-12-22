@@ -39,8 +39,7 @@ bool isScalarType(const sema::TypeKind type) {
 }
 
 bool isIntegerType(const sema::TypeKind type) {
-    return isScalarType(type) && type != sema::TypeKind::F32 &&
-           type != sema::TypeKind::F64;
+    return isScalarType(type) && type != sema::TypeKind::F32 && type != sema::TypeKind::F64;
 }
 
 bool isScalar(const sema::TypeKind type) {
@@ -134,7 +133,12 @@ class Builder final {
         const std::vector<std::uint32_t> order = reversePostorder(mir_);
         std::vector<std::vector<std::uint32_t>> env(mir_.blocks.size());
         std::vector<char> processed(mir_.blocks.size(), 0);
-        struct PendingPatch { std::uint32_t block; std::size_t phi_index; std::uint32_t predecessor; std::uint32_t local; };
+        struct PendingPatch {
+            std::uint32_t block;
+            std::size_t phi_index;
+            std::uint32_t predecessor;
+            std::uint32_t local;
+        };
         std::vector<PendingPatch> pending_patches;
         for (const std::uint32_t id : order) {
             const mir::MirBlock& block = mir_.blocks[id];
@@ -158,8 +162,7 @@ class Builder final {
                             has_back_edge = true;
                             continue;
                         }
-                        if (env[predecessor].empty() ||
-                            local >= env[predecessor].size() ||
+                        if (env[predecessor].empty() || local >= env[predecessor].size() ||
                             env[predecessor][local] == kNoValue) {
                             // Variable undefined on this path; skip.
                             continue;
@@ -201,7 +204,8 @@ class Builder final {
                     out.phis.push_back(std::move(phi));
                     const std::size_t phi_index = out.phis.size() - 1;
                     for (const std::uint32_t pred : back_edge_preds) {
-                        pending_patches.push_back({id, phi_index, pred, static_cast<std::uint32_t>(local)});
+                        pending_patches.push_back(
+                            {id, phi_index, pred, static_cast<std::uint32_t>(local)});
                     }
                     env[id][local] = out.phis.back().dest;
                 }
@@ -272,12 +276,15 @@ class Builder final {
             processed[id] = 1;
         }
         for (const PendingPatch& patch : pending_patches) {
-            if (patch.block >= out_.blocks.size()) continue;
+            if (patch.block >= out_.blocks.size())
+                continue;
             SsaBlock& blk = out_.blocks[patch.block];
-            if (patch.phi_index >= blk.phis.size()) continue;
+            if (patch.phi_index >= blk.phis.size())
+                continue;
             SsaPhi& phi = blk.phis[patch.phi_index];
             for (auto& incoming : phi.incoming) {
-                if (incoming.first != patch.predecessor) continue;
+                if (incoming.first != patch.predecessor)
+                    continue;
                 std::uint32_t value = phi.dest;
                 if (patch.predecessor < env.size() && !env[patch.predecessor].empty() &&
                     patch.local < env[patch.predecessor].size() &&

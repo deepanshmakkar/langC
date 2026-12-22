@@ -39,6 +39,25 @@ std::unique_ptr<Expr> makeError(const Span span) {
     }
 }
 
+// Array lengths and repeat counts are unsuffixed decimal literals (spec: const_integer is
+// a bare INTEGER token); anything else is a syntax error rather than a folded expression.
+[[nodiscard]] bool parseArrayCount(const std::string_view text, std::uint64_t& out) noexcept {
+    if (text.empty()) {
+        return false;
+    }
+    std::uint64_t value = 0;
+    for (const char ch : text) {
+        if (ch < '0' || ch > '9') {
+            return false;
+        }
+        if (value <= (UINT64_MAX - 9) / 10) {
+            value = value * 10 + static_cast<std::uint64_t>(ch - '0');
+        }
+    }
+    out = value;
+    return true;
+}
+
 [[nodiscard]] bool isReservedName(const std::string_view name) {
     constexpr std::string_view names[] = {
         "Self", "unit", "never", "bool", "i8",    "i16",   "i32",    "i64",
@@ -415,7 +434,8 @@ Program Parser::parse() {
             advance();
             const bool unsafe_fn = match(TokenKind::KwUnsafe);
             if (at(TokenKind::KwFn)) {
-                auto function = parseFunction(true, false, false, unsafe_fn, false, is_test_attribute);
+                auto function =
+                    parseFunction(true, false, false, unsafe_fn, false, is_test_attribute);
                 if (function != nullptr) {
                     program.functions.push_back(std::move(*function));
                 }
@@ -556,7 +576,8 @@ AggregateDecl Parser::parseAggregate(const bool is_public) {
     }
     while (!at(TokenKind::RBrace) && !atEnd() && !aborted_) {
         if (!at(TokenKind::Identifier)) {
-            error("E0101", current(), is_enum ? "expected a variant name" : "expected a field name");
+            error("E0101", current(),
+                  is_enum ? "expected a variant name" : "expected a field name");
             skipStatement();
             continue;
         }
@@ -865,9 +886,26 @@ Type Parser::parseType(const bool allow_unit, const std::string_view unit_error)
         return Type{Type::Kind::Error, token.span};
     }
     if (at(TokenKind::LBracket)) {
-        unsupported(token, "array or slice types");
-        skipBalanced(TokenKind::LBracket, TokenKind::RBracket);
-        return Type{Type::Kind::Error, token.span};
+        advance();
+        Type result;
+        result.kind = Type::Kind::Array;
+        result.span = token.span;
+        result.element = std::make_shared<Type>(parseType(false));
+        if (match(TokenKind::Semicolon)) {
+            if (!at(TokenKind::Integer) || !parseArrayCount(current().text, result.array_length)) {
+                error("E0101", current(), "expected an unsuffixed decimal array length");
+                result.kind = Type::Kind::Error;
+            } else {
+                advance();
+            }
+        } else {
+            result.is_slice = true;
+        }
+        if (!expect(TokenKind::RBracket, "']'")) {
+            result.kind = Type::Kind::Error;
+        }
+        result.span.byte_end = previous().span.byte_end;
+        return result;
     }
     if (at(TokenKind::Bang)) {
         unsupported(token, "never type");
@@ -927,7 +965,10 @@ std::unique_ptr<Expr> Parser::parseFor() {
             init_stmt = parseLet();
         } else {
             auto expression = parseExpression();
-            if (aborted_) { leaveNesting(); return makeError(start.span); }
+            if (aborted_) {
+                leaveNesting();
+                return makeError(start.span);
+            }
             if (at(TokenKind::Assign)) {
                 if (expression->kind != Expr::Kind::Name) {
                     unsupported(current(), "assignments to non-variables");
@@ -937,7 +978,10 @@ std::unique_ptr<Expr> Parser::parseFor() {
                 }
                 advance();
                 auto rhs = parseExpression();
-                if (aborted_) { leaveNesting(); return makeError(start.span); }
+                if (aborted_) {
+                    leaveNesting();
+                    return makeError(start.span);
+                }
                 if (!expect(TokenKind::Semicolon, "';'")) {
                     synchronizeStatement();
                     leaveNesting();
@@ -967,7 +1011,10 @@ std::unique_ptr<Expr> Parser::parseFor() {
     }
     // condition
     auto condition = parseExpression();
-    if (aborted_) { leaveNesting(); return makeError(start.span); }
+    if (aborted_) {
+        leaveNesting();
+        return makeError(start.span);
+    }
     if (!expect(TokenKind::Semicolon, "';'")) {
         synchronizeStatement();
         leaveNesting();
@@ -977,7 +1024,10 @@ std::unique_ptr<Expr> Parser::parseFor() {
     std::unique_ptr<Stmt> step_stmt;
     if (!at(TokenKind::RParen)) {
         auto expression = parseExpression();
-        if (aborted_) { leaveNesting(); return makeError(start.span); }
+        if (aborted_) {
+            leaveNesting();
+            return makeError(start.span);
+        }
         if (at(TokenKind::Assign)) {
             if (expression->kind != Expr::Kind::Name) {
                 unsupported(current(), "assignments to non-variables");
@@ -987,7 +1037,10 @@ std::unique_ptr<Expr> Parser::parseFor() {
             }
             advance();
             auto rhs = parseExpression();
-            if (aborted_) { leaveNesting(); return makeError(start.span); }
+            if (aborted_) {
+                leaveNesting();
+                return makeError(start.span);
+            }
             auto stmt = std::make_unique<Stmt>();
             stmt->kind = Stmt::Kind::Assign;
             stmt->span = Span{expression->span.byte_start, previous().span.byte_end};
@@ -1007,8 +1060,12 @@ std::unique_ptr<Expr> Parser::parseFor() {
         return makeError(start.span);
     }
     auto body = parseBlock();
-    if (aborted_) { leaveNesting(); return makeError(start.span); }
-    auto expression = makeExpr(Expr::Kind::For, Span{start.span.byte_start, previous().span.byte_end});
+    if (aborted_) {
+        leaveNesting();
+        return makeError(start.span);
+    }
+    auto expression =
+        makeExpr(Expr::Kind::For, Span{start.span.byte_start, previous().span.byte_end});
     expression->condition = std::move(condition);
     expression->for_body = std::move(body);
     expression->for_init = std::move(init_stmt);
@@ -1041,7 +1098,10 @@ std::unique_ptr<Block> Parser::parseBlock() {
         }
         if (at(TokenKind::KwBreak)) {
             advance();
-            if (!expect(TokenKind::Semicolon, "';'")) { synchronizeStatement(); continue; }
+            if (!expect(TokenKind::Semicolon, "';'")) {
+                synchronizeStatement();
+                continue;
+            }
             Stmt statement;
             statement.kind = Stmt::Kind::Break;
             statement.span = previous().span;
@@ -1050,7 +1110,10 @@ std::unique_ptr<Block> Parser::parseBlock() {
         }
         if (at(TokenKind::KwContinue)) {
             advance();
-            if (!expect(TokenKind::Semicolon, "';'")) { synchronizeStatement(); continue; }
+            if (!expect(TokenKind::Semicolon, "';'")) {
+                synchronizeStatement();
+                continue;
+            }
             Stmt statement;
             statement.kind = Stmt::Kind::Continue;
             statement.span = previous().span;
@@ -1096,7 +1159,8 @@ std::unique_ptr<Block> Parser::parseBlock() {
         }
         if (at(TokenKind::Assign)) {
             const bool field_place = expression->kind == Expr::Kind::Field;
-            if (expression->kind != Expr::Kind::Name && !field_place) {
+            const bool index_place = expression->kind == Expr::Kind::Index;
+            if (expression->kind != Expr::Kind::Name && !field_place && !index_place) {
                 unsupported(current(), "assignments to non-variables");
                 skipToSemicolon();
                 continue;
@@ -1113,7 +1177,7 @@ std::unique_ptr<Block> Parser::parseBlock() {
             Stmt statement;
             statement.kind = Stmt::Kind::Assign;
             statement.span = Span{expression->span.byte_start, previous().span.byte_end};
-            if (field_place) {
+            if (field_place || index_place) {
                 statement.place = std::move(expression);
             } else {
                 statement.name = expression->text;
@@ -1248,10 +1312,12 @@ std::unique_ptr<Expr> Parser::parseExpression() {
     while (!aborted_ && (at(TokenKind::AmpAmp) || at(TokenKind::PipePipe))) {
         const Token op = advance();
         auto right = parseEquality();
-        auto binary = makeExpr(Expr::Kind::Binary, Span{expression->span.byte_start, right->span.byte_end});
-        binary->binary_op = op.kind == TokenKind::AmpAmp ? Expr::BinaryOp::LogicalAnd : Expr::BinaryOp::LogicalOr;
-binary->lhs = std::move(expression);
-binary->rhs = std::move(right);
+        auto binary =
+            makeExpr(Expr::Kind::Binary, Span{expression->span.byte_start, right->span.byte_end});
+        binary->binary_op =
+            op.kind == TokenKind::AmpAmp ? Expr::BinaryOp::LogicalAnd : Expr::BinaryOp::LogicalOr;
+        binary->lhs = std::move(expression);
+        binary->rhs = std::move(right);
         expression = std::move(binary);
     }
     return expression;
@@ -1465,9 +1531,20 @@ std::unique_ptr<Expr> Parser::parsePostfix() {
         }
         if (at(TokenKind::LBracket)) {
             const std::uint32_t start = expression->span.byte_start;
-            unsupported(current(), "index expressions");
-            skipBalanced(TokenKind::LBracket, TokenKind::RBracket);
-            expression = makeError(Span{start, previous().span.byte_end});
+            if (!enterNesting()) {
+                return makeError(Span{start, current().span.byte_end});
+            }
+            advance();
+            auto index = parseExpression();
+            if (!expect(TokenKind::RBracket, "']'")) {
+                leaveNesting();
+                return makeError(Span{start, previous().span.byte_end});
+            }
+            leaveNesting();
+            auto node = makeExpr(Expr::Kind::Index, Span{start, previous().span.byte_end});
+            node->base = std::move(expression);
+            node->index = std::move(index);
+            expression = std::move(node);
             continue;
         }
         if (at(TokenKind::ColonColon)) {
@@ -1494,8 +1571,8 @@ std::unique_ptr<Expr> Parser::parsePostfix() {
                 return makeError(Span{expression->span.byte_start, open.span.byte_end});
             }
             advance();
-            auto literal = makeExpr(Expr::Kind::StructLiteral, Span{expression->span.byte_start,
-                                                                    open.span.byte_end});
+            auto literal = makeExpr(Expr::Kind::StructLiteral,
+                                    Span{expression->span.byte_start, open.span.byte_end});
             literal->aggregate_name = expression->text;
             while (!at(TokenKind::RBrace) && !atEnd() && !aborted_) {
                 if (!at(TokenKind::Identifier)) {
@@ -1507,7 +1584,7 @@ std::unique_ptr<Expr> Parser::parsePostfix() {
                 init.name = std::string(current().text);
                 init.span = current().span;
                 advance();
-                if (!expect(TokenKind::Colon, "':'" ) ) {
+                if (!expect(TokenKind::Colon, "':'")) {
                     synchronizeStatement();
                     continue;
                 }
@@ -1641,9 +1718,40 @@ std::unique_ptr<Expr> Parser::parsePrimary() {
         return expression;
     }
     case TokenKind::LBracket: {
-        unsupported(token, "array literals");
-        skipBalanced(TokenKind::LBracket, TokenKind::RBracket);
-        return makeError(Span{token.span.byte_start, previous().span.byte_end});
+        if (!enterNesting()) {
+            return makeError(token.span);
+        }
+        advance();
+        auto literal = makeExpr(Expr::Kind::ArrayLiteral, token.span);
+        if (!at(TokenKind::RBracket)) {
+            auto first = parseExpression();
+            if (match(TokenKind::Semicolon)) {
+                literal->is_repeat = true;
+                literal->repeat_value = std::move(first);
+                if (!at(TokenKind::Integer) ||
+                    !parseArrayCount(current().text, literal->repeat_count)) {
+                    error("E0101", current(), "expected an unsuffixed decimal repeat count");
+                    leaveNesting();
+                    return makeError(Span{token.span.byte_start, current().span.byte_end});
+                }
+                advance();
+            } else {
+                literal->elements.push_back(std::move(first));
+                while (!aborted_ && match(TokenKind::Comma)) {
+                    if (at(TokenKind::RBracket)) {
+                        break;
+                    }
+                    literal->elements.push_back(parseExpression());
+                }
+            }
+        }
+        if (!expect(TokenKind::RBracket, "']'")) {
+            leaveNesting();
+            return makeError(Span{token.span.byte_start, previous().span.byte_end});
+        }
+        leaveNesting();
+        literal->span.byte_end = previous().span.byte_end;
+        return literal;
     }
     case TokenKind::LBrace: {
         if (!enterNesting()) {
@@ -1788,7 +1896,8 @@ std::unique_ptr<Expr> Parser::parseMatch() {
         leaveNesting();
         return makeError(start.span);
     }
-    auto expression = makeExpr(Expr::Kind::Match, Span{start.span.byte_start, previous().span.byte_end});
+    auto expression =
+        makeExpr(Expr::Kind::Match, Span{start.span.byte_start, previous().span.byte_end});
     expression->scrutinee = std::move(scrutinee);
     if (!expect(TokenKind::LBrace, "'{'")) {
         leaveNesting();

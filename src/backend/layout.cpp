@@ -89,8 +89,7 @@ std::string branchSimplificationText(const Function& function) {
             continue;
         }
         const auto& term = found->terminator;
-        const std::uint32_t next =
-            index + 1 < order.size() ? order.at(index + 1) : UINT32_MAX;
+        const std::uint32_t next = index + 1 < order.size() ? order.at(index + 1) : UINT32_MAX;
         out << "block " << id << ' ';
         if (term.kind == Terminator::Kind::Jump) {
             out << (term.target == next ? "fallthrough" : "jump");

@@ -13,7 +13,6 @@
 namespace langc::analysis {
 namespace {
 
-
 constexpr std::uint8_t kUninitialized = 1U;
 constexpr std::uint8_t kInitialized = 2U;
 constexpr std::uint8_t kMoved = 4U;
@@ -245,10 +244,9 @@ Solution solve(const mir::MirFunction& function,
         }
         // A block that kills initialization can alternate between two states across a loop
         // back edge; reuse the first state seen so the fixpoint terminates.
-        const bool repeated = std::any_of(seen[id].begin(), seen[id].end(),
-                                          [&](const State& prior) {
-                                              return sameState(prior, state);
-                                          });
+        const bool repeated =
+            std::any_of(seen[id].begin(), seen[id].end(),
+                        [&](const State& prior) { return sameState(prior, state); });
         if (repeated) {
             // A block that kills initialization can alternate between two states across a
             // loop back edge. Widen to the union of the states seen, and treat a local that

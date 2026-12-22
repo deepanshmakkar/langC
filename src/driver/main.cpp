@@ -395,16 +395,15 @@ langc::machine::Program native_program(const Compilation& compilation, const Opt
     auto program = langc::backend::select(typed);
     if (compilation.frontend.program != nullptr && compilation.frontend.source != nullptr) {
         for (auto& function : program.functions) {
-            const auto found = std::find_if(
-                compilation.frontend.program->functions.begin(),
-                compilation.frontend.program->functions.end(),
-                [&](const langc::frontend::Function& source) {
-                    return source.name == function.name;
-                });
+            const auto found = std::find_if(compilation.frontend.program->functions.begin(),
+                                            compilation.frontend.program->functions.end(),
+                                            [&](const langc::frontend::Function& source) {
+                                                return source.name == function.name;
+                                            });
             if (found != compilation.frontend.program->functions.end()) {
                 function.file = found->file.empty() ? options.path : found->file;
-                const langc::frontend::SourcePosition position = compilation.frontend.source->position(
-                    found->span.byte_start);
+                const langc::frontend::SourcePosition position =
+                    compilation.frontend.source->position(found->span.byte_start);
                 function.source_line = position.line;
             }
         }
@@ -414,27 +413,27 @@ langc::machine::Program native_program(const Compilation& compilation, const Opt
     const std::string_view dump_selector(dump == nullptr ? "" : dump);
     const char* allocator_name = std::getenv("LANGC_RA");
     const bool graph = allocator_name != nullptr && std::string_view(allocator_name) == "graph";
-    const langc::backend::AllocatorKind kind =
-        graph ? langc::backend::AllocatorKind::GraphColoring
-              : langc::backend::AllocatorKind::LinearScan;
+    const langc::backend::AllocatorKind kind = graph ? langc::backend::AllocatorKind::GraphColoring
+                                                     : langc::backend::AllocatorKind::LinearScan;
     for (std::size_t index = 0; index < program.functions.size(); ++index) {
         auto& function = program.functions.at(index);
         const auto liveness = langc::backend::computeLiveness(function);
         langc::backend::AllocationMetrics metrics;
-        auto layout = graph ? langc::backend::allocateGraphColoring(function, liveness, {}, &metrics)
-                            : langc::backend::allocateLinearScan(function, liveness, {}, &metrics);
+        auto layout = graph
+                          ? langc::backend::allocateGraphColoring(function, liveness, {}, &metrics)
+                          : langc::backend::allocateLinearScan(function, liveness, {}, &metrics);
         layout.scheduled = !no_sched;
         function.layout = layout;
         langc::backend::layoutBlocks(function);
-        if (!dump_selector.empty() &&
-            (dump_selector == "all" || dump_selector == "allocation")) {
+        if (!dump_selector.empty() && (dump_selector == "all" || dump_selector == "allocation")) {
             std::cerr << "function " << function.name << "\n"
                       << langc::backend::allocationReport(function, liveness);
         }
         langc::backend::verifyAllocation(function, liveness, kind);
     }
     langc::machine::verify(program);
-    if (options.dump_sched_dag || (dump != nullptr && (dump_selector == "all" || dump_selector == "dag"))) {
+    if (options.dump_sched_dag ||
+        (dump != nullptr && (dump_selector == "all" || dump_selector == "dag"))) {
         for (const auto& function : program.functions) {
             std::cerr << "dag " << function.name << '\n'
                       << langc::backend::scheduleDagText(function);
@@ -445,8 +444,7 @@ langc::machine::Program native_program(const Compilation& compilation, const Opt
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Call order is backend, then output.
 int build_executable(const Compilation& compilation, const std::string& backend,
-                     const std::string& output, const fs::path& directory,
-                     const Options& options) {
+                     const std::string& output, const fs::path& directory, const Options& options) {
     const fs::path object_path = directory / "program.o";
     const fs::path wrapper_path = directory / "wrapper.cpp";
     const fs::path wrapper_object = directory / "wrapper.o";
@@ -461,7 +459,8 @@ int build_executable(const Compilation& compilation, const std::string& backend,
             const auto program = native_program(compilation, options);
             langc::machine::verify(program);
             const fs::path assembly_path = directory / "program.s";
-            if (!write_file(assembly_path, langc::backend::emitAssembly(program, true, options.debug_info))) {
+            if (!write_file(assembly_path,
+                            langc::backend::emitAssembly(program, true, options.debug_info))) {
                 std::cerr << "langc: could not write native assembly\n";
                 return 3;
             }
@@ -648,9 +647,10 @@ int build_command(const Options& options) {
         try {
             const auto program = native_program(compilation, options);
             langc::machine::verify(program);
-            const std::string text = options.emit == "machine-ir"
-                                         ? langc::machine::text(program)
-                                         : langc::backend::emitAssembly(program, false, options.debug_info);
+            const std::string text =
+                options.emit == "machine-ir"
+                    ? langc::machine::text(program)
+                    : langc::backend::emitAssembly(program, false, options.debug_info);
             if (!write_file(output, text)) {
                 std::cerr << "langc: could not write `" << output.string() << "`\n";
                 return 4;
@@ -676,8 +676,8 @@ int build_command(const Options& options) {
         std::cerr << "langc: could not create a temporary build directory\n";
         return 3;
     }
-    const int status = build_executable(compilation, options.backend, output.string(), directory,
-                                        options);
+    const int status =
+        build_executable(compilation, options.backend, output.string(), directory, options);
     std::error_code error;
     fs::remove_all(directory, error);
     return status;
@@ -750,22 +750,21 @@ int test_command(const Options& options) {
     for (std::size_t index = 0; index < tests.size(); ++index) {
         try {
             auto program = native_program(compilation, options);
-            const std::string test_symbol =
-                langc::backend::mangleFunction(tests[index].name);
-            const auto selected = std::find_if(
-                program.functions.begin(), program.functions.end(),
-                [&](const langc::machine::Function& function) {
-                    return langc::backend::mangleFunction(function.name) == test_symbol;
-                });
+            const std::string test_symbol = langc::backend::mangleFunction(tests[index].name);
+            const auto selected = std::find_if(program.functions.begin(), program.functions.end(),
+                                               [&](const langc::machine::Function& function) {
+                                                   return langc::backend::mangleFunction(
+                                                              function.name) == test_symbol;
+                                               });
             if (selected == program.functions.end()) {
                 std::cerr << "langc: selected test `" << tests[index].name
                           << "` is not in the emitted program\n";
                 return 3;
             }
             langc::machine::verify(program);
-            const fs::path directory = fs::temp_directory_path() /
-                                       ("langc-test-" + std::to_string(::getpid()) + "-" +
-                                        std::to_string(index));
+            const fs::path directory =
+                fs::temp_directory_path() /
+                ("langc-test-" + std::to_string(::getpid()) + "-" + std::to_string(index));
             std::error_code error;
             fs::create_directories(directory, error);
             if (error) {
@@ -789,17 +788,17 @@ int test_command(const Options& options) {
                 return 4;
             }
             std::string output;
-            int status = run_process({LANGC_CXX, "-masm=intel", "-c",
-                                      assembly_path.string(), "-o", object_path.string()},
+            int status = run_process({LANGC_CXX, "-masm=intel", "-c", assembly_path.string(), "-o",
+                                      object_path.string()},
                                      output);
             if (status == 0) {
-                status = run_process({LANGC_CXX, "-std=c++20", "-c",
-                                      wrapper_path.string(), "-o", wrapper_object.string()},
+                status = run_process({LANGC_CXX, "-std=c++20", "-c", wrapper_path.string(), "-o",
+                                      wrapper_object.string()},
                                      output);
             }
-            std::vector<std::string> link = {LANGC_CXX, "-pie", object_path.string(),
-                                              wrapper_object.string(), LANGC_RUNTIME_LIB, "-o",
-                                              executable.string()};
+            std::vector<std::string> link = {
+                LANGC_CXX,         "-pie", object_path.string(), wrapper_object.string(),
+                LANGC_RUNTIME_LIB, "-o",   executable.string()};
             for (const std::string& flag : split_flags(LANGC_RUNTIME_SANITIZERS)) {
                 link.push_back(flag);
             }
@@ -814,8 +813,8 @@ int test_command(const Options& options) {
                 ++failures;
             }
             std::cout << (passed ? "PASS" : "FAIL") << " " << tests[index].module_path
-                      << tests[index].name << " " << options.path << ":" << tests[index].line
-                      << ":" << tests[index].column << " status=" << status << '\n';
+                      << tests[index].name << " " << options.path << ":" << tests[index].line << ":"
+                      << tests[index].column << " status=" << status << '\n';
             if (!output.empty()) {
                 std::cerr << output;
             }
@@ -864,8 +863,8 @@ int run_command(const Options& options) {
         return 3;
     }
     const fs::path executable = directory / "program";
-    const int build_status = build_executable(compilation, options.backend, executable.string(),
-                                              directory, options);
+    const int build_status =
+        build_executable(compilation, options.backend, executable.string(), directory, options);
     if (build_status != 0) {
         std::error_code error;
         fs::remove_all(directory, error);
@@ -1115,8 +1114,8 @@ int main(const int argc, char* argv[]) {
         }
         return 0;
     }
-    if (command != "check" && command != "build" && command != "run" &&
-        command != "test" && command != "fmt") {
+    if (command != "check" && command != "build" && command != "run" && command != "test" &&
+        command != "fmt") {
         print_help();
         std::cerr << "langc: unknown or incomplete command\n";
         return 2;

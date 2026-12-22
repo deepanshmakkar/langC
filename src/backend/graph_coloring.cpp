@@ -134,7 +134,8 @@ std::int32_t finishFrame(const Function& function, const AllocationOptions& opti
     std::int32_t base = -8 * static_cast<std::int32_t>(function.vregs.size());
     for (std::size_t index = 0; index < function.frame.size(); ++index) {
         const auto size = static_cast<std::int64_t>(function.frame.at(index).size);
-        base -= static_cast<std::int32_t>(std::max<std::int64_t>(16, (size + 15) - (size + 15) % 16));
+        base -=
+            static_cast<std::int32_t>(std::max<std::int64_t>(16, (size + 15) - (size + 15) % 16));
         layout.object.at(index) = base;
     }
     const std::int32_t spill_base = std::max<std::int32_t>(48, -base);
@@ -161,8 +162,8 @@ std::int32_t finishFrame(const Function& function, const AllocationOptions& opti
             }
             for (const auto& argument : inst.call->arguments) {
                 if (argument.on_stack) {
-                    outgoing = std::max(outgoing,
-                                        static_cast<std::uint32_t>(argument.stack_offset + 8));
+                    outgoing =
+                        std::max(outgoing, static_cast<std::uint32_t>(argument.stack_offset + 8));
                 }
             }
         }
@@ -212,8 +213,8 @@ Layout allocateGraphColoring(const Function& function, const LivenessResult& liv
         std::map<std::uint32_t, std::uint32_t> degree;
         for (std::uint32_t id = 0; id < count; ++id) {
             if (!spilled.contains(id)) {
-                degree[id] = static_cast<std::uint32_t>(std::count(interference.at(id).begin(),
-                                                                   interference.at(id).end(), true));
+                degree[id] = static_cast<std::uint32_t>(
+                    std::count(interference.at(id).begin(), interference.at(id).end(), true));
             }
         }
         for (const auto& [def, use] : moves) {
@@ -298,10 +299,10 @@ Layout allocateGraphColoring(const Function& function, const LivenessResult& liv
         while (changed) {
             changed = false;
             for (const auto& [root, group] : groups) {
-                if (removed.contains(root) || adjacent.at(root).size() >=
-                                                  (group.reg_class == RegClass::Gpr
-                                                       ? options.gpr_units
-                                                       : options.xmm_units)) {
+                if (removed.contains(root) ||
+                    adjacent.at(root).size() >= (group.reg_class == RegClass::Gpr
+                                                     ? options.gpr_units
+                                                     : options.xmm_units)) {
                     continue;
                 }
                 for (const std::uint32_t peer : adjacent.at(root)) {
@@ -342,8 +343,8 @@ Layout allocateGraphColoring(const Function& function, const LivenessResult& liv
                 for (const auto& [root, group] : groups) {
                     if (!removed.contains(root) &&
                         (victim == UINT32_MAX || group.cost > cost ||
-                         (group.cost == cost && adjacent.at(root).size() >
-                                                    adjacent.at(victim).size()))) {
+                         (group.cost == cost &&
+                          adjacent.at(root).size() > adjacent.at(victim).size()))) {
                         victim = root;
                         cost = group.cost;
                     }
