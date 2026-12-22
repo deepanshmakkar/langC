@@ -1,0 +1,34 @@
+Implementation A: ms per call vs chars (log-log scale, y = ms/call)
+|                                                           *|
+|                                                            |
+|                                                            |
+|                                                            |
+|                                            *               |
+|                                                            |
+|                                                            |
+|                                                            |
+|                              *                             |
+|                                                            |
+|               *                                            |
+|*                                                           |
++------------------------------------------------------------+
+x range: 100 .. 1000000 chars; y range: 0.001458 .. 0.624267 ms
+log-log slope (first->last): 0.658 (1.0 = linear)
+
+Implementation B: ms per call vs chars (log-log scale, y = ms/call)
+|                                                           *|
+|                                                            |
+|                                                            |
+|                                            *               |
+|                                                            |
+|                                                            |
+|                                                            |
+|                              *                             |
+|                                                            |
+|                                                            |
+|               *                                            |
+|*                                                           |
++------------------------------------------------------------+
+x range: 100 .. 1000000 chars; y range: 0.001584 .. 2.468889 ms
+log-log slope (first->last): 0.798 (1.0 = linear)
+

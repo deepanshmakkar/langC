@@ -68,6 +68,82 @@ compiler there are `--dump-passes`, `--time-passes`, and `--dump-sched-dag`
 flags. Milestones M1 through M18 are accepted; `PROJECT_LEDGER.md` records
 what each one covered.
 
+## Taint and code-injection monitor (CIAO / SQL-IDIA)
+
+This repository also contains a small, self-contained toolchain for studying SQL
+code-injection attacks as defined by Ray and Ligatti (POPL 2012), with the
+identifier-injection cases from Cetin, Goldgof and Ligatti (CNS 2019) and the
+concatenation patterns from Dennis et al. (SECRYPT 2024). It lives in `ciao/` and
+builds standalone with C++20. It does not depend on the langC compiler and does not
+change it.
+
+The core idea from the 2012 paper is simple. A query is built by concatenating
+trusted template text with untrusted input, and every character remembers whether it
+came from that input. The monitor then asks of every tainted character: can it still
+be part of a closed value (a string, number, TRUE, FALSE or NULL literal) in the
+resulting query? If the answer is no for any tainted character, the output is a
+code-injection attack (CIAO).
+
+What is included:
+
+- `NOTES_DEFINITIONS.md`: exact definitions quoted from the three papers with
+  section numbers, every worked example with the paper's own verdict, and the
+  interpretations recorded for ambiguous points.
+- `ciao/tainted_string.hpp`: a string where each character carries one taint bit.
+  Concatenation keeps the flags.
+- `ciao/lexer.{hpp,cpp}`: a hand-written SQL lexer for a toy subset (SELECT, INSERT,
+  WHERE, ORDER BY, LIMIT, string/integer/float/TRUE/FALSE/NULL literals, operators,
+  parentheses, `--` and `/* */` comments, whitespace). No SQL library is used, so
+  taint is tracked exactly per character.
+- `ciao/parser.{hpp,cpp}`: a recursive-descent parser for the same subset.
+- `ciao/monitor.{hpp,cpp}`: two independent monitors.
+  - Implementation A makes a single pass over the token stream and checks each
+tainted token against the non-code rule, including tainted whitespace and comments,
+malformed tokens, literals placed in non-value positions, and tainted spans that
+cross a token boundary.
+  - Implementation B parses the whole query into a tree and checks every tainted
+character against the literal nodes of that tree.
+- `ciao/example_app.cpp`: the 32 toy application outputs used in tests, including 24
+examples taken directly from the papers.
+- `ciao/unit_tests.cpp`: checks that every paper example reproduces the paper's
+verdict under both monitors (104 checks).
+- `ciao/gen_corpus.py`: generates the 76-case corpus in `corpus/corpus.tsv`, with
+hand labels for the 2012 definition and for human judgment, assigned before any
+monitor runs.
+- `ciao/batch.cpp`, `ciao/diff_fuzz.cpp`, `ciao/bench.cpp`, `ciao/property_tests.cpp`:
+corpus runner, differential fuzzer for A vs B, timing benchmark, and property tests.
+- `ciao/reproduce.sh` and `ciao/make_reports.py`: rebuild everything and regenerate
+all results under `reports/days1-6/`.
+
+The measured results are:
+
+- The 24 paper examples reproduce the paper's verdicts under both monitors.
+- Both monitors agree on all 76 corpus cases and on 1800 random differential fuzz
+  cases. The fuzzer initially found 14 disagreements, all from unparseable programs
+  where A accepted tainted value tokens; fixed by applying the definition's rule that
+  an unparseable program has no closed values.
+- Corpus confusion table against the hand labels for the 2012 definition: 76 of 76
+  match. Against human judgment, the monitor flags all 12 benign dynamic identifiers
+  (group C) as attacks, and catches all 13 malicious identifier injections (group D).
+  This is the well-known limitation of the 2012 definition: identifiers are code, so
+  dynamic identifiers are indistinguishable from injected ones.
+- Timing from 100 to 1,000,000 characters: implementation A goes from 0.00146 ms to
+  0.624 ms per call and implementation B from 0.00158 ms to 2.469 ms per call, linear
+  in input size in the large range.
+- Property tests: 1500 cases, 0 failures. Random benign literals always pass, random
+  inputs with an unescaped quote that breaks out of a literal are always flagged, and
+  random benign integers always pass.
+
+Build and run:
+
+```sh
+make -f ciao/Makefile all
+./build/ciao_monitor --example rl12_fig2_1 --impl both
+./build/ciao_monitor --query "SELECT * FROM t WHERE name='' OR 1=1 --'" --taint 28:39 --impl both
+./build/ciao_unit_tests
+bash ciao/reproduce.sh
+```
+
 ## Build and run
 
 ```sh

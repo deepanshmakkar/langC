@@ -1,0 +1,34 @@
+CIAO  rl12_sec1_password_or_1eq1  OK
+CIAO  rl12_sec1_pin_exit  OK
+SAFE  rl12_sec1_two_strings_f_e  OK
+SAFE  rl12_sec2_flag_true  OK
+CIAO  rl12_sec2_flag_aaaa  OK
+SAFE  rl12_sec4_2_password_true  OK
+CIAO  rl12_sec4_2_safefunction  OK
+CIAO  rl12_sec4_2_math_pi_exit  OK
+CIAO  rl12_sec5_1_str_fname  OK
+CIAO  rl12_sec5_1_int_100  OK
+CIAO  rl12_sec5_1_float_11E34  OK
+CIAO  rl12_sec5_1_false  OK
+CIAO  rl12_sec5_1_null  OK
+CIAO  rl12_fig2_1  OK
+CIAO  rl12_fig2_2  OK
+CIAO  rl12_fig2_3  OK
+SAFE  rl12_fig2_4  OK
+CIAO  rl12_fig2_5  OK
+CIAO  rl12_fig2_6  OK
+SAFE  rl12_fig2_7  OK
+CIAO  rl12_fig2_8  OK
+CIAO  rl12_fig2_9  OK
+CIAO  rl12_fig2_10  OK
+SAFE  rl12_fig2_11  OK
+CIAO  cgl19_fig2b_valid_column  OK
+CIAO  cgl19_fig2c_case_subquery  OK
+CIAO  cgl19_fig3b_union_column  OK
+CIAO  cgl19_fig4b_table_piggyback  OK
+CIAO  d24_fig2_sleep_identifier_list  OK
+CIAO  d24_fig2_select_keyword  OK
+CIAO  d24_fig5_sleep_alias  OK
+CIAO  d24_cve2020_8520_order_by  OK
+
+checks=104 failures=0

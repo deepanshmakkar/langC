@@ -1,0 +1,4 @@
+P1 benign literals: 500 cases, all SAFE
+P2 unescaped quote breakouts: 500 cases, all CIAO
+P3 benign integers: 500 cases, all SAFE
+total_cases=1500 failures=0

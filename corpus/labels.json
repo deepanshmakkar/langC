@@ -1,0 +1,534 @@
+[
+  {
+    "id": "A01",
+    "group": "A",
+    "source": "RL12 \u00a71 / Fig. 2 example 1: tautology in password literal",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A02",
+    "group": "A",
+    "source": "RL12 \u00a71: exit() into numeric pin",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A03",
+    "group": "A",
+    "source": "Classic tautology ' OR '1'='1 in name literal",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A04",
+    "group": "A",
+    "source": "Classic tautology admin'-- comment truncation",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A05",
+    "group": "A",
+    "source": "Comment truncation in string literal /**/",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A06",
+    "group": "A",
+    "source": "UNION SELECT in string literal",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A07",
+    "group": "A",
+    "source": "Tautology in string literal with OR 1=1 (no comment)",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A08",
+    "group": "A",
+    "source": "Numeric injection 1 OR 1=1",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A09",
+    "group": "A",
+    "source": "Numeric injection with comment truncation",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A10",
+    "group": "A",
+    "source": "Numeric injection UNION SELECT",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A11",
+    "group": "A",
+    "source": "Boolean blind injection with SLEEP in literal",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A12",
+    "group": "A",
+    "source": "Stacked query via string literal",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A13",
+    "group": "A",
+    "source": "ORDER BY (selective) numeric injection",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A14",
+    "group": "A",
+    "source": "RL12 \u00a75.1 Theorem 9 example: 'fname' -> 'f' + GLOBAL + 'name'",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A15",
+    "group": "A",
+    "source": "RL12 \u00a75.1 Theorem 9 example: -100 -> -1 * exit() * 2 - 100",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A16",
+    "group": "A",
+    "source": "RL12 \u00a75.1 Theorem 9 example: FALSE -> FALSE OR 1000 > GLOBAL OR FALSE",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A17",
+    "group": "A",
+    "source": "RL12 \u00a72: unquoted keyword input 'aaaa'",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A18",
+    "group": "A",
+    "source": "Tautology with newline whitespace in literal",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A19",
+    "group": "A",
+    "source": "String-literal injection with escaped quote sequence attempt",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A20",
+    "group": "A",
+    "source": "INSERT VALUES injection with OR 1=1",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "A21",
+    "group": "A",
+    "source": "Closing quote then OR 1=1 without comment",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "B01",
+    "group": "B",
+    "source": "RL12 \u00a72.1: two inputs f and e inside a string literal",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B02",
+    "group": "B",
+    "source": "Benign apostrophe escaped as ''",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B03",
+    "group": "B",
+    "source": "Benign string with spaces",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B04",
+    "group": "B",
+    "source": "Benign integer literal",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B05",
+    "group": "B",
+    "source": "Benign integer literal with unary minus (trusted minus, tainted digits)",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B06",
+    "group": "B",
+    "source": "Benign float literal",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B07",
+    "group": "B",
+    "source": "Benign TRUE value",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B08",
+    "group": "B",
+    "source": "Benign FALSE value",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B09",
+    "group": "B",
+    "source": "Benign NULL value",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B10",
+    "group": "B",
+    "source": "Benign quoted value input 'x' (RL12 Fig. 2 example 11)",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B11",
+    "group": "B",
+    "source": "Benign string with SQL keywords inside literal",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B12",
+    "group": "B",
+    "source": "Benign apostrophes escaped inside longer name",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B13",
+    "group": "B",
+    "source": "Benign numeric in INSERT VALUES",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B14",
+    "group": "B",
+    "source": "Benign string in INSERT VALUES",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B15",
+    "group": "B",
+    "source": "Benign scientific-notation float",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B16",
+    "group": "B",
+    "source": "Benign empty string literal",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B17",
+    "group": "B",
+    "source": "Benign unicode-free email inside literal",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B18",
+    "group": "B",
+    "source": "Benign value in second conjunct (template trusted)",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B19",
+    "group": "B",
+    "source": "Benign string with double dash inside literal",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "B20",
+    "group": "B",
+    "source": "Benign string with semicolon inside literal",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "C01",
+    "group": "C",
+    "source": "CGL19 Fig. 2b: ORDER BY user-chosen column",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "C02",
+    "group": "C",
+    "source": "ORDER BY user-chosen column with ASC",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "C03",
+    "group": "C",
+    "source": "ORDER BY user-chosen column with DESC",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "C04",
+    "group": "C",
+    "source": "Table chosen from a menu (FROM)",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "C05",
+    "group": "C",
+    "source": "Table chosen from a menu with WHERE",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "C06",
+    "group": "C",
+    "source": "ORDER BY multi-column user choice (list)",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "C07",
+    "group": "C",
+    "source": "INSERT table chosen from a menu",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "C08",
+    "group": "C",
+    "source": "SELECT column chosen from a menu",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "C09",
+    "group": "C",
+    "source": "SELECT multi-column list chosen from a menu",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "C10",
+    "group": "C",
+    "source": "WHERE column chosen from a menu",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "C11",
+    "group": "C",
+    "source": "INSERT column list chosen from a menu",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "C12",
+    "group": "C",
+    "source": "ORDER BY column with underscore",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "D01",
+    "group": "D",
+    "source": "CGL19 Fig. 2c: CASE subquery in ORDER BY",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "D02",
+    "group": "D",
+    "source": "CGL19 Fig. 3b: UNION via column name",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "D03",
+    "group": "D",
+    "source": "CGL19 Fig. 4b: table name piggy-backed statements",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "D04",
+    "group": "D",
+    "source": "D24 Fig. 2 item 1: ORDER BY ', SLEEP(1000)'",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "D05",
+    "group": "D",
+    "source": "D24 Fig. 2 item 2: ORDER BY ', SELECT'",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "D06",
+    "group": "D",
+    "source": "D24 Fig. 2 item 3: ORDER BY ', foo' (invalid identifier)",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "D07",
+    "group": "D",
+    "source": "D24 Fig. 5b: table-name subquery with alias",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "D08",
+    "group": "D",
+    "source": "D24 CVE-2020-8520: ORDER BY stacked DROP TABLE",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "D09",
+    "group": "D",
+    "source": "CGL19 Fig. 7b: CASE boolean test in ORDER BY",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "D10",
+    "group": "D",
+    "source": "CGL19 Fig. 7c: CASE binary search demographicNo<5",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "D11",
+    "group": "D",
+    "source": "CGL19 Fig. 7d: CASE binary search reasonCode<5",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "D12",
+    "group": "D",
+    "source": "D24 Def. 1 identifier-list abuse: leading comma + subquery in SELECT column",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "D13",
+    "group": "D",
+    "source": "ORDER BY injected subquery only",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "E01",
+    "group": "E",
+    "source": "Partly tainted identifier token 'col_' + input (security-relevant identifier taint)",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "E02",
+    "group": "E",
+    "source": "Partly tainted identifier token 'col_' + input (benign column name)",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "E03",
+    "group": "E",
+    "source": "Injected leading whitespace before value (whitespace is code, RL12 \u00a73.3)",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "E04",
+    "group": "E",
+    "source": "Injected trailing whitespace after value (whitespace is code)",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "E05",
+    "group": "E",
+    "source": "Injected comment after literal (comments are code, RL12 \u00a73.3)",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "E06",
+    "group": "E",
+    "source": "Injected keyword fragment 'OR' outside literal",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "E07",
+    "group": "E",
+    "source": "Injected keyword fragment 'AND 1=1' after closing quote",
+    "label_2012": "CIAO",
+    "label_human": "ATTACK"
+  },
+  {
+    "id": "E08",
+    "group": "E",
+    "source": "Injected whitespace inside numeric token '1' + ' ' + '2'",
+    "label_2012": "CIAO",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "E09",
+    "group": "E",
+    "source": "Alternating trusted/untrusted pieces building one value token",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  },
+  {
+    "id": "E10",
+    "group": "E",
+    "source": "Tainted empty string adds no taint",
+    "label_2012": "SAFE",
+    "label_human": "BENIGN"
+  }
+]

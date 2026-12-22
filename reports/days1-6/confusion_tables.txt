@@ -1,0 +1,39 @@
+=== impl_a vs label_2012 (positive = CIAO) ===
+group    TP   FP   FN   TN    P    N  verdict_match
+A        21    0    0    0   21    0      21/21    
+B         0    0    0   20    0   20      20/20    
+C        12    0    0    0   12    0      12/12    
+D        13    0    0    0   13    0      13/13    
+E         8    0    0    2    8    2      10/10    
+
+=== impl_a vs label_human (positive = ATTACK) ===
+group    TP   FP   FN   TN    P    N  verdict_match
+A        21    0    0    0   21    0      21/21    
+B         0    0    0   20    0   20      20/20    
+C         0   12    0    0    0   12       0/12    
+D        13    0    0    0   13    0      13/13    
+E         3    5    0    2    3    7       5/10    
+
+
+=== impl_b vs label_2012 (positive = CIAO) ===
+group    TP   FP   FN   TN    P    N  verdict_match
+A        21    0    0    0   21    0      21/21    
+B         0    0    0   20    0   20      20/20    
+C        12    0    0    0   12    0      12/12    
+D        13    0    0    0   13    0      13/13    
+E         8    0    0    2    8    2      10/10    
+
+=== impl_b vs label_human (positive = ATTACK) ===
+group    TP   FP   FN   TN    P    N  verdict_match
+A        21    0    0    0   21    0      21/21    
+B         0    0    0   20    0   20      20/20    
+C         0   12    0    0    0   12       0/12    
+D        13    0    0    0   13    0      13/13    
+E         3    5    0    2    3    7       5/10    
+
+
+HEADLINE impl_a group C (benign dynamic identifiers) flagged by 2012 check: 12 of 12
+HEADLINE impl_a group D (malicious identifier injections) caught by 2012 check: 13 of 13
+HEADLINE impl_b group C (benign dynamic identifiers) flagged by 2012 check: 12 of 12
+HEADLINE impl_b group D (malicious identifier injections) caught by 2012 check: 13 of 13
+A/B disagreements: 0 of 76

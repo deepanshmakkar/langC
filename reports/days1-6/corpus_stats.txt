@@ -1,0 +1,6 @@
+total=76
+group A: 21
+group B: 20
+group C: 12
+group D: 13
+group E: 10
