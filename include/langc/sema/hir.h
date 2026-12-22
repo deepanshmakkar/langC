@@ -75,6 +75,8 @@ struct HirExpr {
         For,
         Block,
         Cast,
+        // Runtime trap with no value (array bounds); lowers to an unreachable terminator.
+        Trap,
     };
     enum class UnaryOp : std::uint8_t { Negate, BoolNot, BitNot };
     enum class BinaryOp : std::uint8_t {

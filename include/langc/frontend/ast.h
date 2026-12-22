@@ -30,6 +30,8 @@ struct Type {
         Unit,
         // A declared `struct`/`enum` name; sema resolves it against `Program::aggregates`.
         Named,
+        // Fixed array `[T; N]` (`is_slice` records the deferred `[T]` form).
+        Array,
         Error
     };
     Type() = default;
@@ -43,6 +45,10 @@ struct Type {
     // Name of the declared aggregate for `Named`; sema fills the resolved type id.
     std::string name;
     std::uint32_t type_id = kNoAggregate;
+    // Element type and length for `Array`.
+    std::shared_ptr<Type> element;
+    std::uint64_t array_length = 0;
+    bool is_slice = false;
 };
 
 struct Expr;
@@ -120,6 +126,8 @@ struct Expr {
         StructLiteral,
         Field,
         Match,
+        ArrayLiteral,
+        Index,
         Error,
     };
     enum class UnaryOp : std::uint8_t { Negate, BoolNot, BitNot, Unsupported };
@@ -175,6 +183,13 @@ struct Expr {
     std::string field_name;
     std::unique_ptr<Expr> scrutinee;
     std::vector<MatchArm> match_arms;
+    // Array literal elements (list form) or the repeated value plus count (repeat form).
+    std::vector<std::unique_ptr<Expr>> elements;
+    std::unique_ptr<Expr> repeat_value;
+    bool is_repeat = false;
+    std::uint64_t repeat_count = 0;
+    // Index expression for `Index` (base reuses `base`).
+    std::unique_ptr<Expr> index;
 };
 
 struct Parameter {
