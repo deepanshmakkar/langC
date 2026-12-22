@@ -11,10 +11,15 @@ struct TaintedString {
     std::vector<unsigned char> taint; // 1 = came from untrusted input
 
     TaintedString() = default;
-    TaintedString(std::string t, bool tainted) : text(std::move(t)), taint(text.size(), tainted ? 1 : 0) {}
+    TaintedString(std::string t, bool tainted)
+        : text(std::move(t)), taint(text.size(), tainted ? 1 : 0) {}
 
-    static TaintedString trusted(const std::string& s) { return TaintedString(s, false); }
-    static TaintedString untrusted(const std::string& s) { return TaintedString(s, true); }
+    static TaintedString trusted(const std::string& s) {
+        return TaintedString(s, false);
+    }
+    static TaintedString untrusted(const std::string& s) {
+        return TaintedString(s, true);
+    }
 
     TaintedString& operator+=(const TaintedString& o) {
         text += o.text;
@@ -28,7 +33,8 @@ struct TaintedString {
     }
     bool anyTainted() const {
         for (unsigned char c : taint)
-            if (c) return true;
+            if (c)
+                return true;
         return false;
     }
 };

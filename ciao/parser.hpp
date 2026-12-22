@@ -9,12 +9,12 @@
 namespace ciao {
 
 struct Node {
-    std::string kind;              // Statement, Select, Insert, ..., Literal, Ident, Keyword, Op
-    std::string text;             // terminal text (empty for nonterminals)
-    size_t begin = 0;             // first char offset covered
-    size_t end = 0;               // one past last char offset covered
+    std::string kind; // Statement, Select, Insert, ..., Literal, Ident, Keyword, Op
+    std::string text; // terminal text (empty for nonterminals)
+    size_t begin = 0; // first char offset covered
+    size_t end = 0;   // one past last char offset covered
     TokType tokType = TokType::Eof;
-    bool value = false;           // true iff this node is one of the six closed value forms
+    bool value = false; // true iff this node is one of the six closed value forms
     std::vector<std::unique_ptr<Node>> children;
 };
 

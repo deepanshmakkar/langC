@@ -6,22 +6,31 @@
 namespace ciao {
 
 static const std::unordered_set<std::string> kKeywords = {
-    "SELECT", "FROM", "WHERE", "ORDER", "BY", "ASC", "DESC", "LIMIT", "INSERT", "INTO",
-    "VALUES", "AND", "OR", "NOT", "IS", "NULL", "TRUE", "FALSE", "AS", "GROUP", "HAVING",
-    "UNION", "CASE", "WHEN", "THEN", "ELSE", "END", "IN", "LIKE", "BETWEEN", "SLEEP",
-    "CREATE", "TABLE", "DELETE", "DROP", "CHAR", "BETWEEN", "SET", "UPDATE"};
+    "SELECT", "FROM",   "WHERE", "ORDER",  "BY",   "ASC",  "DESC",    "LIMIT", "INSERT", "INTO",
+    "VALUES", "AND",    "OR",    "NOT",    "IS",   "NULL", "TRUE",    "FALSE", "AS",     "GROUP",
+    "HAVING", "UNION",  "CASE",  "WHEN",   "THEN", "ELSE", "END",     "IN",    "LIKE",   "BETWEEN",
+    "SLEEP",  "CREATE", "TABLE", "DELETE", "DROP", "CHAR", "BETWEEN", "SET",   "UPDATE"};
 
-bool isKeyword(const std::string& upper) { return kKeywords.count(upper) != 0; }
+bool isKeyword(const std::string& upper) {
+    return kKeywords.count(upper) != 0;
+}
 
 static std::string upper(const std::string& s) {
     std::string r = s;
-    for (char& c : r) c = (char)std::toupper((unsigned char)c);
+    for (char& c : r)
+        c = (char)std::toupper((unsigned char)c);
     return r;
 }
 
-static bool isIdentStart(char c) { return std::isalpha((unsigned char)c) || c == '_'; }
-static bool isIdentChar(char c) { return std::isalnum((unsigned char)c) || c == '_'; }
-static bool isDigit(char c) { return std::isdigit((unsigned char)c) != 0; }
+static bool isIdentStart(char c) {
+    return std::isalpha((unsigned char)c) || c == '_';
+}
+static bool isIdentChar(char c) {
+    return std::isalnum((unsigned char)c) || c == '_';
+}
+static bool isDigit(char c) {
+    return std::isdigit((unsigned char)c) != 0;
+}
 
 static void fillTaint(const TaintedString& out, Token& t) {
     t.tainted = false;
@@ -58,21 +67,26 @@ std::vector<Token> lex(const TaintedString& out) {
         char c = s[i];
         if (std::isspace((unsigned char)c)) {
             size_t b = i;
-            while (i < n && std::isspace((unsigned char)s[i])) ++i;
+            while (i < n && std::isspace((unsigned char)s[i]))
+                ++i;
             push(TokType::Whitespace, b, i);
         } else if (c == '-' && i + 1 < n && s[i + 1] == '-') {
             // line comment: "--" up to (not including) newline
             size_t b = i;
             i += 2;
-            while (i < n && s[i] != '\n') ++i;
+            while (i < n && s[i] != '\n')
+                ++i;
             push(TokType::Comment, b, i);
         } else if (c == '/' && i + 1 < n && s[i + 1] == '*') {
             // block comment: closed at first "*/", or to end of input if unclosed
             size_t b = i;
             i += 2;
-            while (i + 1 < n && !(s[i] == '*' && s[i + 1] == '/')) ++i;
-            if (i + 1 < n) i += 2;
-            else i = n;
+            while (i + 1 < n && !(s[i] == '*' && s[i + 1] == '/'))
+                ++i;
+            if (i + 1 < n)
+                i += 2;
+            else
+                i = n;
             push(TokType::Comment, b, i);
         } else if (c == '\'') {
             // string literal: single quotes, '' is an escaped apostrophe
@@ -101,19 +115,23 @@ std::vector<Token> lex(const TaintedString& out) {
         } else if (isDigit(c)) {
             size_t b = i;
             bool isFloat = false;
-            while (i < n && isDigit(s[i])) ++i;
+            while (i < n && isDigit(s[i]))
+                ++i;
             if (i < n && s[i] == '.') {
                 isFloat = true;
                 ++i;
-                while (i < n && isDigit(s[i])) ++i;
+                while (i < n && isDigit(s[i]))
+                    ++i;
             }
             if (i < n && (s[i] == 'e' || s[i] == 'E')) {
                 size_t save = i;
                 ++i;
-                if (i < n && (s[i] == '+' || s[i] == '-')) ++i;
+                if (i < n && (s[i] == '+' || s[i] == '-'))
+                    ++i;
                 if (i < n && isDigit(s[i])) {
                     isFloat = true;
-                    while (i < n && isDigit(s[i])) ++i;
+                    while (i < n && isDigit(s[i]))
+                        ++i;
                 } else {
                     i = save;
                 }
@@ -121,7 +139,8 @@ std::vector<Token> lex(const TaintedString& out) {
             push(isFloat ? TokType::Float : TokType::Int, b, i);
         } else if (isIdentStart(c)) {
             size_t b = i;
-            while (i < n && isIdentChar(s[i])) ++i;
+            while (i < n && isIdentChar(s[i]))
+                ++i;
             std::string word = s.substr(b, i - b);
             push(isKeyword(upper(word)) ? TokType::Keyword : TokType::Ident, b, i);
         } else if (c == '(') {
@@ -140,9 +159,12 @@ std::vector<Token> lex(const TaintedString& out) {
                    c == '*' || c == '/' || c == '%' || c == '.') {
             size_t b = i;
             // two-character comparison operators
-            if ((c == '<' || c == '>' || c == '!') && i + 1 < n && s[i + 1] == '=') i += 2;
-            else if (c == '<' && i + 1 < n && s[i + 1] == '>') i += 2;
-            else ++i;
+            if ((c == '<' || c == '>' || c == '!') && i + 1 < n && s[i + 1] == '=')
+                i += 2;
+            else if (c == '<' && i + 1 < n && s[i + 1] == '>')
+                i += 2;
+            else
+                ++i;
             push(TokType::Op, b, i);
         } else {
             push(TokType::Invalid, i, i + 1);

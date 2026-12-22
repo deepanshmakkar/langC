@@ -9,7 +9,8 @@ bool isValueToken(TokType type) {
 
 static std::string upper(const std::string& s) {
     std::string r = s;
-    for (char& c : r) c = (char)std::toupper((unsigned char)c);
+    for (char& c : r)
+        c = (char)std::toupper((unsigned char)c);
     return r;
 }
 
@@ -33,7 +34,8 @@ struct Parser {
     }
     const Token* peek() {
         skipTrivia();
-        if (pos >= toks.size()) return nullptr;
+        if (pos >= toks.size())
+            return nullptr;
         return &toks[pos];
     }
     bool atKeyword(const char* kw) {
@@ -67,7 +69,8 @@ struct Parser {
         ++pos;
         return n;
     }
-    std::unique_ptr<Node> makeNode(const std::string& kind, std::vector<std::unique_ptr<Node>> kids) {
+    std::unique_ptr<Node> makeNode(const std::string& kind,
+                                   std::vector<std::unique_ptr<Node>> kids) {
         auto n = std::make_unique<Node>();
         n->kind = kind;
         n->children = std::move(kids);
@@ -81,7 +84,8 @@ struct Parser {
     std::unique_ptr<Node> parseStatement() {
         if (atKeyword("SELECT")) {
             auto n = parseSelect();
-            if (!n) return nullptr;
+            if (!n)
+                return nullptr;
             if (peek() && peek()->type == TokType::Semicolon) {
                 auto semi = makeLeaf("Semicolon");
                 std::vector<std::unique_ptr<Node>> kids;
@@ -91,7 +95,8 @@ struct Parser {
             }
             return n;
         }
-        if (atKeyword("INSERT")) return parseInsert();
+        if (atKeyword("INSERT"))
+            return parseInsert();
         fail("expected SELECT or INSERT");
         return nullptr;
     }
@@ -113,12 +118,14 @@ struct Parser {
             kids.push_back(makeLeaf("Star"));
         } else {
             auto first = parseIdent();
-            if (!first) return nullptr;
+            if (!first)
+                return nullptr;
             kids.push_back(std::move(first));
             while (peek() && peek()->type == TokType::Comma) {
                 kids.push_back(makeLeaf("Comma"));
                 auto id = parseIdent();
-                if (!id) return nullptr;
+                if (!id)
+                    return nullptr;
                 kids.push_back(std::move(id));
             }
         }
@@ -128,12 +135,14 @@ struct Parser {
         }
         kids.push_back(makeLeaf("Keyword")); // FROM
         auto table = parseIdent();
-        if (!table) return nullptr;
+        if (!table)
+            return nullptr;
         kids.push_back(std::move(table));
         if (atKeyword("WHERE")) {
             kids.push_back(makeLeaf("Keyword"));
             auto e = parseExpr();
-            if (!e) return nullptr;
+            if (!e)
+                return nullptr;
             kids.push_back(std::move(e));
         }
         if (atKeyword("ORDER")) {
@@ -144,15 +153,18 @@ struct Parser {
             }
             kids.push_back(makeLeaf("Keyword"));
             auto id = parseIdent();
-            if (!id) return nullptr;
+            if (!id)
+                return nullptr;
             kids.push_back(std::move(id));
             while (peek() && peek()->type == TokType::Comma) {
                 kids.push_back(makeLeaf("Comma"));
                 id = parseIdent();
-                if (!id) return nullptr;
+                if (!id)
+                    return nullptr;
                 kids.push_back(std::move(id));
             }
-            if (atKeyword("ASC") || atKeyword("DESC")) kids.push_back(makeLeaf("Keyword"));
+            if (atKeyword("ASC") || atKeyword("DESC"))
+                kids.push_back(makeLeaf("Keyword"));
         }
         if (atKeyword("LIMIT")) {
             kids.push_back(makeLeaf("Keyword"));
@@ -179,17 +191,20 @@ struct Parser {
         }
         kids.push_back(makeLeaf("Keyword"));
         auto table = parseIdent();
-        if (!table) return nullptr;
+        if (!table)
+            return nullptr;
         kids.push_back(std::move(table));
         if (peek() && peek()->type == TokType::LParen) {
             kids.push_back(makeLeaf("LParen"));
             auto id = parseIdent();
-            if (!id) return nullptr;
+            if (!id)
+                return nullptr;
             kids.push_back(std::move(id));
             while (peek() && peek()->type == TokType::Comma) {
                 kids.push_back(makeLeaf("Comma"));
                 id = parseIdent();
-                if (!id) return nullptr;
+                if (!id)
+                    return nullptr;
                 kids.push_back(std::move(id));
             }
             if (!peek() || peek()->type != TokType::RParen) {
@@ -209,12 +224,14 @@ struct Parser {
         }
         kids.push_back(makeLeaf("LParen"));
         auto e = parseExpr();
-        if (!e) return nullptr;
+        if (!e)
+            return nullptr;
         kids.push_back(std::move(e));
         while (peek() && peek()->type == TokType::Comma) {
             kids.push_back(makeLeaf("Comma"));
             e = parseExpr();
-            if (!e) return nullptr;
+            if (!e)
+                return nullptr;
             kids.push_back(std::move(e));
         }
         if (!peek() || peek()->type != TokType::RParen) {
@@ -247,11 +264,13 @@ struct Parser {
 
     std::unique_ptr<Node> parseOr() {
         auto lhs = parseAnd();
-        if (!lhs) return nullptr;
+        if (!lhs)
+            return nullptr;
         while (atKeyword("OR")) {
             auto op = makeLeaf("Keyword");
             auto rhs = parseAnd();
-            if (!rhs) return nullptr;
+            if (!rhs)
+                return nullptr;
             std::vector<std::unique_ptr<Node>> kids;
             kids.push_back(std::move(lhs));
             kids.push_back(std::move(op));
@@ -262,11 +281,13 @@ struct Parser {
     }
     std::unique_ptr<Node> parseAnd() {
         auto lhs = parseCompare();
-        if (!lhs) return nullptr;
+        if (!lhs)
+            return nullptr;
         while (atKeyword("AND")) {
             auto op = makeLeaf("Keyword");
             auto rhs = parseCompare();
-            if (!rhs) return nullptr;
+            if (!rhs)
+                return nullptr;
             std::vector<std::unique_ptr<Node>> kids;
             kids.push_back(std::move(lhs));
             kids.push_back(std::move(op));
@@ -277,14 +298,16 @@ struct Parser {
     }
     std::unique_ptr<Node> parseCompare() {
         auto lhs = parseAdd();
-        if (!lhs) return nullptr;
+        if (!lhs)
+            return nullptr;
         const Token* t = peek();
         if (t && t->type == TokType::Op &&
-            (t->text == "=" || t->text == "<" || t->text == ">" || t->text == "<=" || t->text == ">=" ||
-             t->text == "!=" || t->text == "<>")) {
+            (t->text == "=" || t->text == "<" || t->text == ">" || t->text == "<=" ||
+             t->text == ">=" || t->text == "!=" || t->text == "<>")) {
             auto op = makeLeaf("Op");
             auto rhs = parseAdd();
-            if (!rhs) return nullptr;
+            if (!rhs)
+                return nullptr;
             std::vector<std::unique_ptr<Node>> kids;
             kids.push_back(std::move(lhs));
             kids.push_back(std::move(op));
@@ -295,12 +318,14 @@ struct Parser {
     }
     std::unique_ptr<Node> parseAdd() {
         auto lhs = parseMul();
-        if (!lhs) return nullptr;
+        if (!lhs)
+            return nullptr;
         while (peek() && peek()->type == TokType::Op &&
                (peek()->text == "+" || peek()->text == "-")) {
             auto op = makeLeaf("Op");
             auto rhs = parseMul();
-            if (!rhs) return nullptr;
+            if (!rhs)
+                return nullptr;
             std::vector<std::unique_ptr<Node>> kids;
             kids.push_back(std::move(lhs));
             kids.push_back(std::move(op));
@@ -311,12 +336,14 @@ struct Parser {
     }
     std::unique_ptr<Node> parseMul() {
         auto lhs = parseUnary();
-        if (!lhs) return nullptr;
+        if (!lhs)
+            return nullptr;
         while (peek() && peek()->type == TokType::Op &&
                (peek()->text == "*" || peek()->text == "/" || peek()->text == "%")) {
             auto op = makeLeaf("Op");
             auto rhs = parseUnary();
-            if (!rhs) return nullptr;
+            if (!rhs)
+                return nullptr;
             std::vector<std::unique_ptr<Node>> kids;
             kids.push_back(std::move(lhs));
             kids.push_back(std::move(op));
@@ -329,17 +356,18 @@ struct Parser {
         if (atKeyword("NOT")) {
             auto kw = makeLeaf("Keyword");
             auto e = parseUnary();
-            if (!e) return nullptr;
+            if (!e)
+                return nullptr;
             std::vector<std::unique_ptr<Node>> kids;
             kids.push_back(std::move(kw));
             kids.push_back(std::move(e));
             return makeNode("Expr", std::move(kids));
         }
-        if (peek() && peek()->type == TokType::Op &&
-            (peek()->text == "-" || peek()->text == "+")) {
+        if (peek() && peek()->type == TokType::Op && (peek()->text == "-" || peek()->text == "+")) {
             auto op = makeLeaf("Op");
             auto e = parseUnary();
-            if (!e) return nullptr;
+            if (!e)
+                return nullptr;
             std::vector<std::unique_ptr<Node>> kids;
             kids.push_back(std::move(op));
             kids.push_back(std::move(e));
@@ -356,7 +384,8 @@ struct Parser {
         if (t->type == TokType::LParen) {
             auto lp = makeLeaf("LParen");
             auto e = parseExpr();
-            if (!e) return nullptr;
+            if (!e)
+                return nullptr;
             if (!peek() || peek()->type != TokType::RParen) {
                 fail("expected )");
                 return nullptr;
@@ -393,12 +422,14 @@ struct Parser {
                 kids.push_back(std::move(lp));
                 if (!peek() || peek()->type != TokType::RParen) {
                     auto arg = parseExpr();
-                    if (!arg) return nullptr;
+                    if (!arg)
+                        return nullptr;
                     kids.push_back(std::move(arg));
                     while (peek() && peek()->type == TokType::Comma) {
                         kids.push_back(makeLeaf("Comma"));
                         arg = parseExpr();
-                        if (!arg) return nullptr;
+                        if (!arg)
+                            return nullptr;
                         kids.push_back(std::move(arg));
                     }
                 }

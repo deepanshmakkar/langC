@@ -67,11 +67,14 @@ int main() {
             for (int sp = 0; sp < spans && !s.empty(); ++sp) {
                 size_t a = rng() % s.size();
                 size_t b = a + 1 + rng() % 5;
-                if (b > s.size()) b = s.size();
-                for (size_t p = a; p < b; ++p) out.taint[p] = 1;
+                if (b > s.size())
+                    b = s.size();
+                for (size_t p = a; p < b; ++p)
+                    out.taint[p] = 1;
             }
             if (k % 5 == 0) {
-                for (size_t p = 0; p < s.size(); ++p) out.taint[p] = 1;
+                for (size_t p = 0; p < s.size(); ++p)
+                    out.taint[p] = 1;
             }
             auto ra = runMonitorA(out);
             auto rb = runMonitorB(out);
@@ -79,10 +82,11 @@ int main() {
             if (ra.isCiao != rb.isCiao) {
                 ++disagreements;
                 std::cout << "DISAGREE template=" << ti << " query=\"" << s << "\" taint=\"";
-                for (unsigned char c : out.taint) std::cout << (c ? '1' : '0');
+                for (unsigned char c : out.taint)
+                    std::cout << (c ? '1' : '0');
                 std::cout << "\" A=" << ra.verdict << " B=" << rb.verdict
-                          << " (A parsed=" << ra.parsed << ", B parsed=" << rb.parsed
-                          << " error=\"" << rb.parseError << "\")\n";
+                          << " (A parsed=" << ra.parsed << ", B parsed=" << rb.parsed << " error=\""
+                          << rb.parseError << "\")\n";
             }
         }
     }

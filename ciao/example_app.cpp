@@ -4,8 +4,12 @@ namespace ciao {
 
 namespace {
 
-TaintedString T(const std::string& s) { return TaintedString::trusted(s); }
-TaintedString U(const std::string& s) { return TaintedString::untrusted(s); }
+TaintedString T(const std::string& s) {
+    return TaintedString::trusted(s);
+}
+TaintedString U(const std::string& s) {
+    return TaintedString::untrusted(s);
+}
 
 bool make(const std::string& name, Example& e) {
     e.name = name;
@@ -35,7 +39,8 @@ bool make(const std::string& name, Example& e) {
         // Section 2.1: application takes two strings f and e and outputs
         // SELECT * FROM properties WHERE filename='<f>.<e>'
         e.kind = "B";
-        e.output = T("SELECT * FROM properties WHERE filename='") + U("f") + T(".") + U("e") + T("'");
+        e.output =
+            T("SELECT * FROM properties WHERE filename='") + U("f") + T(".") + U("e") + T("'");
         e.expectedIsCiao = false;
         e.hasExpected = true;
         e.paperPattern = true;
@@ -155,7 +160,8 @@ bool make(const std::string& name, Example& e) {
     }
     if (name == "rl12_fig2_4") {
         e.kind = "B";
-        e.output = T("SELECT * FROM properties WHERE filename='") + U("f") + T(".") + U("e") + T("'");
+        e.output =
+            T("SELECT * FROM properties WHERE filename='") + U("f") + T(".") + U("e") + T("'");
         e.expectedIsCiao = false;
         e.hasExpected = true;
         e.paperPattern = true;
@@ -309,7 +315,9 @@ bool make(const std::string& name, Example& e) {
 
 } // namespace
 
-bool buildExample(const std::string& name, Example& out) { return make(name, out); }
+bool buildExample(const std::string& name, Example& out) {
+    return make(name, out);
+}
 
 std::vector<std::string> exampleNames() {
     return {

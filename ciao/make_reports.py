@@ -31,3 +31,28 @@ for impl in ["impl_a", "impl_b"]:
           sum(1 for r in rs if r[impl]["is_ciao"]), "of", len(rs))
 print("A/B disagreements:", sum(1 for r in rows if r["impl_a"]["is_ciao"] != r["impl_b"]["is_ciao"]),
       "of", len(rows))
+
+# ASCII log-log plot of the timing benchmark
+import csv
+import math
+bench = list(csv.DictReader(open("reports/days1-6/bench.csv")))
+for impl in ["A", "B"]:
+    rs = [r for r in bench if r["impl"] == impl]
+    xs = [int(r["chars"]) for r in rs]
+    ys = [float(r["ms_per_call"]) for r in rs]
+    print(f"Implementation {impl}: ms per call vs chars (log-log scale, y = ms/call)")
+    W, H = 60, 12
+    x0, x1 = math.log10(min(xs)), math.log10(max(xs))
+    y0, y1 = math.log10(min(ys)), math.log10(max(ys))
+    grid = [[" "] * W for _ in range(H)]
+    for x, y in zip(xs, ys):
+        cx = round((math.log10(x) - x0) / (x1 - x0) * (W - 1)) if x1 > x0 else 0
+        cy = H - 1 - round((math.log10(y) - y0) / (y1 - y0) * (H - 1)) if y1 > y0 else 0
+        grid[cy][cx] = "*"
+    for row in grid:
+        print("|" + "".join(row) + "|")
+    print("+" + "-" * W + "+")
+    print(f"x range: {min(xs)} .. {max(xs)} chars; y range: {min(ys):.6f} .. {max(ys):.6f} ms")
+    slope = (math.log10(ys[-1]) - math.log10(ys[0])) / (math.log10(xs[-1]) - math.log10(xs[0]))
+    print(f"log-log slope (first->last): {slope:.3f} (1.0 = linear)")
+    print()

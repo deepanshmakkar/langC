@@ -17,13 +17,13 @@ static TaintedString makeQuery(size_t targetLen, bool taintedPayload = true) {
     // SELECT * FROM t WHERE c='<payload>' AND a=1
     const std::string prefix = "SELECT * FROM t WHERE c='";
     const std::string suffix = "' AND a=1";
-    size_t payloadLen = targetLen > prefix.size() + suffix.size()
-                             ? targetLen - prefix.size() - suffix.size()
-                             : 1;
+    size_t payloadLen =
+        targetLen > prefix.size() + suffix.size() ? targetLen - prefix.size() - suffix.size() : 1;
     std::string payload;
     payload.reserve(payloadLen);
     const std::string unit = "abcdefghij"; // benign characters, no quote
-    while (payload.size() < payloadLen) payload += unit;
+    while (payload.size() < payloadLen)
+        payload += unit;
     payload.resize(payloadLen);
     TaintedString out = TaintedString::trusted(prefix);
     out += taintedPayload ? TaintedString::untrusted(payload) : TaintedString::trusted(payload);
@@ -38,8 +38,10 @@ int main() {
     for (size_t sz : sizes) {
         TaintedString q = makeQuery(sz, true);
         int reps = repsDefault;
-        if (sz >= 100000) reps = 50;
-        if (sz >= 1000000) reps = 5;
+        if (sz >= 100000)
+            reps = 50;
+        if (sz >= 1000000)
+            reps = 5;
         // warmup
         volatile bool sink = false;
         for (int i = 0; i < 5; ++i) {
@@ -51,23 +53,27 @@ int main() {
         {
             auto t0 = std::chrono::steady_clock::now();
             bool acc = false;
-            for (int i = 0; i < reps; ++i) acc ^= runMonitorA(q).isCiao;
+            for (int i = 0; i < reps; ++i)
+                acc ^= runMonitorA(q).isCiao;
             auto t1 = std::chrono::steady_clock::now();
             double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
-            if (acc) std::cout << "";
-            std::printf("A,%zu,%zu,%d,%.4f,%.6f,%.2f\n", sz, q.text.size(), reps, ms,
-                        ms / reps, (double)q.text.size() * reps / ms);
+            if (acc)
+                std::cout << "";
+            std::printf("A,%zu,%zu,%d,%.4f,%.6f,%.2f\n", sz, q.text.size(), reps, ms, ms / reps,
+                        (double)q.text.size() * reps / ms);
         }
         // Implementation B
         {
             auto t0 = std::chrono::steady_clock::now();
             bool acc = false;
-            for (int i = 0; i < reps; ++i) acc ^= runMonitorB(q).isCiao;
+            for (int i = 0; i < reps; ++i)
+                acc ^= runMonitorB(q).isCiao;
             auto t1 = std::chrono::steady_clock::now();
             double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
-            if (acc) std::cout << "";
-            std::printf("B,%zu,%zu,%d,%.4f,%.6f,%.2f\n", sz, q.text.size(), reps, ms,
-                        ms / reps, (double)q.text.size() * reps / ms);
+            if (acc)
+                std::cout << "";
+            std::printf("B,%zu,%zu,%d,%.4f,%.6f,%.2f\n", sz, q.text.size(), reps, ms, ms / reps,
+                        (double)q.text.size() * reps / ms);
         }
     }
     return 0;

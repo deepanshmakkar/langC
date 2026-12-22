@@ -16,18 +16,22 @@ static int cases = 0;
 
 int main() {
     std::mt19937 rng(12345); // fixed seed for reproducibility
-    const std::string charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _.,;:!?@#$%^&*()[]{}|\\/<>~`\"";
+    const std::string charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "
+                                "_.,;:!?@#$%^&*()[]{}|\\/<>~`\"";
     auto randomBody = [&](size_t maxLen) {
         size_t len = 1 + (rng() % maxLen);
         std::string s;
-        for (size_t i = 0; i < len; ++i) s += charset[rng() % charset.size()];
+        for (size_t i = 0; i < len; ++i)
+            s += charset[rng() % charset.size()];
         return s;
     };
     auto escapeQuotes = [](const std::string& s) {
         std::string r;
         for (char c : s) {
-            if (c == '\'') r += "''";
-            else r += c;
+            if (c == '\'')
+                r += "''";
+            else
+                r += c;
         }
         return r;
     };
@@ -38,7 +42,7 @@ int main() {
         std::string body = randomBody(60);
         std::string escaped = escapeQuotes(body);
         TaintedString out = TaintedString::trusted("SELECT * FROM t WHERE c='") +
-                             TaintedString::untrusted(escaped) + TaintedString::trusted("'");
+                            TaintedString::untrusted(escaped) + TaintedString::trusted("'");
         auto ra = runMonitorA(out);
         auto rb = runMonitorB(out);
         ++cases;
@@ -60,10 +64,11 @@ int main() {
         std::string tail;
         const std::string tailChars = "abcdefghijklmnopqrstuvwxyz0123456789 ()*+-=<>,;";
         size_t len = 1 + (rng() % 20);
-        for (size_t i = 0; i < len; ++i) tail += tailChars[rng() % tailChars.size()];
+        for (size_t i = 0; i < len; ++i)
+            tail += tailChars[rng() % tailChars.size()];
         std::string injected = "'" + tail;
         TaintedString out = TaintedString::trusted("SELECT * FROM t WHERE c='") +
-                             TaintedString::untrusted(injected) + TaintedString::trusted("'");
+                            TaintedString::untrusted(injected) + TaintedString::trusted("'");
         auto ra = runMonitorA(out);
         auto rb = runMonitorB(out);
         ++cases;
@@ -82,8 +87,8 @@ int main() {
     int p3 = 0;
     for (int k = 0; k < 500; ++k) {
         std::string num = std::to_string(rng() % 1000000);
-        TaintedString out = TaintedString::trusted("SELECT * FROM t WHERE a=") +
-                             TaintedString::untrusted(num);
+        TaintedString out =
+            TaintedString::trusted("SELECT * FROM t WHERE a=") + TaintedString::untrusted(num);
         auto ra = runMonitorA(out);
         auto rb = runMonitorB(out);
         ++cases;

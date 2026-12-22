@@ -57,7 +57,7 @@ for r in runs:
     for row in r:
         key = (row['impl'], row['chars'])
         t = float(row['ms_per_call'])
-        if key not in best or t < best[key][0]:
+        if key not in best or t < best[key]:
             best[key] = t
 with open('reports/days1-6/bench.csv', 'w') as f:
     f.write("impl,size,chars,reps,total_ms,ms_per_call,chars_per_ms\n")
