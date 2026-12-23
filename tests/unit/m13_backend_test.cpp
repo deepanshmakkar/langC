@@ -35,6 +35,7 @@ typed::Instruction constant(const std::uint32_t result, const typed::TypePtr& ty
     return inst;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 typed::Instruction add(const std::uint32_t result, const std::uint32_t left,
                        const std::uint32_t right, const typed::TypePtr& type) {
     typed::Instruction inst;
@@ -129,6 +130,7 @@ void scheduleVariant(const typed::Program& typed, const bool enabled, std::strin
 
 } // namespace
 
+// NOLINTNEXTLINE(bugprone-exception-escape)
 int main() {
     const auto typed = loopProgram();
     std::string scheduled;

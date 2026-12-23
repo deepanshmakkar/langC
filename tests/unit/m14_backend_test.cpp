@@ -178,6 +178,7 @@ int main() {
     allocate(loaded, AllocatorKind::LinearScan);
     auto colored = pressure();
     allocate(colored, AllocatorKind::GraphColoring);
+    assert(loaded.layout.has_value() && colored.layout.has_value());
     assert(loaded.layout->spills == static_cast<std::uint32_t>(std::count_if(
                                         loaded.layout->slot.begin(), loaded.layout->slot.end(),
                                         [](const std::int32_t slot) { return slot >= 0; })));
@@ -191,18 +192,21 @@ int main() {
     for (const AllocatorKind kind : {AllocatorKind::LinearScan, AllocatorKind::GraphColoring}) {
         auto function = callReturn();
         allocate(function, kind);
+        assert(function.layout.has_value());
         assert(function.layout->unit.at(0) >= 0 ||
                (function.layout->slot.at(0) >= 0 && function.layout->unit.at(0) < 0));
     }
 
     auto copies = copyChain();
     allocate(copies, AllocatorKind::GraphColoring);
+    assert(copies.layout.has_value());
     assert(copies.layout->unit.at(0) == copies.layout->unit.at(1));
     assert(copies.layout->spills == 0);
 
     auto cfg = branches();
     allocate(cfg, AllocatorKind::LinearScan);
     layoutBlocks(cfg);
+    assert(cfg.layout.has_value());
     const auto first = cfg.layout->block_order;
     layoutBlocks(cfg);
     const auto second = cfg.layout->block_order;
@@ -220,15 +224,18 @@ int main() {
 
     auto rpo_diamond = diamond();
     layoutBlocks(rpo_diamond);
+    assert(rpo_diamond.layout.has_value());
     assert((rpo_diamond.layout->block_order == std::vector<std::uint32_t>{0, 1, 2, 3}));
     auto rpo_loop = loop();
     layoutBlocks(rpo_loop);
+    assert(rpo_loop.layout.has_value());
     const auto loop_order = rpo_loop.layout->block_order;
     assert(loop_order.front() == 0);
     assert(std::find(loop_order.begin(), loop_order.end(), 1) <
            std::find(loop_order.begin(), loop_order.end(), 2));
     auto rpo_irreducible = irreducible();
     layoutBlocks(rpo_irreducible);
+    assert(rpo_irreducible.layout.has_value());
     const auto irreducible_order = rpo_irreducible.layout->block_order;
     assert(irreducible_order.front() == 0);
     assert(irreducible_order.size() == 3);

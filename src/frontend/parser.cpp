@@ -776,7 +776,6 @@ std::unique_ptr<Function> Parser::parseFunction(const bool is_public, const bool
     function->is_c_abi = is_c_abi;
     function->is_unsafe = is_unsafe;
     function->is_test = is_test;
-    function->link_name = name;
     return function;
 }
 

@@ -207,10 +207,9 @@ class Renderer {
             if (!line.empty()) {
                 finish();
             }
-            if (blank && !output.empty() && output.back() != '\n') {
-                output += '\n';
-            } else if (blank && !output.empty() && output.size() >= 2 &&
-                       output[output.size() - 2] != '\n') {
+            if (blank && !output.empty() &&
+                (output.back() != '\n' ||
+                 (output.size() >= 2 && output[output.size() - 2] != '\n'))) {
                 output += '\n';
             }
             line.assign(static_cast<std::size_t>(indent) * 4, ' ');

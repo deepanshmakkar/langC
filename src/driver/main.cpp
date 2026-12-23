@@ -773,9 +773,12 @@ int test_command(const Options& options) {
             }
             const fs::path wrapper_path = directory / "wrapper.cpp";
             const fs::path wrapper_object = directory / "wrapper.o";
-            if (!write_file(wrapper_path, "extern \"C\" void " + test_symbol +
-                                              "();\nint main() { " + test_symbol +
-                                              "(); return 0; }\n")) {
+            std::string wrapper_source = "extern \"C\" void ";
+            wrapper_source += test_symbol;
+            wrapper_source += "();\nint main() { ";
+            wrapper_source += test_symbol;
+            wrapper_source += "(); return 0; }\n";
+            if (!write_file(wrapper_path, wrapper_source)) {
                 std::cerr << "langc: could not write test wrapper\n";
                 return 4;
             }

@@ -207,6 +207,7 @@ class Selector {
             return reg(found->second);
         return reg(id);
     }
+    // NOLINTBEGIN(bugprone-easily-swappable-parameters)
     void copyMemory(Function& out, std::uint32_t block, std::uint32_t destination,
                     std::uint32_t source, std::uint32_t size, std::int32_t destination_offset = 0,
                     std::int32_t source_offset = 0) {
@@ -231,6 +232,7 @@ class Selector {
             destination_offset += static_cast<std::int32_t>(amount);
         }
     }
+    // NOLINTEND(bugprone-easily-swappable-parameters)
     void jump(Function& out, std::uint32_t block, std::uint32_t target) {
         out.blocks.at(block).terminator = Terminator{Terminator::Kind::Jump, target};
     }
@@ -1989,6 +1991,9 @@ class Emitter {
             break;
         }
         case Opcode::Call: {
+            if (!inst.call.has_value()) {
+                fail("call instruction without call descriptor");
+            }
             const CallDesc& call = *inst.call;
             std::size_t stack_size = 0;
             for (const CallArgument& argument : call.arguments) {

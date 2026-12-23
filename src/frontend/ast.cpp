@@ -58,8 +58,6 @@ void detachChildren(Expr& expr, std::vector<std::unique_ptr<Expr>>& pending,
         }
         break;
     case Expr::Kind::Block:
-        pushBlock(expr.block, blocks);
-        break;
     case Expr::Kind::Unsafe:
         pushBlock(expr.block, blocks);
         break;

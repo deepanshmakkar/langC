@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <deque>
+#include <queue>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -216,17 +216,50 @@ Solution solve(const mir::MirFunction& function,
                       std::vector<State>(count, State(function.locals.size())),
                       std::vector<bool>(count, false)};
     std::vector<bool> queued(count, false);
-    std::deque<std::uint32_t> work;
     if (function.entry >= count) {
         return solution;
     }
+    // Reverse postorder: in acyclic code each block is processed only after every predecessor,
+    // so it is visited once instead of once per predecessor path (deeply nested branches are
+    // otherwise exponential).
+    std::vector<std::size_t> order(count, count);
+    {
+        std::vector<bool> visited(count, false);
+        std::vector<std::size_t> postorder;
+        postorder.reserve(count);
+        std::vector<std::pair<std::uint32_t, std::size_t>> stack;
+        stack.push_back({function.entry, 0});
+        visited[function.entry] = true;
+        while (!stack.empty()) {
+            auto& [block, next_index] = stack.back();
+            const std::vector<std::uint32_t> next = successors(function.blocks[block]);
+            if (next_index < next.size()) {
+                const std::uint32_t child = next[next_index++];
+                if (child < count && !visited[child]) {
+                    visited[child] = true;
+                    stack.push_back({child, 0});
+                }
+                continue;
+            }
+            postorder.push_back(block);
+            stack.pop_back();
+        }
+        for (std::size_t index = 0; index < postorder.size(); ++index) {
+            order[postorder[postorder.size() - 1 - index]] = index;
+        }
+    }
+    const auto later_first = [&order](const std::uint32_t left, const std::uint32_t right) {
+        return order[left] > order[right];
+    };
+    std::priority_queue<std::uint32_t, std::vector<std::uint32_t>, decltype(later_first)> work(
+        later_first);
     solution.in[function.entry] = entryState(function);
     solution.reachable[function.entry] = true;
-    work.push_back(function.entry);
+    work.push(function.entry);
     std::vector<std::vector<State>> seen(count);
     while (!work.empty()) {
-        const std::uint32_t id = work.front();
-        work.pop_front();
+        const std::uint32_t id = work.top();
+        work.pop();
         queued[id] = false;
         State state = id == function.entry ? entryState(function) : State(function.locals.size());
         bool first = id != function.entry;
@@ -286,7 +319,7 @@ Solution solve(const mir::MirFunction& function,
             solution.reachable[next] = true;
             if (!queued[next] && (changed || newly_reachable)) {
                 queued[next] = true;
-                work.push_back(next);
+                work.push(next);
             }
         }
     }

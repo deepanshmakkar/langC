@@ -22,6 +22,7 @@ std::uint32_t value(Function& function, TypePtr type) {
     return id;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 FatCarrier carrier(std::uint32_t id, std::uint32_t data, std::uint32_t length) {
     FatCarrier result;
     result.id = id;

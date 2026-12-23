@@ -222,6 +222,7 @@ std::int32_t lang_file_close(std::intptr_t handle) {
     return ::close(static_cast<int>(handle)) < 0 ? -errno : 0;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 [[noreturn]] void lang_panic(const std::uint8_t* message, std::size_t message_len,
                              std::uint32_t source_id, std::uint32_t line, std::uint32_t column) {
     char location[96]{};

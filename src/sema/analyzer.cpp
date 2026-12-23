@@ -359,7 +359,6 @@ class Analyzer final {
             return then_type != TypeKind::Error ? then_type : else_type;
         }
         case frontend::Expr::Kind::While:
-            return TypeKind::Unit;
         case frontend::Expr::Kind::For:
             return TypeKind::Unit;
         case frontend::Expr::Kind::Block:
@@ -1244,6 +1243,7 @@ class Analyzer final {
         return staging;
     }
 
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     void commitStaging(const Local& staging, const Local& target, const bool declare, HirBlock& out,
                        const frontend::Span span) {
         for (const Leaf& leaf : target.leaves) {
@@ -2689,8 +2689,6 @@ class Analyzer final {
         const std::int64_t value =
             type == TypeKind::I32
                 ? static_cast<std::int64_t>(static_cast<std::int32_t>(literal.magnitude))
-            : type == TypeKind::I64 || type == TypeKind::Isize
-                ? static_cast<std::int64_t>(literal.magnitude)
                 : static_cast<std::int64_t>(literal.magnitude);
         out = makeExpr(HirExpr::Kind::Integer, type, expression.span);
         out->integer = value;
@@ -2794,10 +2792,8 @@ class Analyzer final {
 
         for (std::size_t applied = 0; applied < remaining; ++applied) {
             const frontend::Expr& unary = *chain[chain.size() - 1 - applied];
-            if (unary.unary_op == frontend::Expr::UnaryOp::Unsupported) {
-                add("E0701", unary.span, "unsupported unary operator");
-                type = TypeKind::Error;
-            } else if (!isError(type) && !isInteger(type) && !isFloat(type)) {
+            if (unary.unary_op == frontend::Expr::UnaryOp::Unsupported ||
+                (!isError(type) && !isInteger(type) && !isFloat(type))) {
                 add("E0701", unary.span, "unsupported unary operator");
                 type = TypeKind::Error;
             }
