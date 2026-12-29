@@ -1,0 +1,19 @@
+// `continue` must run the `for` step clause; `break` must skip it and leave.
+fn main() -> i32 {
+    let mut total: i32 = 0;
+    let mut guard: i32 = 0;
+    for (let mut i: i32 = 0; guard < 6; i = i + 1) {
+        guard = guard + 1;
+        if guard < 4 {
+            continue;
+        }
+        total = total + i;
+    }
+    for (let mut j: i32 = 0; j < 100; j = j + 1) {
+        if j == 3 {
+            break;
+        }
+        total = total + 10;
+    }
+    return total;
+}

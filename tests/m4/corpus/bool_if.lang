@@ -1,0 +1,4 @@
+fn main() -> i32 {
+    let x: bool = true;
+    if x { 7 } else { 9 }
+}

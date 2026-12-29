@@ -1,0 +1,9 @@
+enum Num {
+    Zero,
+    Value(i32),
+}
+
+fn main() -> i32 {
+    let n: Num = Num::Zero(1);
+    return 0;
+}

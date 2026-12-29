@@ -1,0 +1,22 @@
+fn classify(flag: bool) -> i32 {
+    let mut r: i32 = 0;
+    match flag {
+        true => {
+            r = 1;
+        }
+        false => {
+            r = 2;
+        }
+    }
+    return r;
+}
+
+fn main() -> i32 {
+    if classify(true) != 1 {
+        return 10;
+    }
+    if classify(false) != 2 {
+        return 20;
+    }
+    return 1;
+}

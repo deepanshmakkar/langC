@@ -1,0 +1,8 @@
+fn broken() -> i32 {
+    break;
+    return 0;
+}
+
+fn main() -> i32 {
+    return broken();
+}

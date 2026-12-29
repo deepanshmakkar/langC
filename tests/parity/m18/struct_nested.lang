@@ -1,0 +1,13 @@
+struct Inner {
+    z: i32,
+}
+
+struct Outer {
+    inner: Inner,
+    w: i32,
+}
+
+fn main() -> i32 {
+    let o: Outer = Outer { inner: Inner { z: 5 }, w: 6 };
+    return o.inner.z + o.w;
+}

@@ -1,0 +1,10 @@
+fn sum_to(limit: i32) -> i32 {
+    let mut index: i32 = 0;
+    let mut sum: i32 = 0;
+    while index < limit {
+        sum = sum + index;
+        index = index + 1;
+    }
+    return sum;
+}
+fn main() -> i32 { return sum_to(10); }

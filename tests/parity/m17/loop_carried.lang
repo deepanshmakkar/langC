@@ -1,0 +1,13 @@
+fn fib(n: i32) -> i32 {
+    let mut previous: i32 = 0;
+    let mut current: i32 = 1;
+    let mut index: i32 = 0;
+    while index < n {
+        let next: i32 = previous + current;
+        previous = current;
+        current = next;
+        index = index + 1;
+    }
+    return previous;
+}
+fn main() -> i32 { return fib(10); }
